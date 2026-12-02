@@ -105,6 +105,12 @@ func run() {
 			targetHost, targetPort = splitHostPort(rule.TargetAddrList[0])
 		}
 		publicHost, publicPort = splitHostPort(rule.PublicAddr)
+
+		if publicHost == "" || publicPort == "" {
+			slog.Debug("stun 规则 PublicHost/PublicPort 为空，跳过", "name", rule.Name, "publicAddr", rule.PublicAddr)
+			continue
+		}
+
 		trimPayload, e := json.Marshal(stunRuleTrim{
 			Name:       rule.Name,
 			TargetHost: targetHost,
