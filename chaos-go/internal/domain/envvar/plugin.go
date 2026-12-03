@@ -8,10 +8,9 @@ import (
 func init() {
 	plugin.Register(plugin.Registration{
 		Meta: plugin.Meta{
-			ID:           "envvar",
-			Name:         "环境变量",
-			Version:      "1.0.0",
-			Dependencies: nil,
+			ID:      "envvar",
+			Name:    "环境变量",
+			Version: "1.0.0",
 		},
 		RegisterRoutes: func(rg *web.RouterGroup) {
 			RegisterV1(rg)

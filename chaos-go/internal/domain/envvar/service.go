@@ -9,6 +9,15 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
+func normalizeSnapshot(snap *EnvSnapshot) {
+	if snap.System == nil {
+		snap.System = map[string]string{}
+	}
+	if snap.User == nil {
+		snap.User = map[string]string{}
+	}
+}
+
 func MarshalEnvToTOML(snapshot *EnvSnapshot) (string, error) {
 	if snapshot == nil {
 		return "", fmt.Errorf("快照为空")
@@ -16,12 +25,7 @@ func MarshalEnvToTOML(snapshot *EnvSnapshot) (string, error) {
 	if snapshot.Meta.SavedAt == "" {
 		snapshot.Meta.SavedAt = time.Now().Format(time.RFC3339)
 	}
-	if snapshot.System == nil {
-		snapshot.System = map[string]string{}
-	}
-	if snapshot.User == nil {
-		snapshot.User = map[string]string{}
-	}
+	normalizeSnapshot(snapshot)
 	data, err := toml.Marshal(snapshot)
 	if err != nil {
 		return "", fmt.Errorf("TOML序列化失败: %w", err)
@@ -34,12 +38,7 @@ func ParseEnvFromTOML(content string) (*EnvSnapshot, error) {
 	if err := toml.Unmarshal([]byte(content), &snap); err != nil {
 		return nil, fmt.Errorf("TOML解析失败: %w", err)
 	}
-	if snap.System == nil {
-		snap.System = map[string]string{}
-	}
-	if snap.User == nil {
-		snap.User = map[string]string{}
-	}
+	normalizeSnapshot(&snap)
 	return &snap, nil
 }
 
@@ -128,7 +127,6 @@ func Load(scope EnvScope) (*EnvGetResponse, error) {
 	if scope == "" || scope == EnvScopeSystem {
 		if vars, e := readScopeViaTools(EnvScopeSystem); e != nil {
 			resp.Warnings = append(resp.Warnings, fmt.Sprintf("读取系统变量失败: %v", e))
-			resp.System = map[string]string{}
 		} else {
 			resp.System = vars
 		}
@@ -136,7 +134,6 @@ func Load(scope EnvScope) (*EnvGetResponse, error) {
 	if scope == "" || scope == EnvScopeUser {
 		if vars, e := readScopeViaTools(EnvScopeUser); e != nil {
 			resp.Warnings = append(resp.Warnings, fmt.Sprintf("读取用户变量失败: %v", e))
-			resp.User = map[string]string{}
 		} else {
 			resp.User = vars
 		}
@@ -209,16 +206,11 @@ func ReplaceAll(req *EnvPutRequest) ([]string, error) {
 	}
 	if req.System != nil {
 		current.System = *req.System
-		if current.System == nil {
-			current.System = map[string]string{}
-		}
 	}
 	if req.User != nil {
 		current.User = *req.User
-		if current.User == nil {
-			current.User = map[string]string{}
-		}
 	}
+	normalizeSnapshot(current)
 
 	warnings, writeErr := WriteAllEnvToSystem(current)
 	if writeErr != nil {
@@ -312,19 +304,16 @@ func applyScope(scope EnvScope, desired, current map[string]string) []string {
 		return []string{fmt.Sprintf("未知作用域: %s", string(scope))}
 	}
 	var warnings []string
-	sets, removes := 0, 0
 	for k, v := range desired {
 		if oldVal, existed := current[k]; existed && oldVal == v {
 			continue
 		}
-		sets++
 		if e := tools.SetEnvVar(k, v, ts); e != nil {
 			warnings = append(warnings, fmt.Sprintf("设置 %s 失败: %v", k, e))
 		}
 	}
 	for k := range current {
 		if _, ok := desired[k]; !ok {
-			removes++
 			if e := tools.RemoveEnvVar(k, ts); e != nil {
 				warnings = append(warnings, fmt.Sprintf("删除 %s 失败: %v", k, e))
 			}
@@ -342,29 +331,20 @@ func ReadAllEnvFromSystem() (*EnvSnapshot, error) {
 	if errUser != nil {
 		userVars = map[string]string{}
 	}
-	host := tools.GetHostname()
-	user := tools.GetUsername()
 	snap := &EnvSnapshot{
-		Meta:   EnvMeta{Hostname: host, Username: user},
+		Meta:   EnvMeta{Hostname: tools.GetHostname(), Username: tools.GetUsername()},
 		System: sysVars,
 		User:   userVars,
 	}
-	if snap.System == nil {
-		snap.System = map[string]string{}
+	normalizeSnapshot(snap)
+
+	var combined error
+	if errSys != nil {
+		combined = errSys
+	} else if errUser != nil {
+		combined = errUser
 	}
-	if snap.User == nil {
-		snap.User = map[string]string{}
-	}
-	if errSys != nil || errUser != nil {
-		var combined error
-		if errSys != nil {
-			combined = errSys
-		} else {
-			combined = errUser
-		}
-		return snap, combined
-	}
-	return snap, nil
+	return snap, combined
 }
 
 func WriteAllEnvToSystem(snap *EnvSnapshot) (warnings []string, err error) {
