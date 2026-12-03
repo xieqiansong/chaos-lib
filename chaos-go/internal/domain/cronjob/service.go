@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"chaos-go/internal/framework/scheduler"
 )
 
 const (
@@ -63,11 +61,6 @@ func OnSaved(job *CronJob) error {
 	return nil
 }
 
-func RemoveJobOnDelete(job *CronJob) error {
-	RemoveJob(job.ID)
-	return nil
-}
-
 func CronJobViews(rows []*CronJob) any {
 	out := make([]CronJobView, 0, len(rows))
 	for _, job := range rows {
@@ -103,10 +96,6 @@ func PreviewRuns(expr string, count int) ([]time.Time, error) {
 		count = defaultPreviewCount
 	}
 	return NextRuns(expr, count)
-}
-
-func BuiltinTasks() []scheduler.TaskStatus {
-	return scheduler.BuiltinStatuses()
 }
 
 func nextRunOf(job *CronJob) *time.Time {

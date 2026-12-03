@@ -8,10 +8,9 @@ import (
 func init() {
 	plugin.Register(plugin.Registration{
 		Meta: plugin.Meta{
-			ID:           "dict",
-			Name:         "数据字典",
-			Version:      "1.0.0",
-			Dependencies: nil,
+			ID:      "dict",
+			Name:    "数据字典",
+			Version: "1.0.0",
 		},
 		Models: []any{&DictType{}, &DictData{}},
 		RegisterRoutes: func(rg *web.RouterGroup) {

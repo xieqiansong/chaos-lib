@@ -1,7 +1,5 @@
 package dict
 
-import "strconv"
-
 type DictNode struct {
 	ID       int        `json:"ID"`
 	Label    string     `json:"Label"`
@@ -20,19 +18,17 @@ type DictOption struct {
 }
 
 func SetDictTypeStatus(id int, status bool) (any, error) {
-	sid := strconv.Itoa(id)
-	if _, err := FindActiveDictTypeByID(sid); err != nil {
+	if _, err := FindDictTypeByID(id); err != nil {
 		return nil, err
 	}
-	return SetDictTypeStatusDB(sid, status)
+	return UpdateDictTypeStatus(id, status)
 }
 
 func SetDictDataStatus(id int, status bool) (any, error) {
-	sid := strconv.Itoa(id)
-	if _, err := FindActiveDictDataByID(sid); err != nil {
+	if _, err := FindDictDataByID(id); err != nil {
 		return nil, err
 	}
-	return SetDictDataStatusDB(sid, status)
+	return UpdateDictDataStatus(id, status)
 }
 
 func BuildTree(typeCode string) ([]DictNode, error) {
@@ -44,10 +40,10 @@ func BuildTree(typeCode string) ([]DictNode, error) {
 }
 
 func buildTree(rows []DictData) []DictNode {
-	nodes := make(map[int]*DictNode, len(rows))
+	byID := make(map[int]*DictNode, len(rows))
 	for i := range rows {
-		r := rows[i]
-		nodes[r.ID] = &DictNode{
+		r := &rows[i]
+		byID[r.ID] = &DictNode{
 			ID:       r.ID,
 			Label:    r.Label,
 			Value:    r.Value,
@@ -56,20 +52,18 @@ func buildTree(rows []DictData) []DictNode {
 			Status:   r.Status,
 		}
 	}
-	roots := make([]DictNode, 0, len(rows))
-	for i := range rows {
-		r := rows[i]
-		node := nodes[r.ID]
-		if r.ParentID == 0 {
-			roots = append(roots, *node)
-			continue
-		}
-		if parent, ok := nodes[r.ParentID]; ok {
-			parent.Children = append(parent.Children, *node)
-			continue
-		}
 
-		roots = append(roots, *node)
+	roots := make([]DictNode, 0, len(rows))
+	for _, n := range byID {
+		if n.ParentID == 0 {
+			roots = append(roots, *n)
+			continue
+		}
+		if parent, ok := byID[n.ParentID]; ok {
+			parent.Children = append(parent.Children, *n)
+		} else {
+			roots = append(roots, *n)
+		}
 	}
 	return roots
 }

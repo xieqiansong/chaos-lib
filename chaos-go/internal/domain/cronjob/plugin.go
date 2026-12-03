@@ -21,5 +21,9 @@ func init() {
 			Start()
 			return nil
 		},
+		Stop: func() error {
+			Stop()
+			return nil
+		},
 	})
 }

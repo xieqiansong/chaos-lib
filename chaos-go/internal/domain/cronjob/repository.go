@@ -9,9 +9,21 @@ import (
 	"gorm.io/gorm"
 )
 
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
+		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
+
 func FindJobByID(id int) (CronJob, error) {
+	g, err := db()
+	if err != nil {
+		return CronJob{}, err
+	}
 	var job CronJob
-	if err := config.GetDB().First(&job, "id = ?", id).Error; err != nil {
+	if err := g.First(&job, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return CronJob{}, ErrJobNotFound
 		}
@@ -21,30 +33,42 @@ func FindJobByID(id int) (CronJob, error) {
 }
 
 func FindEnabledJobs() ([]CronJob, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var jobs []CronJob
-	if err := db.Where("enabled = ?", true).Find(&jobs).Error; err != nil {
+	if err := g.Where("enabled = ?", true).Find(&jobs).Error; err != nil {
 		return nil, err
 	}
 	return jobs, nil
 }
 
 func UpdateJobEnabled(id int, enabled bool) error {
-	return config.GetDB().Model(&CronJob{}).Where("id = ?", id).Updates(map[string]any{
+	g, err := db()
+	if err != nil {
+		return err
+	}
+	return g.Model(&CronJob{}).Where("id = ?", id).Updates(map[string]any{
 		"enabled":    enabled,
 		"updated_at": time.Now(),
 	}).Error
 }
 
 func CreateRun(run *CronJobRun) error {
-	return config.GetDB().Create(run).Error
+	g, err := db()
+	if err != nil {
+		return err
+	}
+	return g.Create(run).Error
 }
 
 func UpdateJobRunResult(jobID int, finished time.Time, status string) error {
-	return config.GetDB().Model(&CronJob{}).Where("id = ?", jobID).Updates(map[string]interface{}{
+	g, err := db()
+	if err != nil {
+		return err
+	}
+	return g.Model(&CronJob{}).Where("id = ?", jobID).Updates(map[string]any{
 		"last_run_at": &finished,
 		"last_status": status,
 		"updated_at":  finished,
@@ -52,16 +76,24 @@ func UpdateJobRunResult(jobID int, finished time.Time, status string) error {
 }
 
 func FindLatestRun(jobID int) (CronJobRun, error) {
+	g, err := db()
+	if err != nil {
+		return CronJobRun{}, err
+	}
 	var latest CronJobRun
-	if err := config.GetDB().Where("job_id = ?", jobID).Order("started_at DESC").First(&latest).Error; err != nil {
+	if err := g.Where("job_id = ?", jobID).Order("started_at DESC").First(&latest).Error; err != nil {
 		return CronJobRun{}, err
 	}
 	return latest, nil
 }
 
 func FindRuns(jobID int, q pagination.Query) ([]CronJobRun, int64, error) {
+	g, err := db()
+	if err != nil {
+		return nil, 0, err
+	}
 	var list []CronJobRun
-	base := config.GetDB().Model(&CronJobRun{}).Where("job_id = ?", jobID).Order("started_at DESC")
+	base := g.Model(&CronJobRun{}).Where("job_id = ?", jobID).Order("started_at DESC")
 	total, err := pagination.Paginate(base, &list, q)
 	if err != nil {
 		return nil, 0, err
@@ -70,13 +102,21 @@ func FindRuns(jobID int, q pagination.Query) ([]CronJobRun, int64, error) {
 }
 
 func CountJobs() (int64, error) {
+	g, err := db()
+	if err != nil {
+		return 0, err
+	}
 	var count int64
-	if err := config.GetDB().Model(&CronJob{}).Count(&count).Error; err != nil {
+	if err := g.Model(&CronJob{}).Count(&count).Error; err != nil {
 		return 0, err
 	}
 	return count, nil
 }
 
 func CreateJobs(jobs []CronJob) error {
-	return config.GetDB().Create(&jobs).Error
+	g, err := db()
+	if err != nil {
+		return err
+	}
+	return g.Create(&jobs).Error
 }

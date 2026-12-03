@@ -7,6 +7,7 @@ import (
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/pagination"
+	"chaos-go/internal/framework/scheduler"
 	renv "chaos-go/internal/framework/resp"
 
 	"chaos-go/internal/framework/web"
@@ -22,10 +23,10 @@ var cronJobOpts = crud.Opts[CronJob]{
 	ToResponse:  CronJobViews,
 	AfterCreate: OnSaved,
 	AfterUpdate: OnSaved,
-	AfterDelete: RemoveJobOnDelete,
+	AfterDelete: func(row *CronJob) error { RemoveJob(row.ID); return nil },
 }
-var cronJobToggle = &crud.ToggleOpts{
 
+var cronJobToggle = &crud.ToggleOpts{
 	Setter:   func(id int, status bool) (any, error) { return SetEnabled(id, status) },
 	ErrRules: jobErrRules,
 }
@@ -33,11 +34,13 @@ var cronJobToggle = &crud.ToggleOpts{
 type runReq struct {
 	ID int `json:"id"`
 }
+
 type runsReq struct {
 	ID       int `json:"id"`
 	Page     int `json:"page"`
 	PageSize int `json:"pageSize"`
 }
+
 type previewReq struct {
 	CronExpr string `json:"cronExpr"`
 	Count    int    `json:"count"`
@@ -52,15 +55,7 @@ func RegisterV1(rg *web.RouterGroup) {
 }
 
 func builtinListV1(c *web.Context) {
-	renv.Success(c, BuiltinTasks())
-}
-
-func run(c *web.Context) {
-	id, ok := httpx.ParseID(c)
-	if !ok {
-		return
-	}
-	doRun(c, id)
+	renv.Success(c, scheduler.BuiltinStatuses())
 }
 
 func runV1(c *web.Context) {
@@ -69,24 +64,12 @@ func runV1(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	doRun(c, req.ID)
-}
-
-func doRun(c *web.Context, id int) {
-	latest, err := ExecuteNow(id)
+	latest, err := ExecuteNow(req.ID)
 	if err != nil {
 		httpx.MapError(c, err, jobErrRules)
 		return
 	}
 	renv.Success(c, latest)
-}
-
-func runs(c *web.Context) {
-	id, ok := httpx.ParseID(c)
-	if !ok {
-		return
-	}
-	doRuns(c, id, pagination.Parse(c))
 }
 
 func runsV1(c *web.Context) {
@@ -102,25 +85,12 @@ func runsV1(c *web.Context) {
 	if q.PageSize < 1 || q.PageSize > pagination.MaxPageSize {
 		q.PageSize = pagination.DefaultPageSize
 	}
-	doRuns(c, req.ID, q)
-}
-
-func doRuns(c *web.Context, id int, q pagination.Query) {
-	list, total, err := FindRuns(id, q)
+	list, total, err := FindRuns(req.ID, q)
 	if err != nil {
 		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
 		return
 	}
 	renv.Success(c, pagination.New(list, total, q))
-}
-
-func preview(c *web.Context) {
-	var req previewReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		renv.Error(c, http.StatusBadRequest, err.Error())
-		return
-	}
-	doPreview(c, req)
 }
 
 func previewV1(c *web.Context) {
@@ -129,10 +99,6 @@ func previewV1(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	doPreview(c, req)
-}
-
-func doPreview(c *web.Context, req previewReq) {
 	if req.CronExpr == "" {
 		renv.Error(c, http.StatusBadRequest, "cron 表达式不能为空")
 		return
