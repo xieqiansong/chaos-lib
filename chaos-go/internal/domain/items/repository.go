@@ -18,12 +18,18 @@ var (
 	ErrDBUnavailable    = errors.New("items: 数据库不可用")
 )
 
-func db() *gorm.DB { return config.GetDB() }
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
+		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
 
 func WithinTx(fn func(tx *gorm.DB) error) error {
-	d := db()
-	if d == nil {
-		return ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return err
 	}
 	return d.Transaction(fn)
 }
@@ -83,9 +89,9 @@ type ComponentView struct {
 }
 
 func HostConfig(hostID int) ([]ComponentView, error) {
-	d := db()
-	if d == nil {
-		return nil, ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rows []ComponentView
 	if err := d.Model(&ItemAssembly{}).
@@ -109,9 +115,9 @@ type AssemblyHistory struct {
 }
 
 func ComponentHistory(componentID int) ([]AssemblyHistory, error) {
-	d := db()
-	if d == nil {
-		return nil, ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rows []AssemblyHistory
 	sql := `SELECT a.host_id, h.name AS host_name, a.slot, a.installed_at, a.removed_at,
@@ -133,9 +139,9 @@ type CategoryStat struct {
 }
 
 func CategoryStats() ([]CategoryStat, error) {
-	d := db()
-	if d == nil {
-		return nil, ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rows []CategoryStat
 	if err := d.Model(&Item{}).
@@ -150,9 +156,9 @@ func CategoryStats() ([]CategoryStat, error) {
 }
 
 func LowStock() ([]Item, error) {
-	d := db()
-	if d == nil {
-		return nil, ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var list []Item
 	if err := d.Where("item_type = ? AND is_deleted = 0 AND min_quantity IS NOT NULL AND quantity <= min_quantity", ItemTypeConsumable).
@@ -163,9 +169,9 @@ func LowStock() ([]Item, error) {
 }
 
 func WarrantySoon(days int) ([]Item, error) {
-	d := db()
-	if d == nil {
-		return nil, ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return nil, err
 	}
 	today := time.Now()
 	until := today.AddDate(0, 0, days)
@@ -187,9 +193,9 @@ type ReplenishCycle struct {
 }
 
 func ReplenishForecast() ([]ReplenishCycle, error) {
-	d := db()
-	if d == nil {
-		return nil, ErrDBUnavailable
+	d, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var recs []ItemRecord
 	if err := d.Where("record_type = ? AND is_deleted = 0", RecordReplenish).
@@ -236,10 +242,12 @@ func ReplenishForecast() ([]ReplenishCycle, error) {
 		for _, o := range out {
 			ids = append(ids, o.ItemID)
 		}
-		var items []Item
-		d.Where("id IN ?", ids).Find(&items)
-		nameMap := make(map[int]string, len(items))
-		for _, it := range items {
+		var rows []Item
+		if err := d.Where("id IN ?", ids).Find(&rows).Error; err != nil {
+			return nil, err
+		}
+		nameMap := make(map[int]string, len(rows))
+		for _, it := range rows {
 			nameMap[it.ID] = it.Name
 		}
 		for i := range out {
