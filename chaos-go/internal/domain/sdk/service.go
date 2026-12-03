@@ -22,12 +22,8 @@ func ValidateSources(raw json.RawMessage) error {
 	return nil
 }
 
-func ListSources() ([]SdkSource, error) {
-	return ListActiveSdkSources()
-}
-
 func SdkVersions() (map[string]SdkInfo, error) {
-	srcs, err := ListActiveSdkSources()
+	srcs, err := ListSdkSources()
 	if err != nil {
 		return nil, err
 	}
@@ -41,8 +37,8 @@ func SdkVersions() (map[string]SdkInfo, error) {
 	return result, nil
 }
 
-func SdkVersion(typ string) (*SdkInfo, error) {
-	s, err := FindSdkSource(typ)
+func SdkVersion(name string) (*SdkInfo, error) {
+	s, err := FindSdkSource(name)
 	if err != nil {
 		return nil, err
 	}
@@ -50,8 +46,8 @@ func SdkVersion(typ string) (*SdkInfo, error) {
 	return &info, nil
 }
 
-func SwitchVersion(typ, version string) error {
-	s, err := FindSdkSource(typ)
+func SwitchVersion(name, version string) error {
+	s, err := FindSdkSource(name)
 	if err != nil {
 		return err
 	}
@@ -65,14 +61,14 @@ func CreateSource(src *SdkSource) error {
 	if err := ValidateSources(src.Sources); err != nil {
 		return err
 	}
-	count, err := CountActiveByName(src.Name)
+	count, err := CountSdkSourceByName(src.Name)
 	if err != nil {
 		return err
 	}
 	if count > 0 {
 		return &SourceExistsError{Name: src.Name}
 	}
-	return CreateSdkSourceRow(src)
+	return CreateSdkSource(src)
 }
 
 func UpdateSource(name string, patch SourcePatch) (*SdkSource, error) {
@@ -80,7 +76,7 @@ func UpdateSource(name string, patch SourcePatch) (*SdkSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	updates := map[string]interface{}{}
+	updates := map[string]any{}
 	if patch.Sources != nil && len(*patch.Sources) > 0 {
 		if err := ValidateSources(*patch.Sources); err != nil {
 			return nil, err
@@ -99,10 +95,9 @@ func UpdateSource(name string, patch SourcePatch) (*SdkSource, error) {
 	if len(updates) == 0 {
 		return s, nil
 	}
-	if err := ApplySdkSourcePatch(name, updates); err != nil {
+	if err := UpdateSdkSource(name, updates); err != nil {
 		return nil, err
 	}
-
 	return FindSdkSource(name)
 }
 
@@ -110,7 +105,7 @@ func DeleteSource(name string) error {
 	if _, err := FindSdkSource(name); err != nil {
 		return err
 	}
-	return SoftDeleteSdkSource(name)
+	return DeleteSdkSource(name)
 }
 
 func getSdkInfo(s SdkSource) SdkInfo {
@@ -170,7 +165,7 @@ func switchSdkVersion(s SdkSource, version string) error {
 	verFile := filepath.Join(targetRepo.Root, versionFile)
 
 	if _, err := os.Lstat(link); err == nil {
-		os.Remove(link)
+		_ = os.Remove(link)
 	}
 	if err := os.Symlink(target, link); err != nil {
 		return fmt.Errorf("create symlink: %w", err)

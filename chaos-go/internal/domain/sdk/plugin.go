@@ -8,10 +8,9 @@ import (
 func init() {
 	plugin.Register(plugin.Registration{
 		Meta: plugin.Meta{
-			ID:           "sdk",
-			Name:         "SDK版本",
-			Version:      "1.0.0",
-			Dependencies: nil,
+			ID:      "sdk",
+			Name:    "SDK版本",
+			Version: "1.0.0",
 		},
 		Models: []any{&SdkSource{}},
 		RegisterRoutes: func(rg *web.RouterGroup) {

@@ -7,25 +7,33 @@ import (
 	"gorm.io/gorm"
 )
 
-func ListActiveSdkSources() ([]SdkSource, error) {
-	db := config.GetDB()
-	if db == nil {
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
 		return nil, ErrDBUnavailable
 	}
+	return g, nil
+}
+
+func ListSdkSources() ([]SdkSource, error) {
+	g, err := db()
+	if err != nil {
+		return nil, err
+	}
 	var srcs []SdkSource
-	if err := db.Find(&srcs).Error; err != nil {
+	if err := g.Find(&srcs).Error; err != nil {
 		return nil, err
 	}
 	return srcs, nil
 }
 
-func FindSdkSource(typ string) (*SdkSource, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+func FindSdkSource(name string) (*SdkSource, error) {
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var s SdkSource
-	if err := db.Where("name = ?", typ).First(&s).Error; err != nil {
+	if err := g.Where("name = ?", name).First(&s).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrSdkNotFound
 		}
@@ -34,49 +42,48 @@ func FindSdkSource(typ string) (*SdkSource, error) {
 	return &s, nil
 }
 
-func SetCurrentVersion(typ string, abs string) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+func SetCurrentVersion(name, target string) error {
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Model(&SdkSource{}).Where("name = ?", typ).
-		Update("current", abs).Error
+	return g.Model(&SdkSource{}).Where("name = ?", name).
+		Update("current", target).Error
 }
 
-func CountActiveByName(name string) (int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return 0, ErrDBUnavailable
+func CountSdkSourceByName(name string) (int64, error) {
+	g, err := db()
+	if err != nil {
+		return 0, err
 	}
 	var count int64
-	if err := db.Model(&SdkSource{}).Where("name = ?", name).Count(&count).Error; err != nil {
+	if err := g.Model(&SdkSource{}).Where("name = ?", name).Count(&count).Error; err != nil {
 		return 0, err
 	}
 	return count, nil
 }
 
-func CreateSdkSourceRow(s *SdkSource) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+func CreateSdkSource(s *SdkSource) error {
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Create(s).Error
+	return g.Create(s).Error
 }
 
-func ApplySdkSourcePatch(name string, updates map[string]interface{}) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+func UpdateSdkSource(name string, updates map[string]any) error {
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Model(&SdkSource{}).Where("name = ?", name).
+	return g.Model(&SdkSource{}).Where("name = ?", name).
 		Updates(updates).Error
 }
 
-func SoftDeleteSdkSource(name string) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+func DeleteSdkSource(name string) error {
+	g, err := db()
+	if err != nil {
+		return err
 	}
-
-	return db.Where("name = ?", name).Delete(&SdkSource{}).Error
+	return g.Where("name = ?", name).Delete(&SdkSource{}).Error
 }
