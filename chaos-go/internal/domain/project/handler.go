@@ -9,7 +9,6 @@ import (
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/pagination"
 	renv "chaos-go/internal/framework/resp"
-
 	"chaos-go/internal/framework/web"
 )
 
@@ -18,8 +17,9 @@ var projectGroupOpts = crud.Opts[ProjectGroup]{
 	Sortable:     []string{"order_num", "created_at", "id"},
 	BeforeCreate: ValidateGroupForCreate,
 	AfterUpdate:  RelocateProjectsAfterGroupUpdate,
-	AfterDelete:  CascadeDeleteProjects,
+	AfterDelete:  func(row *ProjectGroup) error { return DeleteProjectsByGroup(row.ID) },
 }
+
 var projectOpts = crud.Opts[Project]{
 	Searchable: []string{"name"},
 	Sortable:   []string{"last_accessed_at", "created_at", "id"},
@@ -69,54 +69,6 @@ func listProjects(c *web.Context) {
 		end = len(items)
 	}
 	renv.Success(c, pagination.New(items[start:end], int64(len(items)), q))
-}
-
-func moveProject(c *web.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		renv.Error(c, http.StatusBadRequest, "无效的项目ID")
-		return
-	}
-	var req MoveProjectRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		renv.Error(c, http.StatusBadRequest, err.Error())
-		return
-	}
-	if req.TargetGroupID == 0 {
-		renv.Error(c, http.StatusBadRequest, "目标项目组ID不能为空")
-		return
-	}
-	if err := MoveProject(id, req); err != nil {
-		switch {
-		case errors.Is(err, ErrProjectNotFound):
-			renv.Error(c, http.StatusNotFound, "项目不存在")
-		case errors.Is(err, ErrGroupNotFound):
-			renv.Error(c, http.StatusNotFound, "目标项目组不存在")
-		case errors.Is(err, ErrInvalidPath):
-			renv.Error(c, http.StatusBadRequest, err.Error())
-		default:
-			renv.Error(c, http.StatusInternalServerError, err.Error())
-		}
-		return
-	}
-	renv.Success(c, nil)
-}
-
-func accessProject(c *web.Context) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		renv.Error(c, http.StatusBadRequest, "无效的项目ID")
-		return
-	}
-	if err := RecordAccess(id); err != nil {
-		if errors.Is(err, ErrProjectNotFound) {
-			renv.Error(c, http.StatusNotFound, "项目不存在")
-			return
-		}
-		renv.Error(c, http.StatusInternalServerError, "更新访问时间失败: "+err.Error())
-		return
-	}
-	renv.Success(c, nil)
 }
 
 func projectMoveV1(c *web.Context) {

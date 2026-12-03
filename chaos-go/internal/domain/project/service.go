@@ -41,10 +41,6 @@ func RelocateProjectsAfterGroupUpdate(g *ProjectGroup) error {
 	return nil
 }
 
-func CascadeDeleteProjects(g *ProjectGroup) error {
-	return CascadeDeleteProjectsByGroup(g.ID)
-}
-
 func PrepareProjectForCreate(p *Project) error {
 	if p.GroupID == 0 {
 		return fmt.Errorf("所属项目组ID不能为空")
@@ -102,9 +98,9 @@ func ListProjectItems(groupID *int, name string) ([]ProjectListItem, error) {
 }
 
 func mergeUnclaimed(group ProjectGroup, dbProjects []Project) []ProjectListItem {
-	claimedSet := make(map[string]Project, len(dbProjects))
+	claimed := make(map[string]Project, len(dbProjects))
 	for _, p := range dbProjects {
-		claimedSet[filepath.Clean(p.AbsolutePath)] = p
+		claimed[filepath.Clean(p.AbsolutePath)] = p
 	}
 
 	items := make([]ProjectListItem, 0, len(dbProjects))
@@ -117,41 +113,40 @@ func mergeUnclaimed(group ProjectGroup, dbProjects []Project) []ProjectListItem 
 		return items
 	}
 
-	type unclaimed struct {
-		item ProjectListItem
+	type dirEntry struct {
 		name string
+		item ProjectListItem
 	}
-	var unclaimedList []unclaimed
+	var pending []dirEntry
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
 		abs := filepath.Clean(filepath.Join(group.AbsolutePath, e.Name()))
-		if _, ok := claimedSet[abs]; ok {
+		if _, ok := claimed[abs]; ok {
 			continue
 		}
-		rel, relErr := filepath.Rel(group.AbsolutePath, abs)
-		if relErr != nil {
-			rel = e.Name()
-		}
-		item := ProjectListItem{
-			Project: Project{
-				GroupID:      group.ID,
-				Name:         e.Name(),
-				AbsolutePath: abs,
-				RelativePath: rel,
+		rel, _ := filepath.Rel(group.AbsolutePath, abs)
+		pending = append(pending, dirEntry{
+			name: e.Name(),
+			item: ProjectListItem{
+				Project: Project{
+					GroupID:      group.ID,
+					Name:         e.Name(),
+					AbsolutePath: abs,
+					RelativePath: rel,
+				},
+				Claimed: false,
 			},
-			Claimed: false,
-		}
-		item.ID = -(len(unclaimedList) + 1)
-		unclaimedList = append(unclaimedList, unclaimed{item: item, name: e.Name()})
+		})
 	}
 
-	sort.Slice(unclaimedList, func(i, j int) bool {
-		return unclaimedList[i].name < unclaimedList[j].name
+	sort.Slice(pending, func(i, j int) bool {
+		return pending[i].name < pending[j].name
 	})
-	for _, u := range unclaimedList {
-		items = append(items, u.item)
+	for _, p := range pending {
+		p.item.ID = -(len(items) + 1)
+		items = append(items, p.item)
 	}
 	return items
 }
@@ -173,7 +168,6 @@ func MoveProject(id int, req MoveProjectRequest) error {
 	oldAbs := project.AbsolutePath
 	moved := newAbs != oldAbs
 	if moved {
-
 		if err := tools.MoveProjectFolder(oldAbs, newAbs); err != nil {
 			return fmt.Errorf("移动文件夹失败: %w", err)
 		}

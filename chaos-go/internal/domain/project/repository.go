@@ -8,28 +8,36 @@ import (
 	"gorm.io/gorm"
 )
 
-func FindGroupByID(id int) (*ProjectGroup, error) {
-	db := config.GetDB()
-	if db == nil {
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
 		return nil, ErrDBUnavailable
 	}
-	var g ProjectGroup
-	if err := db.Where("id = ?", id).First(&g).Error; err != nil {
+	return g, nil
+}
+
+func FindGroupByID(id int) (*ProjectGroup, error) {
+	g, err := db()
+	if err != nil {
+		return nil, err
+	}
+	var group ProjectGroup
+	if err := g.Where("id = ?", id).First(&group).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrGroupNotFound
 		}
 		return nil, err
 	}
-	return &g, nil
+	return &group, nil
 }
 
 func FindProjectByID(id int) (*Project, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var p Project
-	if err := db.Where("id = ?", id).First(&p).Error; err != nil {
+	if err := g.Where("id = ?", id).First(&p).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrProjectNotFound
 		}
@@ -38,46 +46,44 @@ func FindProjectByID(id int) (*Project, error) {
 	return &p, nil
 }
 
-func CascadeDeleteProjectsByGroup(groupID int) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+func DeleteProjectsByGroup(groupID int) error {
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	now := time.Now()
-	return db.Model(&Project{}).
+	return g.Model(&Project{}).
 		Where("group_id = ?", groupID).
-		Updates(map[string]interface{}{"is_deleted": 1, "updated_at": now}).Error
+		Updates(map[string]any{"is_deleted": 1, "updated_at": time.Now()}).Error
 }
 
 func FindActiveProjectsByGroup(groupID int) ([]Project, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var children []Project
-	if err := db.Where("group_id = ?", groupID).Find(&children).Error; err != nil {
+	if err := g.Where("group_id = ?", groupID).Find(&children).Error; err != nil {
 		return nil, err
 	}
 	return children, nil
 }
 
 func UpdateProjectAbsolutePath(id int, newAbs string) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	now := time.Now()
-	return db.Model(&Project{}).
+	return g.Model(&Project{}).
 		Where("id = ?", id).
-		Updates(map[string]interface{}{"absolute_path": newAbs, "updated_at": now}).Error
+		Updates(map[string]any{"absolute_path": newAbs, "updated_at": time.Now()}).Error
 }
 
 func ListActiveProjects(groupID *int, name string) ([]Project, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
-	q := db.Model(&Project{})
+	q := g.Model(&Project{})
 	if groupID != nil {
 		q = q.Where("group_id = ?", *groupID)
 	}
@@ -92,28 +98,26 @@ func ListActiveProjects(groupID *int, name string) ([]Project, error) {
 }
 
 func UpdateProjectLocation(id, groupID int, newAbs, newRel string) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	now := time.Now()
-	return db.Model(&Project{}).
+	return g.Model(&Project{}).
 		Where("id = ?", id).
-		Updates(map[string]interface{}{
+		Updates(map[string]any{
 			"group_id":      groupID,
 			"absolute_path": newAbs,
 			"relative_path": newRel,
-			"updated_at":    now,
+			"updated_at":    time.Now(),
 		}).Error
 }
 
 func TouchProjectAccess(id int) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	now := time.Now()
-	return db.Model(&Project{}).
+	return g.Model(&Project{}).
 		Where("id = ?", id).
-		Updates(map[string]interface{}{"last_accessed_at": now, "updated_at": now}).Error
+		Updates(map[string]any{"last_accessed_at": time.Now(), "updated_at": time.Now()}).Error
 }
