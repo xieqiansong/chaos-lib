@@ -11,17 +11,25 @@ import (
 
 var ErrDBUnavailable = errors.New("taskplan: database unavailable")
 
-func CollectDescendantPlanIDs(rootID int) ([]int, error) {
-	db := config.GetDB()
-	if db == nil {
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
 		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
+
+func CollectDescendantPlanIDs(rootID int) ([]int, error) {
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	ids := []int{}
 	var walk func(int) error
 	walk = func(id int) error {
 		ids = append(ids, id)
 		var children []TaskPlan
-		if err := db.Where("parent_id = ?", id).Find(&children).Error; err != nil {
+		if err := g.Where("parent_id = ?", id).Find(&children).Error; err != nil {
 			return err
 		}
 		for _, child := range children {
@@ -35,12 +43,12 @@ func CollectDescendantPlanIDs(rootID int) ([]int, error) {
 }
 
 func FindActiveTaskPlan(id int) (*TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var plan TaskPlan
-	if err := db.Where("id = ?", id).First(&plan).Error; err != nil {
+	if err := g.Where("id = ?", id).First(&plan).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPlanNotFound
 		}
@@ -50,12 +58,12 @@ func FindActiveTaskPlan(id int) (*TaskPlan, error) {
 }
 
 func GetTaskPlanByID(id int) (*TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var plan TaskPlan
-	if err := db.First(&plan, id).Error; err != nil {
+	if err := g.First(&plan, id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPlanNotFound
 		}
@@ -65,67 +73,67 @@ func GetTaskPlanByID(id int) (*TaskPlan, error) {
 }
 
 func CreateTaskPlanRow(plan *TaskPlan) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Create(plan).Error
+	return g.Create(plan).Error
 }
 
 func UpdateTaskPlanColumns(id int, updates map[string]interface{}) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Model(&TaskPlan{}).Where("id = ?", id).Updates(updates).Error
+	return g.Model(&TaskPlan{}).Where("id = ?", id).Updates(updates).Error
 }
 
 func SaveTaskPlan(plan *TaskPlan) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Save(plan).Error
+	return g.Save(plan).Error
 }
 
 func CountChildPlans(id int) (int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return 0, err
 	}
 	var c int64
-	if err := db.Model(&TaskPlan{}).Where("parent_id = ?", id).Count(&c).Error; err != nil {
+	if err := g.Model(&TaskPlan{}).Where("parent_id = ?", id).Count(&c).Error; err != nil {
 		return 0, err
 	}
 	return c, nil
 }
 
 func CountActiveTasks(planID int) (int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return 0, err
 	}
 	var c int64
-	if err := db.Model(&Task{}).Where("plan_id = ? AND status = ?", planID, TaskStatusActive).Count(&c).Error; err != nil {
+	if err := g.Model(&Task{}).Where("plan_id = ? AND status = ?", planID, TaskStatusActive).Count(&c).Error; err != nil {
 		return 0, err
 	}
 	return c, nil
 }
 
 func UpdatePlanColumnsByIDs(ids []int, updates map[string]interface{}) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Model(&TaskPlan{}).Where("id IN ?", ids).Updates(updates).Error
+	return g.Model(&TaskPlan{}).Where("id IN ?", ids).Updates(updates).Error
 }
 
 func ListPlans(planType, status string) ([]TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
-	q := db.Model(&TaskPlan{})
+	q := g.Model(&TaskPlan{})
 	if planType != "" {
 		q = q.Where("plan_type = ?", planType)
 	}
@@ -140,12 +148,12 @@ func ListPlans(planType, status string) ([]TaskPlan, error) {
 }
 
 func ListPlanTreeRows() ([]TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var plans []TaskPlan
-	if err := db.Select("ID", "ParentID", "Name", "Status", "PlanType", "TaskCount", "Priority", "OrderNum", "Link", "IsSuspended", "FsrsReps").
+	if err := g.Select("ID", "ParentID", "Name", "Status", "PlanType", "TaskCount", "Priority", "OrderNum", "Link", "IsSuspended", "FsrsReps").
 		Find(&plans).Error; err != nil {
 		return nil, err
 	}
@@ -153,12 +161,12 @@ func ListPlanTreeRows() ([]TaskPlan, error) {
 }
 
 func FindActiveTask(id int) (*Task, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var task Task
-	if err := db.Where("id = ?", id).First(&task).Error; err != nil {
+	if err := g.Where("id = ?", id).First(&task).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrTaskNotFound
 		}
@@ -168,71 +176,71 @@ func FindActiveTask(id int) (*Task, error) {
 }
 
 func FindActiveTaskForPlan(planID int) (*Task, bool) {
-	db := config.GetDB()
-	if db == nil {
+	g, err := db()
+	if err != nil {
 		return nil, false
 	}
 	var task Task
-	if err := db.Where("plan_id = ? AND status = ?", planID, TaskStatusActive).First(&task).Error; err != nil {
+	if err := g.Where("plan_id = ? AND status = ?", planID, TaskStatusActive).First(&task).Error; err != nil {
 		return nil, false
 	}
 	return &task, true
 }
 
 func FindTaskAt(planID int, t time.Time) (*Task, bool) {
-	db := config.GetDB()
-	if db == nil {
+	g, err := db()
+	if err != nil {
 		return nil, false
 	}
 	var task Task
-	if err := db.Where("plan_id = ? AND started_at = ?", planID, t).First(&task).Error; err != nil {
+	if err := g.Where("plan_id = ? AND started_at = ?", planID, t).First(&task).Error; err != nil {
 		return nil, false
 	}
 	return &task, true
 }
 
 func SaveTask(task *Task) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Save(task).Error
+	return g.Save(task).Error
 }
 
 func UpdateTaskColumns(id int, updates map[string]interface{}) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Model(&Task{}).Where("id = ?", id).Updates(updates).Error
+	return g.Model(&Task{}).Where("id = ?", id).Updates(updates).Error
 }
 
 func CreateTask(task *Task) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Create(task).Error
+	return g.Create(task).Error
 }
 
 func ListTasksByPlan(planID int) ([]Task, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var tasks []Task
-	if err := db.Where("plan_id = ?", planID).Order("created_at DESC, id DESC").Find(&tasks).Error; err != nil {
+	if err := g.Where("plan_id = ?", planID).Order("created_at DESC, id DESC").Find(&tasks).Error; err != nil {
 		return nil, err
 	}
 	return tasks, nil
 }
 
 func CompleteActiveTasksForPlan(planID int, now time.Time) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	tx := db.Begin()
+	tx := g.Begin()
 	if err := tx.Model(&Task{}).Where("plan_id = ? AND status = ?", planID, TaskStatusActive).
 		Updates(map[string]interface{}{"status": TaskStatusDone, "completed_at": now}).Error; err != nil {
 		tx.Rollback()
@@ -247,9 +255,9 @@ func CompleteActiveTasksForPlan(planID int, now time.Time) error {
 }
 
 func SoftDeletePlanAndTasks(planID int, cascade bool) (int, error) {
-	db := config.GetDB()
-	if db == nil {
-		return 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return 0, err
 	}
 	now := time.Now()
 	if cascade {
@@ -257,9 +265,8 @@ func SoftDeletePlanAndTasks(planID int, cascade bool) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		tx := db.Begin()
+		tx := g.Begin()
 		if len(ids) > 0 {
-
 			if err := tx.Where("plan_id IN ?", ids).Delete(&Task{}).Error; err != nil {
 				tx.Rollback()
 				return 0, err
@@ -275,7 +282,7 @@ func SoftDeletePlanAndTasks(planID int, cascade bool) (int, error) {
 		}
 		return len(ids), nil
 	}
-	tx := db.Begin()
+	tx := g.Begin()
 	if err := tx.Where("plan_id = ?", planID).Delete(&Task{}).Error; err != nil {
 		tx.Rollback()
 		return 0, err
@@ -289,12 +296,12 @@ func SoftDeletePlanAndTasks(planID int, cascade bool) (int, error) {
 }
 
 func ListScheduledPlans(planType TaskPlanType, status TaskPlanStatus) ([]TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var plans []TaskPlan
-	if err := db.Where("plan_type = ? AND status = ? AND is_suspended = ?",
+	if err := g.Where("plan_type = ? AND status = ? AND is_suspended = ?",
 		planType, status, false).Find(&plans).Error; err != nil {
 		return nil, err
 	}
@@ -302,12 +309,12 @@ func ListScheduledPlans(planType TaskPlanType, status TaskPlanStatus) ([]TaskPla
 }
 
 func CountActiveUpcomingTasks(planID int, now time.Time) (int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return 0, err
 	}
 	var c int64
-	if err := db.Model(&Task{}).
+	if err := g.Model(&Task{}).
 		Where("plan_id = ? AND status = ? AND started_at > ?", planID, TaskStatusActive, now).
 		Count(&c).Error; err != nil {
 		return 0, err
@@ -316,23 +323,23 @@ func CountActiveUpcomingTasks(planID int, now time.Time) (int64, error) {
 }
 
 func FindLatestTaskByPlan(planID int) (*Task, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var last Task
-	if err := db.Where("plan_id = ?", planID).Order("started_at DESC").First(&last).Error; err != nil {
+	if err := g.Where("plan_id = ?", planID).Order("started_at DESC").First(&last).Error; err != nil {
 		return nil, err
 	}
 	return &last, nil
 }
 
 func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order string, q pagination.Query) ([]PendingTask, int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, 0, err
 	}
-	base := db.Table("tasks").
+	base := g.Table("tasks").
 		Joins("JOIN task_plans ON task_plans.id = tasks.plan_id").
 		Where("tasks.status = ?", TaskStatusActive).
 		Where("tasks.is_deleted = ?", 0).
@@ -411,15 +418,15 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 }
 
 func DailyCompletionRows(cutoff time.Time) ([]time.Time, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	type Row struct {
 		CompletedAt time.Time
 	}
 	var rows []Row
-	if err := db.Table("tasks").
+	if err := g.Table("tasks").
 		Select("completed_at").
 		Joins("JOIN task_plans ON task_plans.id = tasks.plan_id").
 		Where("tasks.status = ? AND tasks.is_deleted = ? AND tasks.completed_at IS NOT NULL AND tasks.completed_at >= ?",
@@ -436,15 +443,15 @@ func DailyCompletionRows(cutoff time.Time) ([]time.Time, error) {
 }
 
 func ActiveStartRows(start, end time.Time) ([]time.Time, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	type Row struct {
 		StartedAt time.Time
 	}
 	var rows []Row
-	if err := db.Table("tasks").
+	if err := g.Table("tasks").
 		Select("started_at").
 		Joins("JOIN task_plans ON task_plans.id = tasks.plan_id").
 		Where("tasks.status = ? AND tasks.is_deleted = ? AND tasks.started_at IS NOT NULL AND tasks.started_at >= ? AND tasks.started_at < ?",
@@ -466,12 +473,12 @@ type ContributionRow struct {
 }
 
 func ContributionRows(planIDs []int, start time.Time) ([]ContributionRow, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rows []ContributionRow
-	if err := db.Table("tasks").
+	if err := g.Table("tasks").
 		Select("tasks.plan_id, tasks.started_at").
 		Where("tasks.status = ? AND tasks.is_deleted = ? AND tasks.started_at IS NOT NULL AND tasks.started_at >= ?",
 			TaskStatusDone, 0, start).
@@ -483,12 +490,12 @@ func ContributionRows(planIDs []int, start time.Time) ([]ContributionRow, error)
 }
 
 func FindActiveUnsuspendedPlanByID(id int) (*TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var plan TaskPlan
-	if err := db.Where("id = ? AND is_suspended = ?", id, false).First(&plan).Error; err != nil {
+	if err := g.Where("id = ? AND is_suspended = ?", id, false).First(&plan).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrPlanNotFound
 		}
@@ -498,24 +505,24 @@ func FindActiveUnsuspendedPlanByID(id int) (*TaskPlan, error) {
 }
 
 func FindActiveUnsuspendedPlansByName(name string) ([]TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var plans []TaskPlan
-	if err := db.Where("name = ? AND is_suspended = ?", name, false).Find(&plans).Error; err != nil {
+	if err := g.Where("name = ? AND is_suspended = ?", name, false).Find(&plans).Error; err != nil {
 		return nil, err
 	}
 	return plans, nil
 }
 
 func ListChildren(planID int) ([]TaskPlan, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var children []TaskPlan
-	if err := db.Where("parent_id = ? AND is_suspended = ?", planID, false).
+	if err := g.Where("parent_id = ? AND is_suspended = ?", planID, false).
 		Order("order_num ASC, id ASC").Find(&children).Error; err != nil {
 		return nil, err
 	}

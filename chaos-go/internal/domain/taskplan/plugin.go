@@ -12,10 +12,9 @@ import (
 func init() {
 	plugin.Register(plugin.Registration{
 		Meta: plugin.Meta{
-			ID:           "taskplan",
-			Name:         "任务计划",
-			Version:      "1.0.0",
-			Dependencies: nil,
+			ID:      "taskplan",
+			Name:    "任务计划",
+			Version: "1.0.0",
 		},
 		Models: []any{&TaskPlan{}, &Task{}},
 		RegisterRoutes: func(rg *web.RouterGroup) {
