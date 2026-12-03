@@ -7,11 +7,26 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrLinkNotFound = errors.New("filelink: 文件连接不存在")
+var (
+	ErrDBUnavailable = errors.New("filelink: database unavailable")
+	ErrLinkNotFound   = errors.New("filelink: 文件连接不存在")
+)
 
-func findActiveByID(id int) (*FileLink, error) {
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
+		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
+
+func findByID(id int) (*FileLink, error) {
+	g, err := db()
+	if err != nil {
+		return nil, err
+	}
 	var link FileLink
-	if err := config.GetDB().First(&link, "id = ?", id).Error; err != nil {
+	if err := g.First(&link, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrLinkNotFound
 		}
@@ -21,5 +36,9 @@ func findActiveByID(id int) (*FileLink, error) {
 }
 
 func updateStatus(id int, status bool) error {
-	return config.GetDB().Model(&FileLink{}).Where("id = ?", id).Update("status", status).Error
+	g, err := db()
+	if err != nil {
+		return err
+	}
+	return g.Model(&FileLink{}).Where("id = ?", id).Update("status", status).Error
 }

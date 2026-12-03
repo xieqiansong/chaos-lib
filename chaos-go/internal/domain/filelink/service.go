@@ -41,7 +41,7 @@ func checkLinkStatus(sourcePath, targetPath string, enabled bool) string {
 }
 
 func GetLinkStatus(id int) (string, error) {
-	link, err := findActiveByID(id)
+	link, err := findByID(id)
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +98,7 @@ func SetStatus(l *FileLink, enable bool) error {
 }
 
 func ToggleStatus(id int, enable bool) (any, error) {
-	link, err := findActiveByID(id)
+	link, err := findByID(id)
 	if err != nil {
 		return nil, err
 	}
