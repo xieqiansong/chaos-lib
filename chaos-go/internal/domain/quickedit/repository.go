@@ -9,6 +9,14 @@ import (
 	"gorm.io/gorm"
 )
 
+func db() (*gorm.DB, error) {
+	g := config.GetDB()
+	if g == nil {
+		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
+
 func TakeSnapshot(fileID int, content string) (*QuickEditSnapshot, error) {
 	snapshot := QuickEditSnapshot{
 		FileID:    fileID,
@@ -16,23 +24,23 @@ func TakeSnapshot(fileID int, content string) (*QuickEditSnapshot, error) {
 		SizeBytes: len([]byte(content)),
 		CreatedAt: time.Now(),
 	}
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
-	if err := db.Create(&snapshot).Error; err != nil {
+	if err := g.Create(&snapshot).Error; err != nil {
 		return nil, err
 	}
 	return &snapshot, nil
 }
 
 func FindFileByID(id int) (*QuickEditFile, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var file QuickEditFile
-	if err := db.First(&file, "id = ?", id).Error; err != nil {
+	if err := g.First(&file, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrFileNotFound
 		}
@@ -42,12 +50,12 @@ func FindFileByID(id int) (*QuickEditFile, error) {
 }
 
 func GetLatestSnapshot(fileID int) (*QuickEditSnapshot, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var latest QuickEditSnapshot
-	err := db.Where("file_id = ?", fileID).Order("created_at DESC, id DESC").First(&latest).Error
+	err = g.Where("file_id = ?", fileID).Order("created_at DESC, id DESC").First(&latest).Error
 	if err != nil {
 		return nil, err
 	}
@@ -55,61 +63,61 @@ func GetLatestSnapshot(fileID int) (*QuickEditSnapshot, error) {
 }
 
 func ListFiles() ([]QuickEditFile, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var files []QuickEditFile
-	if err := db.Order("created_at DESC, id DESC").Find(&files).Error; err != nil {
+	if err := g.Order("created_at DESC, id DESC").Find(&files).Error; err != nil {
 		return nil, err
 	}
 	return files, nil
 }
 
 func FindFileByPath(absPath string) (*QuickEditFile, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var existing QuickEditFile
-	if err := db.Where("file_path = ?", absPath).First(&existing).Error; err != nil {
+	if err := g.Where("file_path = ?", absPath).First(&existing).Error; err != nil {
 		return nil, err
 	}
 	return &existing, nil
 }
 
 func CreateFile(file *QuickEditFile) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Create(file).Error
+	return g.Create(file).Error
 }
 
 func DeleteFile(id int) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Delete(&QuickEditFile{}, "id = ?", id).Error
+	return g.Delete(&QuickEditFile{}, "id = ?", id).Error
 }
 
 func UpdateFileUpdatedAt(id int, t time.Time) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Model(&QuickEditFile{}).Where("id = ?", id).Update("updated_at", t).Error
+	return g.Model(&QuickEditFile{}).Where("id = ?", id).Update("updated_at", t).Error
 }
 
 func ListSnapshots(fileID int, q pagination.Query) ([]QuickEditSnapshot, int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, 0, err
 	}
 	var snaps []QuickEditSnapshot
 	total, err := pagination.Paginate(
-		db.Where("file_id = ?", fileID).Order("created_at DESC, id DESC"),
+		g.Where("file_id = ?", fileID).Order("created_at DESC, id DESC"),
 		&snaps,
 		q,
 	)
@@ -120,12 +128,12 @@ func ListSnapshots(fileID int, q pagination.Query) ([]QuickEditSnapshot, int64, 
 }
 
 func FindSnapshot(fileID, snapID int) (*QuickEditSnapshot, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var snap QuickEditSnapshot
-	if err := db.Where("id = ? AND file_id = ?", snapID, fileID).First(&snap).Error; err != nil {
+	if err := g.Where("id = ? AND file_id = ?", snapID, fileID).First(&snap).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrSnapshotNotFound
 		}
