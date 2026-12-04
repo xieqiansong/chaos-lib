@@ -157,6 +157,10 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 	now := time.Now()
 	task.Status = TaskStatusDone
 	task.CompletedAt = &now
+	if rating != nil {
+		r := int(*rating)
+		task.Rating = &r
+	}
 	if err := SaveTask(task); err != nil {
 		return nil, err
 	}
