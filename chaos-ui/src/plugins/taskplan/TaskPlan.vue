@@ -63,7 +63,7 @@ function closePlanDialog() {
 const showRatingDialog = ref(false)
 const ratingAction = ref<'start-plan' | 'complete-plan'>('complete-plan')
 const ratingTargetPlan = ref<TaskPlan | null>(null)
-const ratingValue = ref<number | null>(3)
+const ratingValue = ref<number | null>(null)
 
 const showPriorityDialog = ref(false)
 const priorityTargetPlan = ref<TaskPlan | null>(null)
@@ -76,7 +76,7 @@ const ratingDialogTitle = computed(() =>
 function openRatingDialog(action: 'start-plan' | 'complete-plan', target: TaskPlan) {
   ratingAction.value = action
   ratingTargetPlan.value = target
-  ratingValue.value = 3
+  ratingValue.value = null
   showRatingDialog.value = true
 }
 

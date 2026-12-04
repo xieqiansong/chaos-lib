@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, onMounted, ref, watch} from 'vue'
+import {InfoFilled} from '@element-plus/icons-vue'
 import {action} from '@/utils/request'
 import {showSuccess, showError, showWarning} from '@/utils/message'
 import MarkdownPreview from '@/components/MarkdownPreview.vue'
@@ -37,6 +38,11 @@ const aiResult = ref<{
   coverage: number
   suggestedRating: number
 } | null>(null)
+
+/** 回忆非空才能 AI 评分 */
+const canAIScore = computed(() => answer.value.trim().length > 0)
+/** 原文已揭开 或 写了回忆 → 才允许评分 */
+const readyToRate = computed(() => revealed.value || answer.value.trim().length > 0)
 
 watch(() => props.visible, (v) => {
   if (v) {
@@ -159,6 +165,7 @@ async function submit() {
           <el-button
               size="small"
               :loading="aiLoading"
+              :disabled="!canAIScore"
               @click="aiScore"
           >AI 评分
           </el-button>
@@ -212,12 +219,17 @@ async function submit() {
 
     <div class="review-footer">
       <div class="rating-area">
+        <div v-if="!readyToRate" class="rating-blocked-tip">
+          <el-icon><InfoFilled /></el-icon>
+          <span>请先写下回忆要点 或 点击显示原文，再进行评分</span>
+        </div>
         <div class="rating-buttons">
           <el-button
               v-for="opt in FSRS_RATING_OPTIONS"
               :key="opt.value"
               :type="opt.type"
               :plain="selectedRating !== opt.value"
+              :disabled="!readyToRate"
               @click="selectedRating = opt.value"
           >
             {{ opt.label }}
@@ -227,7 +239,12 @@ async function submit() {
       </div>
       <div class="footer-actions">
         <el-button @click="visible = false">关闭</el-button>
-        <el-button type="primary" :loading="submitting" @click="submit">提交评分</el-button>
+        <el-button
+            type="primary"
+            :loading="submitting"
+            :disabled="!readyToRate"
+            @click="submit"
+        >提交评分</el-button>
       </div>
     </div>
   </div>
@@ -424,5 +441,14 @@ async function submit() {
 .pt-reason {
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+
+.rating-blocked-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--el-color-warning);
+  padding: 4px 0;
 }
 </style>

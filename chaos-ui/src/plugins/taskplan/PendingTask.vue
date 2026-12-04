@@ -173,8 +173,14 @@ function openLink(link: string) {
 
 async function completeTask(task: PendingTask) {
   if (task.PlanType === 'interval') {
+    // 有 RawLink → 强制走 ReviewDialog（回忆流程），避免跳过主动回忆
+    if (task.RawLink) {
+      openReview(task)
+      return
+    }
+    // 无 RawLink 兜底：走 RatingDialog，但不预选评分
     ratingTargetTask.value = task
-    ratingValue.value = 3
+    ratingValue.value = null
     showRatingDialog.value = true
     return
   }
