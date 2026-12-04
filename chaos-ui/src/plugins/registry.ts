@@ -2,6 +2,33 @@
 // 与后端 registry.go 行为保持一致（Kahn 拓扑排序）。
 import type { App, Plugin, PluginMeta, RouteRecordRaw } from './types'
 
+// ============== 菜单顺序配置（用户只改这里）==============
+// 侧边栏菜单按此数组顺序排列；值为插件 meta.id。
+// 首页在 appRoutes 里固定最前，不在此列出。
+// 未在此列出的插件自动排在末尾（按注册顺序）。
+// 空数组表示完全按注册顺序。
+const MENU_PLUGIN_ORDER: string[] = [
+  'taskplan',
+  'project',
+  'dashboard',
+  'portfwd',
+  'sshconn',
+  'filelink',
+  'sdk',
+  'envvar',
+  'quickedit',
+  'datadict',
+  'cronjob',
+  'mqttsync',
+  'proxy',
+  'polyform',
+  'standarddata',
+  'dbmonitor',
+  'datacache',
+  'items',
+]
+// =========================================================
+
 const plugins: Plugin[] = []
 
 // registerPlugin 登记一个插件（应在应用启动前、router 模块求值前完成）。
@@ -48,9 +75,26 @@ export function buildPlugins(): Plugin[] {
   indeg.forEach((d, id) => {
     if (d === 0) queue.push(id)
   })
+
+  // MENU_PLUGIN_ORDER 建立 id→index 映射，用于排序优先
+  const orderIndex = new Map<string, number>()
+  MENU_PLUGIN_ORDER.forEach((id, i) => orderIndex.set(id, i))
+  // 未在数组中的插件排在末尾（用 Infinity 表示）
+  const getOrder = (id: string) => orderIndex.get(id) ?? Number.MAX_SAFE_INTEGER
+
   const ordered: string[] = []
   while (queue.length) {
-    const id = queue.shift()!
+    // 从就绪队列中挑 order 最小者出队（同 order 保持 FIFO）
+    let pickIdx = 0
+    let pickOrder = getOrder(queue[0])
+    for (let i = 1; i < queue.length; i++) {
+      const o = getOrder(queue[i])
+      if (o < pickOrder) {
+        pickOrder = o
+        pickIdx = i
+      }
+    }
+    const id = queue.splice(pickIdx, 1)[0]
     ordered.push(id)
     for (const nxt of adj.get(id) ?? []) {
       const left = (indeg.get(nxt) ?? 0) - 1
