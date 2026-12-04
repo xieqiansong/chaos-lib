@@ -10,7 +10,7 @@ import (
 const (
 	DefaultPage     = 1
 	DefaultPageSize = 20
-	MaxPageSize     = 200
+	MaxPageSize     = 1000
 )
 
 type Query struct {
@@ -24,8 +24,10 @@ func Parse(c *web.Context) Query {
 	if page < 1 {
 		page = DefaultPage
 	}
-	if pageSize < 1 || pageSize > MaxPageSize {
+	if pageSize < 1 {
 		pageSize = DefaultPageSize
+	} else if pageSize > MaxPageSize {
+		pageSize = MaxPageSize
 	}
 	return Query{Page: page, PageSize: pageSize}
 }
