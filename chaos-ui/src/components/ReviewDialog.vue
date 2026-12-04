@@ -34,9 +34,12 @@ const selectedRating = ref<number | null>(null)
 const aiLoading = ref(false)
 const aiError = ref('')
 const aiResult = ref<{
-  points: { text: string; covered: boolean; reason: string }[]
+  points: { text: string; weight: number; covered: boolean; reason: string; hasError?: boolean }[]
   coverage: number
+  weightedCoverage?: number
   suggestedRating: number
+  overallReason?: string
+  dimensions?: { structure: number; accuracy: number; depth: number; weight: number }
 } | null>(null)
 
 /** 回忆非空才能 AI 评分 */
@@ -78,17 +81,31 @@ async function aiScore() {
   aiError.value = ''
   aiResult.value = null
   try {
-    const res = await action('task-plans', 'ai/reviewScore', {original: content.value, answer: answer.value,})
+    const res = await action('task-plans', 'ai/reviewScore', {
+      original: content.value,
+      answer: answer.value,
+      planId: props.planId,
+    })
     aiResult.value = {
       points: res.points || [],
       coverage: res.coverage ?? 0,
+      weightedCoverage: res.weightedCoverage,
       suggestedRating: res.suggestedRating ?? 3,
+      overallReason: res.overallReason,
+      dimensions: res.dimensions,
     }
   } catch (e: any) {
     aiError.value = e?.message || 'AI 评分失败'
   } finally {
     aiLoading.value = false
   }
+}
+
+// 关键点权重标签
+function weightTag(w: number) {
+  if (w >= 3) return { label: '骨架', type: 'danger' }
+  if (w >= 2) return { label: '补充', type: 'warning' }
+  return { label: '细节', type: 'info' }
 }
 
 function ratingLabel(v: number): string {
@@ -193,8 +210,35 @@ async function submit() {
               </div>
               <el-alert v-if="aiError" :title="aiError" type="error" show-icon :closable="false"/>
               <template v-else-if="aiResult">
+                <!-- 综合理由（最重要） -->
+                <div v-if="aiResult.overallReason" class="ai-reason">
+                  <el-icon><InfoFilled /></el-icon>
+                  <span>{{ aiResult.overallReason }}</span>
+                </div>
+
+                <!-- 多维度雷达 -->
+                <div v-if="aiResult.dimensions" class="ai-dims">
+                  <div class="dim-item">
+                    <span class="dim-label">骨架</span>
+                    <el-progress :percentage="aiResult.dimensions.structure" :stroke-width="6" :show-text="false"/>
+                  </div>
+                  <div class="dim-item">
+                    <span class="dim-label">准确</span>
+                    <el-progress :percentage="aiResult.dimensions.accuracy" :stroke-width="6" :show-text="false" color="#67C23A"/>
+                  </div>
+                  <div class="dim-item">
+                    <span class="dim-label">深度</span>
+                    <el-progress :percentage="aiResult.dimensions.depth" :stroke-width="6" :show-text="false" color="#E6A23C"/>
+                  </div>
+                  <div class="dim-item">
+                    <span class="dim-label">加权</span>
+                    <el-progress :percentage="aiResult.dimensions.weight" :stroke-width="6" :show-text="false" color="#F56C6C"/>
+                  </div>
+                </div>
+
                 <div class="ai-summary">
                   <span>覆盖度：<b>{{ aiResult.coverage }}%</b></span>
+                  <span v-if="aiResult.weightedCoverage !== undefined">加权覆盖：<b>{{ aiResult.weightedCoverage }}%</b></span>
                   <span>建议：<b>{{ ratingLabel(aiResult.suggestedRating) }}</b></span>
                   <el-button size="small" type="primary" plain @click="selectedRating = aiResult!.suggestedRating">
                     采纳建议
@@ -202,8 +246,17 @@ async function submit() {
                 </div>
                 <ul class="ai-points">
                   <li v-for="(p, i) in aiResult.points" :key="i">
-                    <el-tag size="small" :type="p.covered ? 'success' : 'danger'">
-                      {{ p.covered ? '命中' : '遗漏' }}
+                    <el-tag size="small" :type="weightTag(p.weight).type" effect="plain" class="pt-weight">
+                      {{ weightTag(p.weight).label }}
+                    </el-tag>
+                    <el-tag v-if="p.hasError" size="small" type="danger">
+                      有误
+                    </el-tag>
+                    <el-tag v-else-if="p.covered" size="small" type="success">
+                      命中
+                    </el-tag>
+                    <el-tag v-else size="small" type="danger">
+                      遗漏
                     </el-tag>
                     <span class="pt-text">{{ p.text }}</span>
                     <span class="pt-reason">{{ p.reason }}</span>
@@ -450,5 +503,48 @@ async function submit() {
   font-size: 13px;
   color: var(--el-color-warning);
   padding: 4px 0;
+}
+
+.ai-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  border-left: 3px solid var(--el-color-primary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ai-reason span {
+  flex: 1;
+}
+
+.ai-dims {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+
+.dim-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dim-label {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}
+
+.pt-weight {
+  flex-shrink: 0;
 }
 </style>

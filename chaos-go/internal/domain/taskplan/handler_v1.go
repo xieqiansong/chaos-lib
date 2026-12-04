@@ -184,12 +184,20 @@ func aiReviewScoreV1(c *web.Context) {
 	var req struct {
 		Original string `json:"original"`
 		Answer   string `json:"answer"`
+		PlanID   *int   `json:"planId,omitempty"`
 	}
 	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, "请求格式错误: "+err.Error())
 		return
 	}
-	score, err := ScoreReview(req.Original, req.Answer)
+
+	// 如果传了 planId，构建评分上下文
+	var ctx *ScoreReviewContext
+	if req.PlanID != nil {
+		ctx = buildScoreContext(*req.PlanID)
+	}
+
+	score, err := ScoreReview(req.Original, req.Answer, ctx)
 	if err != nil {
 		if errors.Is(err, ErrInvalidState) {
 			renv.Error(c, http.StatusBadRequest, err.Error())

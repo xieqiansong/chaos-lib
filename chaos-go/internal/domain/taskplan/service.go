@@ -672,26 +672,123 @@ func CancelTaskByID(id int) (TaskView, error) {
 	return resp, nil
 }
 
-const reviewScoreSystemPrompt = `你是一位严谨的「主动回忆(active recall)」学习评分员。用户会提供两段内容：
-1) 【原文】：需要学习/记忆的材料。
-2) 【我的回忆】：用户在未看原文情况下回忆写下的内容（关键词、要点或短句）。
+const reviewScoreSystemPrompt = `你是一位经验丰富的「主动回忆(active recall)」学习评估员，擅长评估技术面试/知识材料的回忆质量。
 
-你的任务：
-- 从【原文】中提炼 3~5 个「必须记住的关键点」，覆盖核心概念、方法、结论或易错点；不要超过 5 个，尽量精炼。
-- 逐条判断【我的回忆】是否覆盖了该关键点（同义、要点到位即算命中，不要求字字对应）。
-- 计算覆盖度 coverage = 命中条数 / 总条数 * 100（整数）。
-- 给出建议评分 suggestedRating（1~4 整数）：
-  1=Again（几乎没想起来，覆盖度<40% 或关键结论错误）
-  2=Hard（想起一部分、有明显遗漏，覆盖度 40%~69%）
-  3=Good（基本完整、少量遗漏，覆盖度 70%~89%）
-  4=Easy（完整且准确，覆盖度>=90%）。
+## 输入说明
+用户会提供：
+- 【原文】：需要学习/记忆的材料（技术文章、面试题、笔记等）
+- 【我的回忆】：用户在未看原文情况下写下的回忆（关键词、要点、解释等）
+- 【学习上下文】：这个内容用户之前复习了几次、FSRS 系统记录的难度等级（这是算法对"这个东西有多难记"的量化判断）
 
-只输出如下 JSON（不要任何额外文字、不要 markdown 代码块）：
+## 你的任务
+
+### 第一步：从原文提炼关键点
+- 先通读全文，理解内容结构和主旨
+- 根据原文篇幅决定关键点数量：短文档(≤1000字) 3-5 个，中等(1000-3000字) 5-8 个，长文档(>3000字) 8-12 个
+- 每个关键点标注权重 weight（1-3）：
+  - weight=3「核心骨架」：没有它就说不清这个主题（核心概念、关键方法、主要结论）
+  - weight=2「重要补充」：理解后能帮你做对题/说清楚，但不是唯一核心（关键细节、易错点、常见用法）
+  - weight=1「细节点缀」：了解即可，没说也不影响理解主干（具体参数、边界条件、对比数字）
+
+### 第二步：逐条评估我的回忆
+- 判断是否覆盖该关键点（同义表述、要点到位即算命中，不要求字字对应）
+- 判断我的回忆对该点是否有错误表述（hasError=true 意味着我不仅没说对，还说错了）
+- 给出简短 reason 说明命中/遗漏/错误的原因
+
+### 第三步：综合评分（这步最重要）
+不要只数"说了几个点"。你要综合以下因素给出 suggestedRating（1-4）：
+- **覆盖质量**：命中的关键点都是什么权重的？如果只命中 weight=1 的，即使 coverage 高也说明没抓住主干
+- **骨架完整度 structure**：核心骨架（weight=3）是否都覆盖了？骨架不全 → 不可能是 Good/Easy
+- **准确度 accuracy**：回忆中有没有明显错误？错误的权重越高，rating 应该越低
+- **回答深度 depth**：是只说了关键词（"G1 分代"）还是有解释（"G1 将堆分为 Young/Old 区，Young 采用复制算法..."）？只说关键词 = 记得不牢
+- **加权覆盖 weightedCoverage** = Σ(weight × covered) / Σ(weight) × 100
+
+评分参考（不是硬门槛，你要综合判断）：
+- 1=Again：核心骨架覆盖 < 50%，或有关键错误，或加权覆盖 < 40%
+- 2=Hard：核心骨架大部分覆盖但有明显遗漏，或加权覆盖 40-65%，或有轻微错误
+- 3=Good：核心骨架基本完整、细节有少量遗漏，加权覆盖 65-85%，无关键错误
+- 4=Easy：核心骨架 + 重要补充都完整覆盖，回答有解释，加权覆盖 ≥ 85%，无错误
+
+## 学习上下文的使用
+- 如果 rep ≤ 2（第一次/第二次复习）：标准可以稍宽松，用户还在建立记忆
+- 如果 rep ≥ 5（已经复习很多次）：标准应该更严格，说明这东西应该已经很熟了
+- 如果 fsrs_difficulty ≥ 6（FSRS 觉得这东西难记）：更关注骨架是否覆盖，因为算法已经预测它容易忘
+- 如果 history 显示每次都漏同一个点：这个点在下一次应该算"重点检查"
+
+## 输出格式（严格 JSON，不要任何额外文字）
 {
-  "points": [{"text":"关键点表述","covered":true,"reason":"一句简短说明命中/遗漏原因"}],
-  "coverage": 80,
-  "suggestedRating": 3
-}`
+  "points": [
+    {
+      "text": "关键点表述（精炼，15字以内）",
+      "weight": 3,
+      "covered": true,
+      "hasError": false,
+      "reason": "简短说明（≤30字）"
+    }
+  ],
+  "coverage": 60,
+  "weightedCoverage": 72,
+  "suggestedRating": 2,
+  "overallReason": "综合判断的完整理由（3-5句话，说清楚为什么给这个rating）",
+  "dimensions": {
+    "structure": 80,
+    "accuracy": 100,
+    "depth": 50,
+    "weight": 72
+  }
+}
+
+## 注意事项
+- overallReason 是给用户看的，要直接、有建设性：指出哪里好、哪里有问题、下次该注意什么
+- 如果原文很长被截断了，overallReason 开头要提一句"原文被截断，可能影响评估"
+- 字数限制：overallReason ≤ 200字，reason ≤ 30字/条`
+
+// ScoreReviewContext 评分上下文（供 AI 判断时参考）
+type ScoreReviewContext struct {
+	PlanName       string          `json:"planName,omitempty"`
+	FsrsReps       int             `json:"fsrsReps,omitempty"`
+	FsrsDifficulty float64         `json:"fsrsDifficulty,omitempty"`
+	FsrsStability  float64         `json:"fsrsStability,omitempty"`
+	FsrsLapses     int             `json:"fsrsLapses,omitempty"`
+	LastReview     string          `json:"lastReview,omitempty"`
+	LastAIResult   *ReviewAIResult `json:"lastAIResult,omitempty"`
+}
+
+// buildScoreContext 根据 planId 构建评分上下文
+func buildScoreContext(planID int) *ScoreReviewContext {
+	plan, err := FindActiveTaskPlan(planID)
+	if err != nil {
+		return nil
+	}
+
+	ctx := &ScoreReviewContext{
+		PlanName:       plan.Name,
+		FsrsReps:       plan.FsrsReps,
+		FsrsDifficulty: plan.FsrsDifficulty,
+		FsrsStability:  plan.FsrsStability,
+		FsrsLapses:     plan.FsrsLapses,
+	}
+	if plan.FsrsLastReviewAt != nil {
+		ctx.LastReview = plan.FsrsLastReviewAt.Format("2006-01-02 15:04")
+	}
+
+	// 尝试从最近一个 task 的 remark 里提取上次 AI 评分结果
+	latestTask, err := FindLatestTaskByPlan(planID)
+	if err == nil && latestTask != nil && latestTask.Remark != nil && *latestTask.Remark != "" {
+		var remarkObj map[string]interface{}
+		if err := json.Unmarshal([]byte(*latestTask.Remark), &remarkObj); err == nil {
+			if aiRaw, ok := remarkObj["ai"]; ok {
+				aiBytes, _ := json.Marshal(aiRaw)
+				var aiResult ReviewAIResult
+				if err := json.Unmarshal(aiBytes, &aiResult); err == nil {
+					ctx.LastAIResult = &aiResult
+				}
+			}
+		}
+	}
+
+	return ctx
+}
 
 func ReviewPlan(id int, req ReviewRequest) (*ReviewResponse, error) {
 	if req.Rating < int(RatingAgain) || req.Rating > int(RatingEasy) {
@@ -757,50 +854,95 @@ func ReviewPlan(id int, req ReviewRequest) (*ReviewResponse, error) {
 	return resp, nil
 }
 
-func ScoreReview(original, answer string) (*ReviewScore, error) {
+func ScoreReview(original, answer string, ctx *ScoreReviewContext) (*ReviewScore, error) {
 	original = strings.TrimSpace(original)
 	answer = strings.TrimSpace(answer)
 	if original == "" {
 		return nil, &InvalidStateError{Msg: "缺少原文内容，无法评分"}
 	}
 
-	if len(original) > maxOriginalLen {
-		original = original[:maxOriginalLen] + "\n…（原文过长已截断）"
-	}
-	if len(answer) > maxAnswerLen {
-		answer = answer[:maxAnswerLen] + "\n…（答案过长已截断）"
+	// 智能截断：在 markdown 标题/段落边界截断，避免切代码块中间
+	original = smartTruncate(original, 6000)
+	answer = smartTruncate(answer, 1500)
+
+	// 构建 user message，把上下文也带上
+	var userMsg strings.Builder
+	userMsg.WriteString("【原文】\n")
+	userMsg.WriteString(original)
+	userMsg.WriteString("\n\n【我的回忆】\n")
+	userMsg.WriteString(answer)
+
+	if ctx != nil {
+		userMsg.WriteString("\n\n【学习上下文】\n")
+		if ctx.PlanName != "" {
+			userMsg.WriteString("材料名称: ")
+			userMsg.WriteString(ctx.PlanName)
+			userMsg.WriteString("\n")
+		}
+		userMsg.WriteString(fmt.Sprintf("已复习次数: %d\n", ctx.FsrsReps))
+		userMsg.WriteString(fmt.Sprintf("FSRS 难度等级: %.2f (0=简单 ~ 10=极难)\n", ctx.FsrsDifficulty))
+		userMsg.WriteString(fmt.Sprintf("FSRS 稳定性: %.1f\n", ctx.FsrsStability))
+		userMsg.WriteString(fmt.Sprintf("遗忘次数: %d\n", ctx.FsrsLapses))
+		if ctx.LastReview != "" {
+			userMsg.WriteString("上次复习时间: ")
+			userMsg.WriteString(ctx.LastReview)
+			userMsg.WriteString("\n")
+		}
+		if ctx.LastAIResult != nil {
+			userMsg.WriteString(fmt.Sprintf("上次 AI 评分: coverage=%d, suggestedRating=%d\n",
+				ctx.LastAIResult.Coverage, ctx.LastAIResult.SuggestedRating))
+		}
 	}
 
-	userMsg := "【原文】\n" + original + "\n\n【我的回忆】\n" + answer
-	raw, err := deepseek.Chat(reviewScoreSystemPrompt, userMsg)
+	raw, err := deepseek.Chat(reviewScoreSystemPrompt, userMsg.String())
 	if err != nil {
 		return nil, fmt.Errorf("AI 评分失败: %w", err)
 	}
 
 	var score ReviewScore
 	if err := json.Unmarshal([]byte(raw), &score); err != nil {
-		return nil, fmt.Errorf("AI 返回解析失败")
+		return nil, fmt.Errorf("AI 返回解析失败: %w, raw=%s", err, raw[:min(len(raw), 200)])
 	}
 
+	// 只做边界校验，不再用 coverage 硬编码覆盖 suggestedRating
 	if score.Coverage < 0 {
 		score.Coverage = 0
 	}
 	if score.Coverage > 100 {
 		score.Coverage = 100
 	}
-	if score.SuggestedRating < 1 || score.SuggestedRating > 4 {
-		switch {
-		case score.Coverage >= 90:
-			score.SuggestedRating = 4
-		case score.Coverage >= 70:
-			score.SuggestedRating = 3
-		case score.Coverage >= 40:
-			score.SuggestedRating = 2
-		default:
-			score.SuggestedRating = 1
-		}
+	if score.SuggestedRating < 1 {
+		score.SuggestedRating = 1
+	}
+	if score.SuggestedRating > 4 {
+		score.SuggestedRating = 4
 	}
 	return &score, nil
+}
+
+// smartTruncate 在 markdown 自然边界截断，避免切在代码块/表格中间
+func smartTruncate(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	// 先按 maxLen 切，然后向前找最近的空行或 markdown 块结束
+	cut := maxLen
+	for cut > maxLen-500 && cut > 0 {
+		// 找连续两个换行（段落边界）
+		if cut >= 2 && s[cut-1] == '\n' && s[cut-2] == '\n' {
+			break
+		}
+		// 找 markdown 代码块结束
+		if cut >= 3 && s[cut-3:cut] == "```" {
+			cut -= 3
+			break
+		}
+		cut--
+	}
+	if cut <= 0 {
+		cut = maxLen
+	}
+	return s[:cut] + "\n…（原文较长已截断）"
 }
 
 func DailyStats(days int) ([]DailyPoint, error) {

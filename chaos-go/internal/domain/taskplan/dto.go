@@ -83,16 +83,31 @@ type ReviewResponse struct {
 	NextReviewAt   *time.Time `json:"nextReviewAt,omitempty"`
 }
 
-type ReviewPoint struct {
-	Text    string `json:"text"`
-	Covered bool   `json:"covered"`
-	Reason  string `json:"reason"`
-}
-
+// ReviewScore AI 评分结果
 type ReviewScore struct {
 	Points          []ReviewPoint `json:"points"`
-	Coverage        int           `json:"coverage"`
+	Coverage        int           `json:"coverage"`        // 简单覆盖度（兼容旧字段）
+	WeightedCoverage int          `json:"weightedCoverage"` // 加权覆盖度（按关键点权重计算）
 	SuggestedRating int           `json:"suggestedRating"`
+	OverallReason   string        `json:"overallReason"`   // 综合判断理由：为什么给这个评分
+	Dimensions      *ScoreDims    `json:"dimensions,omitempty"` // 多维度评分
+}
+
+// ScoreDims AI 评分多维度拆解
+type ScoreDims struct {
+	Structure float64 `json:"structure"` // 骨架完整度 0-100
+	Accuracy  float64 `json:"accuracy"`  // 准确度 0-100（有没有错误）
+	Depth     float64 `json:"depth"`     // 深度/粒度 0-100
+	Weight    float64 `json:"weight"`    // 加权覆盖 0-100
+}
+
+// ReviewPoint 单个关键点评估
+type ReviewPoint struct {
+	Text      string `json:"text"`
+	Weight    int    `json:"weight"`    // 1-3: 3=核心骨架 2=重要补充 1=细节点缀
+	Covered   bool   `json:"covered"`
+	Reason    string `json:"reason"`
+	HasError  bool   `json:"hasError"`  // 用户回忆中是否对该点有错误表述
 }
 
 type PlanRaw struct {
