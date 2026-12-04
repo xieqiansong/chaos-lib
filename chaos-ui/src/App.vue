@@ -169,7 +169,7 @@ onUnmounted(() => {
           </span>
           <button class="center-panel-close" title="关闭" @click="closeCenterPanel">✕</button>
         </div>
-        <div class="center-panel-body">
+        <div class="center-panel-body" :class="{'is-review': centerPanel.type === 'review'}">
           <CenterPreview
               v-if="centerPanel.type === 'preview'"
               :key="centerPanel.planId"
@@ -354,6 +354,12 @@ onUnmounted(() => {
   min-height: 0;
   padding: var(--space-xl);
   overflow: hidden;
+}
+
+/* 复习视图：收紧左右留白（预览视图保持原间距） */
+.center-panel-body.is-review {
+  padding-left: var(--space-md);
+  padding-right: var(--space-md);
 }
 
 .search-wrapper {

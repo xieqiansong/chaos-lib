@@ -3,6 +3,7 @@ package taskplan
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/httpx"
@@ -182,6 +183,7 @@ func taskBatchPostponeV1(c *web.Context) {
 
 func aiReviewScoreV1(c *web.Context) {
 	var req struct {
+		Question string `json:"question"`
 		Original string `json:"original"`
 		Answer   string `json:"answer"`
 		PlanID   *int   `json:"planId,omitempty"`
@@ -197,7 +199,13 @@ func aiReviewScoreV1(c *web.Context) {
 		ctx = buildScoreContext(*req.PlanID)
 	}
 
-	score, err := ScoreReview(req.Original, req.Answer, ctx)
+	// 题目界定必答范围；前端未显式提供时退回使用计划名称
+	question := strings.TrimSpace(req.Question)
+	if question == "" && ctx != nil {
+		question = strings.TrimSpace(ctx.PlanName)
+	}
+
+	score, err := ScoreReview(question, req.Original, req.Answer, ctx)
 	if err != nil {
 		if errors.Is(err, ErrInvalidState) {
 			renv.Error(c, http.StatusBadRequest, err.Error())

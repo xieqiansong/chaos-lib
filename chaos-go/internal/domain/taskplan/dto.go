@@ -91,6 +91,15 @@ type ReviewScore struct {
 	SuggestedRating int           `json:"suggestedRating"`
 	OverallReason   string        `json:"overallReason"`   // 综合判断理由：为什么给这个评分
 	Dimensions      *ScoreDims    `json:"dimensions,omitempty"` // 多维度评分
+	Cache           *ReviewCacheUsage `json:"cache,omitempty"`  // 本次请求的上下文缓存命中情况
+}
+
+// ReviewCacheUsage 本次 AI 请求的上下文缓存命中情况
+type ReviewCacheUsage struct {
+	PromptTokens int     `json:"promptTokens"`
+	HitTokens    int     `json:"hitTokens"`
+	MissTokens   int     `json:"missTokens"`
+	HitRate      float64 `json:"hitRate"` // 命中率百分比，保留一位小数
 }
 
 // ScoreDims AI 评分多维度拆解
@@ -103,12 +112,19 @@ type ScoreDims struct {
 
 // ReviewPoint 单个关键点评估
 type ReviewPoint struct {
-	Text      string `json:"text"`
-	Weight    int    `json:"weight"`    // 1-3: 3=核心骨架 2=重要补充 1=细节点缀
-	Covered   bool   `json:"covered"`
-	Reason    string `json:"reason"`
-	HasError  bool   `json:"hasError"`  // 用户回忆中是否对该点有错误表述
+	Text     string `json:"text"`
+	Kind     string `json:"kind"`   // required=题目必答项 bonus=拓展项（只加分不扣分）
+	Weight   int    `json:"weight"` // 1-3: 3=核心骨架 2=重要补充 1=细节点缀
+	Covered  bool   `json:"covered"`
+	Reason   string `json:"reason"`
+	HasError bool   `json:"hasError"` // 用户回忆中是否对该点有错误表述
 }
+
+// 关键点分类：required 进入覆盖度计算，bonus 只加分不扣分
+const (
+	PointKindRequired = "required"
+	PointKindBonus    = "bonus"
+)
 
 type PlanRaw struct {
 	RawLink string `json:"rawLink"`

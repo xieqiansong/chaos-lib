@@ -34,12 +34,13 @@ const selectedRating = ref<number | null>(null)
 const aiLoading = ref(false)
 const aiError = ref('')
 const aiResult = ref<{
-  points: { text: string; weight: number; covered: boolean; reason: string; hasError?: boolean }[]
+  points: { text: string; kind?: string; weight: number; covered: boolean; reason: string; hasError?: boolean }[]
   coverage: number
   weightedCoverage?: number
   suggestedRating: number
   overallReason?: string
   dimensions?: { structure: number; accuracy: number; depth: number; weight: number }
+  cache?: { promptTokens: number; hitTokens: number; missTokens: number; hitRate: number }
 } | null>(null)
 
 /** 回忆非空才能 AI 评分 */
@@ -82,6 +83,7 @@ async function aiScore() {
   aiResult.value = null
   try {
     const res = await action('task-plans', 'ai/reviewScore', {
+      question: props.planName,
       original: content.value,
       answer: answer.value,
       planId: props.planId,
@@ -93,6 +95,7 @@ async function aiScore() {
       suggestedRating: res.suggestedRating ?? 3,
       overallReason: res.overallReason,
       dimensions: res.dimensions,
+      cache: res.cache,
     }
   } catch (e: any) {
     aiError.value = e?.message || 'AI 评分失败'
@@ -239,6 +242,9 @@ async function submit() {
                 <div class="ai-summary">
                   <span>覆盖度：<b>{{ aiResult.coverage }}%</b></span>
                   <span v-if="aiResult.weightedCoverage !== undefined">加权覆盖：<b>{{ aiResult.weightedCoverage }}%</b></span>
+                  <span v-if="aiResult.cache" title="缓存命中 token / 输入 token">
+                    缓存命中：<b>{{ aiResult.cache.hitRate }}%</b>（{{ aiResult.cache.hitTokens }}/{{ aiResult.cache.promptTokens }}）
+                  </span>
                   <span>建议：<b>{{ ratingLabel(aiResult.suggestedRating) }}</b></span>
                   <el-button size="small" type="primary" plain @click="selectedRating = aiResult!.suggestedRating">
                     采纳建议
@@ -246,7 +252,10 @@ async function submit() {
                 </div>
                 <ul class="ai-points">
                   <li v-for="(p, i) in aiResult.points" :key="i">
-                    <el-tag size="small" :type="weightTag(p.weight).type" effect="plain" class="pt-weight">
+                    <el-tag v-if="p.kind === 'bonus'" size="small" type="info" effect="plain" class="pt-weight">
+                      拓展
+                    </el-tag>
+                    <el-tag v-else size="small" :type="weightTag(p.weight).type" effect="plain" class="pt-weight">
                       {{ weightTag(p.weight).label }}
                     </el-tag>
                     <el-tag v-if="p.hasError" size="small" type="danger">
@@ -254,6 +263,9 @@ async function submit() {
                     </el-tag>
                     <el-tag v-else-if="p.covered" size="small" type="success">
                       命中
+                    </el-tag>
+                    <el-tag v-else-if="p.kind === 'bonus'" size="small" type="info">
+                      未答
                     </el-tag>
                     <el-tag v-else size="small" type="danger">
                       遗漏
@@ -313,7 +325,7 @@ async function submit() {
 
 .review-layout {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   flex: 1;
   min-height: 0;
 }
@@ -327,11 +339,11 @@ async function submit() {
 
 /* 原文 : 答案 = 2 : 1 */
 .review-pane.pane-raw {
-  flex: 2;
+  flex: 14;
 }
 
 .review-pane.pane-answer {
-  flex: 1;
+  flex: 10;
 }
 
 .pane-header {
@@ -382,6 +394,11 @@ async function submit() {
 }
 
 /* 原文渲染交由 MarkdownPreview 组件负责，其样式在组件内维护 */
+/* 复习场景收紧正文左右留白，让原文更贴边显示 */
+.review-markdown :deep(.markdown-body) {
+  padding-left: var(--space-sm);
+  padding-right: var(--space-sm);
+}
 
 .mask {
   position: absolute;

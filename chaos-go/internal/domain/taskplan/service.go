@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -676,19 +677,28 @@ const reviewScoreSystemPrompt = `你是一位经验丰富的「主动回忆(acti
 
 ## 输入说明
 用户会提供：
-- 【原文】：需要学习/记忆的材料（技术文章、面试题、笔记等）
+- 【题目】：本次复习要回答的问题，决定「必答范围」
+- 【原文】：需要学习/记忆的材料，通常包含题目、标准答案，以及超出题目的拓展内容
 - 【我的回忆】：用户在未看原文情况下写下的回忆（关键词、要点、解释等）
 - 【学习上下文】：这个内容用户之前复习了几次、FSRS 系统记录的难度等级（这是算法对"这个东西有多难记"的量化判断）
 
+## 核心原则（最重要）
+- 题目才是评分基准：回答覆盖题目所问就算达标。
+- 原文中超出题目的背景、延伸、优化方案、版本差异、横向对比、边缘场景等，一律算「拓展(bonus)」：答了加分，没答不扣分。
+- 严禁把「原文里提到的所有内容」都当成必答项；原文篇幅长不代表要答得多。
+- 若【题目】缺失或不成句，先自行判断原文在回答的核心问题，并把它当作题目。
+
 ## 你的任务
 
-### 第一步：从原文提炼关键点
-- 先通读全文，理解内容结构和主旨
-- 根据原文篇幅决定关键点数量：短文档(≤1000字) 3-5 个，中等(1000-3000字) 5-8 个，长文档(>3000字) 8-12 个
-- 每个关键点标注权重 weight（1-3）：
-  - weight=3「核心骨架」：没有它就说不清这个主题（核心概念、关键方法、主要结论）
-  - weight=2「重要补充」：理解后能帮你做对题/说清楚，但不是唯一核心（关键细节、易错点、常见用法）
-  - weight=1「细节点缀」：了解即可，没说也不影响理解主干（具体参数、边界条件、对比数字）
+### 第一步：提炼关键点并分类
+- 先读【题目】，再读原文，只把「回答题目所必需」的内容列为必答项
+- 每个关键点必须标注 kind：
+  - kind="required"：直接回答题目所必需的点，数量按题目复杂度 3-6 个，不要为凑数把拓展算进来
+  - kind="bonus"：题目之外的拓展内容（背景、延伸、优化、版本差异、对比、边缘场景等），weight 固定为 1，数量 0-5 个
+- required 的权重 weight（1-3）：
+  - weight=3「骨架」：没有它就等于没答到题目（核心概念、关键机制、主要结论）
+  - weight=2「重要补充」：答了才算完整，缺了仍能看出理解了主体（关键细节、易错点、常见用法）
+  - weight=1「细节」：了解即可，没说也不影响主干（具体参数、边界条件、对比数字）
 
 ### 第二步：逐条评估我的回忆
 - 判断是否覆盖该关键点（同义表述、要点到位即算命中，不要求字字对应）
@@ -696,18 +706,19 @@ const reviewScoreSystemPrompt = `你是一位经验丰富的「主动回忆(acti
 - 给出简短 reason 说明命中/遗漏/错误的原因
 
 ### 第三步：综合评分（这步最重要）
-不要只数"说了几个点"。你要综合以下因素给出 suggestedRating（1-4）：
-- **覆盖质量**：命中的关键点都是什么权重的？如果只命中 weight=1 的，即使 coverage 高也说明没抓住主干
-- **骨架完整度 structure**：核心骨架（weight=3）是否都覆盖了？骨架不全 → 不可能是 Good/Easy
-- **准确度 accuracy**：回忆中有没有明显错误？错误的权重越高，rating 应该越低
-- **回答深度 depth**：是只说了关键词（"G1 分代"）还是有解释（"G1 将堆分为 Young/Old 区，Young 采用复制算法..."）？只说关键词 = 记得不牢
-- **加权覆盖 weightedCoverage** = Σ(weight × covered) / Σ(weight) × 100
+coverage 与 weightedCoverage 只统计 required，bonus 不进入任何分母：
+- **coverage** = 命中的 required 数 / required 总数 × 100
+- **weightedCoverage** = Σ(required weight × covered) / Σ(required weight) × 100
+- **骨架完整度 structure**：required 中 weight=3 的覆盖情况；骨架不全 → 不可能是 Good/Easy
+- **准确度 accuracy**：required 中有没有明显错误？错误权重越高，rating 越低
+- **回答深度 depth**：有解释更好；只写关键词不扣分（界面明确允许关键词式回忆）
+- **bonus 只加分不扣分**：required 达标即可给 Good；bonus 命中得多或有解释可升到 Easy；bonus 全没答不影响 Good
 
 评分参考（不是硬门槛，你要综合判断）：
-- 1=Again：核心骨架覆盖 < 50%，或有关键错误，或加权覆盖 < 40%
-- 2=Hard：核心骨架大部分覆盖但有明显遗漏，或加权覆盖 40-65%，或有轻微错误
-- 3=Good：核心骨架基本完整、细节有少量遗漏，加权覆盖 65-85%，无关键错误
-- 4=Easy：核心骨架 + 重要补充都完整覆盖，回答有解释，加权覆盖 ≥ 85%，无错误
+- 1=Again：required 骨架覆盖 < 50%，或 required 中有关键错误
+- 2=Hard：required 骨架大部分覆盖但有明显遗漏，或加权覆盖 40-65%，或有轻微错误
+- 3=Good：required 骨架完整、加权覆盖 ≥ 65%、无关键错误（bonus 全没答也可以是 Good）
+- 4=Easy：required 全部/接近全部覆盖，且命中部分 bonus 或回答有充分解释，加权覆盖 ≥ 85%
 
 ## 学习上下文的使用
 - 如果 rep ≤ 2（第一次/第二次复习）：标准可以稍宽松，用户还在建立记忆
@@ -720,10 +731,19 @@ const reviewScoreSystemPrompt = `你是一位经验丰富的「主动回忆(acti
   "points": [
     {
       "text": "关键点表述（精炼，15字以内）",
+      "kind": "required",
       "weight": 3,
       "covered": true,
       "hasError": false,
       "reason": "简短说明（≤30字）"
+    },
+    {
+      "text": "拓展内容示例",
+      "kind": "bonus",
+      "weight": 1,
+      "covered": false,
+      "hasError": false,
+      "reason": "拓展内容，未答不扣分"
     }
   ],
   "coverage": 60,
@@ -739,7 +759,8 @@ const reviewScoreSystemPrompt = `你是一位经验丰富的「主动回忆(acti
 }
 
 ## 注意事项
-- overallReason 是给用户看的，要直接、有建设性：指出哪里好、哪里有问题、下次该注意什么
+- overallReason 是给用户看的，要直接、有建设性：指出必答部分哪里好、哪里有问题、下次该注意什么；拓展内容不要当成扣分理由
+- coverage / weightedCoverage 只由 required 计算，禁止把 bonus 计入分母
 - 如果原文很长被截断了，overallReason 开头要提一句"原文被截断，可能影响评估"
 - 字数限制：overallReason ≤ 200字，reason ≤ 30字/条`
 
@@ -854,7 +875,8 @@ func ReviewPlan(id int, req ReviewRequest) (*ReviewResponse, error) {
 	return resp, nil
 }
 
-func ScoreReview(original, answer string, ctx *ScoreReviewContext) (*ReviewScore, error) {
+func ScoreReview(question, original, answer string, ctx *ScoreReviewContext) (*ReviewScore, error) {
+	question = strings.TrimSpace(question)
 	original = strings.TrimSpace(original)
 	answer = strings.TrimSpace(answer)
 	if original == "" {
@@ -862,11 +884,17 @@ func ScoreReview(original, answer string, ctx *ScoreReviewContext) (*ReviewScore
 	}
 
 	// 智能截断：在 markdown 标题/段落边界截断，避免切代码块中间
+	question = smartTruncate(question, 300)
 	original = smartTruncate(original, 6000)
 	answer = smartTruncate(answer, 1500)
 
 	// 构建 user message，把上下文也带上
 	var userMsg strings.Builder
+	if question != "" {
+		userMsg.WriteString("【题目】\n")
+		userMsg.WriteString(question)
+		userMsg.WriteString("\n\n")
+	}
 	userMsg.WriteString("【原文】\n")
 	userMsg.WriteString(original)
 	userMsg.WriteString("\n\n【我的回忆】\n")
@@ -894,7 +922,7 @@ func ScoreReview(original, answer string, ctx *ScoreReviewContext) (*ReviewScore
 		}
 	}
 
-	raw, err := deepseek.Chat(reviewScoreSystemPrompt, userMsg.String())
+	raw, usage, err := deepseek.Chat(reviewScoreSystemPrompt, userMsg.String())
 	if err != nil {
 		return nil, fmt.Errorf("AI 评分失败: %w", err)
 	}
@@ -904,6 +932,18 @@ func ScoreReview(original, answer string, ctx *ScoreReviewContext) (*ReviewScore
 		return nil, fmt.Errorf("AI 返回解析失败: %w, raw=%s", err, raw[:min(len(raw), 200)])
 	}
 
+	// 上下文缓存命中情况，随响应返回给前端展示
+	if usage != nil && usage.PromptTokens > 0 {
+		score.Cache = &ReviewCacheUsage{
+			PromptTokens: usage.PromptTokens,
+			HitTokens:    usage.PromptCacheHitTokens,
+			MissTokens:   usage.PromptCacheMissTokens,
+			HitRate:      math.Round(float64(usage.PromptCacheHitTokens)/float64(usage.PromptTokens)*1000) / 10,
+		}
+	}
+
+	// 规范化分类与覆盖率：bonus 只加分不扣分，覆盖率只由 required 计算
+	score.normalizePoints()
 	// 只做边界校验，不再用 coverage 硬编码覆盖 suggestedRating
 	if score.Coverage < 0 {
 		score.Coverage = 0
@@ -918,6 +958,45 @@ func ScoreReview(original, answer string, ctx *ScoreReviewContext) (*ReviewScore
 		score.SuggestedRating = 4
 	}
 	return &score, nil
+}
+
+// normalizePoints 统一关键点分类，并按 required 重新计算覆盖率，
+// 避免 AI 把拓展内容计入分母导致「答对题目反而低分」。
+func (s *ReviewScore) normalizePoints() {
+	var reqTotal, reqCovered, reqWeight, reqHitWeight int
+	for i := range s.Points {
+		p := &s.Points[i]
+		if p.Kind != PointKindBonus {
+			p.Kind = PointKindRequired
+		}
+		if p.Weight < 1 {
+			p.Weight = 1
+		}
+		if p.Kind == PointKindBonus {
+			// 拓展内容统一按最低权重展示，且不参与覆盖度计算
+			p.Weight = 1
+			continue
+		}
+		if p.Weight > 3 {
+			p.Weight = 3
+		}
+		reqTotal++
+		reqWeight += p.Weight
+		if p.Covered {
+			reqCovered++
+			reqHitWeight += p.Weight
+		}
+	}
+	if reqTotal == 0 {
+		return
+	}
+	s.Coverage = int(math.Round(float64(reqCovered) / float64(reqTotal) * 100))
+	if reqWeight > 0 {
+		s.WeightedCoverage = int(math.Round(float64(reqHitWeight) / float64(reqWeight) * 100))
+	}
+	if s.Dimensions != nil {
+		s.Dimensions.Weight = float64(s.WeightedCoverage)
+	}
 }
 
 // smartTruncate 在 markdown 自然边界截断，避免切在代码块/表格中间
