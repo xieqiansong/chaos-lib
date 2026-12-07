@@ -761,6 +761,7 @@ coverage 与 weightedCoverage 只统计 required，bonus 不进入任何分母�
 ## 注意事项
 - overallReason 是给用户看的，要直接、有建设性：指出必答部分哪里好、哪里有问题、下次该注意什么；拓展内容不要当成扣分理由
 - coverage / weightedCoverage 只由 required 计算，禁止把 bonus 计入分母
+- coverage / weightedCoverage / suggestedRating / weight 必须返回整数，不要小数
 - 如果原文很长被截断了，overallReason 开头要提一句"原文被截断，可能影响评估"
 - 字数限制：overallReason ≤ 200字，reason ≤ 30字/条`
 
@@ -927,6 +928,9 @@ func ScoreReview(question, original, answer string, ctx *ScoreReviewContext) (*R
 		return nil, fmt.Errorf("AI 评分失败: %w", err)
 	}
 
+	// 防御性处理：LLM 偶尔返回 coverage=37.5 这种小数，会导致 int 字段 unmarshal 失败
+	raw = coerceIntFields(raw)
+
 	var score ReviewScore
 	if err := json.Unmarshal([]byte(raw), &score); err != nil {
 		return nil, fmt.Errorf("AI 返回解析失败: %w, raw=%s", err, raw[:min(len(raw), 200)])
@@ -958,6 +962,42 @@ func ScoreReview(question, original, answer string, ctx *ScoreReviewContext) (*R
 		score.SuggestedRating = 4
 	}
 	return &score, nil
+}
+
+// coerceIntFields 将 AI 返回 JSON 中预期应为整数但 LLM 可能返回小数的字段取整，
+// 避免 "cannot unmarshal number 37.5 into Go struct field of type int"。
+// 处理范围：顶层 coverage / weightedCoverage / suggestedRating，以及 points[].weight。
+func coerceIntFields(raw string) string {
+	var obj map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+		return raw
+	}
+	coerceKeyFloat(obj, "coverage")
+	coerceKeyFloat(obj, "weightedCoverage")
+	coerceKeyFloat(obj, "suggestedRating")
+	if pts, ok := obj["points"].([]interface{}); ok {
+		for _, p := range pts {
+			if pm, ok := p.(map[string]interface{}); ok {
+				coerceKeyFloat(pm, "weight")
+			}
+		}
+	}
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return raw
+	}
+	return string(out)
+}
+
+// coerceKeyFloat 若 m[key] 是 float64（JSON 数字默认类型），则四舍五入为 int。
+func coerceKeyFloat(m map[string]interface{}, key string) {
+	v, ok := m[key]
+	if !ok {
+		return
+	}
+	if f, ok := v.(float64); ok {
+		m[key] = int(math.Round(f))
+	}
 }
 
 // normalizePoints 统一关键点分类，并按 required 重新计算覆盖率，
