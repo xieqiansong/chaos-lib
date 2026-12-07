@@ -386,32 +386,41 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 
 	var rows []struct {
 		Task
-		PlanName    string       ``
-		PlanType    TaskPlanType ``
-		PlanLink    *string      ``
-		PlanRawLink *string      ``
-		ContentSize int          ``
-		FsrsReps    int          ``
+		PlanName       string       ``
+		PlanType       TaskPlanType ``
+		PlanLink       *string      ``
+		PlanRawLink    *string      ``
+		ContentSize    int          ``
+		FsrsReps       int          ``
+		FsrsLastReview *time.Time   ``
 	}
 	if err := base.
-		Select("tasks.*, task_plans.name AS plan_name, task_plans.plan_type AS plan_type, task_plans.link AS plan_link, task_plans.raw_link AS plan_raw_link, task_plans.content_size, task_plans.fsrs_reps").
+		Select("tasks.*, task_plans.name AS plan_name, task_plans.plan_type AS plan_type, task_plans.link AS plan_link, task_plans.raw_link AS plan_raw_link, task_plans.content_size, task_plans.fsrs_reps, task_plans.fsrs_last_review_at").
 		Order(orderClause).
 		Scopes(q.Scope).
 		Find(&rows).Error; err != nil {
 		return nil, 0, err
 	}
 
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	result := make([]PendingTask, 0, len(rows))
 	for _, row := range rows {
+		reviewedToday := false
+		if row.FsrsLastReview != nil {
+			reviewDate := time.Date(row.FsrsLastReview.Year(), row.FsrsLastReview.Month(), row.FsrsLastReview.Day(), 0, 0, 0, 0, time.Local)
+			reviewedToday = reviewDate.Equal(today)
+		}
 		result = append(result, PendingTask{
-			Task:        row.Task,
-			PlanName:    row.PlanName,
-			PlanType:    row.PlanType,
-			Link:        row.PlanLink,
-			RawLink:     row.PlanRawLink,
-			ContentSize: row.ContentSize,
-			FsrsReps:    row.FsrsReps,
-			IsOverdue:   row.Deadline != nil && now.After(*row.Deadline),
+			Task:           row.Task,
+			PlanName:       row.PlanName,
+			PlanType:       row.PlanType,
+			Link:           row.PlanLink,
+			RawLink:        row.PlanRawLink,
+			ContentSize:    row.ContentSize,
+			FsrsReps:       row.FsrsReps,
+			FsrsLastReview: row.FsrsLastReview,
+			IsOverdue:      row.Deadline != nil && now.After(*row.Deadline),
+			ReviewedToday:  reviewedToday,
 		})
 	}
 	return result, total, nil

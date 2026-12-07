@@ -33,7 +33,9 @@ interface PendingTask {
   PlanName: string
   PlanType: string
   FsrsReps: number
+  FsrsLastReview: string | null
   IsOverdue: boolean
+  ReviewedToday: boolean
 }
 
 const dataTableRef = ref<any>(null)
@@ -396,6 +398,7 @@ defineExpose({refresh: reload})
       <template #Status="{ row }">
         <el-tag v-if="row.IsOverdue" size="small" type="danger">已逾期</el-tag>
         <el-tag v-else size="small" type="primary">待处理</el-tag>
+        <el-tag v-if="row.ReviewedToday" size="small" type="success" class="ml-xs">今日已复习</el-tag>
       </template>
 
       <!-- 开始时间 -->

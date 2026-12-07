@@ -47,14 +47,16 @@ type Task struct {
 
 type PendingTask struct {
 	Task
-	PlanName    string         ``
-	PlanStatus  TaskPlanStatus ``
-	PlanType    TaskPlanType   ``
-	Link        *string        ``
-	RawLink     *string        ``
-	ContentSize int            ``
-	FsrsReps    int            ``
-	IsOverdue   bool           ``
+	PlanName       string         ``
+	PlanStatus     TaskPlanStatus ``
+	PlanType       TaskPlanType   ``
+	Link           *string        ``
+	RawLink        *string        ``
+	ContentSize    int            ``
+	FsrsReps       int            ``
+	FsrsLastReview *time.Time     ``
+	IsOverdue      bool           ``
+	ReviewedToday  bool           ``
 }
 
 type TaskPlanStatus string
