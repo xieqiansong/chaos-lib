@@ -386,13 +386,13 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 
 	var rows []struct {
 		Task
-		PlanName       string       ``
-		PlanType       TaskPlanType ``
-		PlanLink       *string      ``
-		PlanRawLink    *string      ``
-		ContentSize    int          ``
-		FsrsReps       int          ``
-		FsrsLastReview *time.Time   ``
+		PlanName         string       ``
+		PlanType         TaskPlanType ``
+		PlanLink         *string      ``
+		PlanRawLink      *string      ``
+		ContentSize      int          ``
+		FsrsReps         int          ``
+		FsrsLastReviewAt *time.Time   `` // GORM 默认映射列名 fsrs_last_review_at → FsrsLastReviewAt
 	}
 	if err := base.
 		Select("tasks.*, task_plans.name AS plan_name, task_plans.plan_type AS plan_type, task_plans.link AS plan_link, task_plans.raw_link AS plan_raw_link, task_plans.content_size, task_plans.fsrs_reps, task_plans.fsrs_last_review_at").
@@ -406,8 +406,8 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 	result := make([]PendingTask, 0, len(rows))
 	for _, row := range rows {
 		reviewedToday := false
-		if row.FsrsLastReview != nil {
-			reviewDate := time.Date(row.FsrsLastReview.Year(), row.FsrsLastReview.Month(), row.FsrsLastReview.Day(), 0, 0, 0, 0, time.Local)
+		if row.FsrsLastReviewAt != nil {
+			reviewDate := time.Date(row.FsrsLastReviewAt.Year(), row.FsrsLastReviewAt.Month(), row.FsrsLastReviewAt.Day(), 0, 0, 0, 0, time.Local)
 			reviewedToday = reviewDate.Equal(today)
 		}
 		result = append(result, PendingTask{
@@ -418,7 +418,7 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 			RawLink:        row.PlanRawLink,
 			ContentSize:    row.ContentSize,
 			FsrsReps:       row.FsrsReps,
-			FsrsLastReview: row.FsrsLastReview,
+			FsrsLastReview: row.FsrsLastReviewAt,
 			IsOverdue:      row.Deadline != nil && now.After(*row.Deadline),
 			ReviewedToday:  reviewedToday,
 		})
