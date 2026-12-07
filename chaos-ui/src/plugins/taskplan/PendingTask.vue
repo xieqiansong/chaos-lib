@@ -145,7 +145,7 @@ const columns: DataTableColumn[] = [
   {field: 'PlanName', title: '任务名称', minWidth: 200, searchable: true, search: {placeholder: '请输入任务名称'}},
   {field: 'ContentSize', title: '字数', width: 80},
   {field: 'FsrsReps', title: '复习次数', width: 90},
-  {field: 'Status', title: '状态', width: 90},
+  {field: 'Status', title: '状态', width: 140},
   {field: 'StartedAt', title: '开始时间', width: 140, sortable: true},
   {field: '__actions', title: '操作', width: 240, type: 'actions', fixed: 'right'},
 ]
