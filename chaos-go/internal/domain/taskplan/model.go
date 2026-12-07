@@ -56,7 +56,6 @@ type PendingTask struct {
 	FsrsReps       int            ``
 	FsrsLastReview *time.Time     ``
 	IsOverdue      bool           ``
-	ReviewedToday  bool           ``
 }
 
 type TaskPlanStatus string

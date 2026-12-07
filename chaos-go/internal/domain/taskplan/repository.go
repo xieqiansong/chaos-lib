@@ -334,7 +334,7 @@ func FindLatestTaskByPlan(planID int) (*Task, error) {
 	return &last, nil
 }
 
-func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order string, q pagination.Query) ([]PendingTask, int64, error) {
+func QueryPendingTasks(now time.Time, early bool, planID int, name string, lastReviewDaysAgo int, sort, order string, q pagination.Query) ([]PendingTask, int64, error) {
 	g, err := db()
 	if err != nil {
 		return nil, 0, err
@@ -358,6 +358,13 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 	}
 	if name != "" {
 		base = base.Where("task_plans.name LIKE ?", "%"+name+"%")
+	}
+	// 上次复习时间筛选：-1=仅未复习，>=0=早于 N 天前复习过的
+	if lastReviewDaysAgo == -1 {
+		base = base.Where("task_plans.fsrs_last_review_at IS NULL")
+	} else if lastReviewDaysAgo > 0 {
+		cutoff := now.AddDate(0, 0, -lastReviewDaysAgo)
+		base = base.Where("task_plans.fsrs_last_review_at IS NULL OR task_plans.fsrs_last_review_at <= ?", cutoff)
 	}
 
 	orderClause := "task_plans.priority DESC, tasks.deadline ASC NULLS LAST, tasks.started_at ASC"
@@ -402,14 +409,8 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 		return nil, 0, err
 	}
 
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	result := make([]PendingTask, 0, len(rows))
 	for _, row := range rows {
-		reviewedToday := false
-		if row.FsrsLastReviewAt != nil {
-			reviewDate := time.Date(row.FsrsLastReviewAt.Year(), row.FsrsLastReviewAt.Month(), row.FsrsLastReviewAt.Day(), 0, 0, 0, 0, time.Local)
-			reviewedToday = reviewDate.Equal(today)
-		}
 		result = append(result, PendingTask{
 			Task:           row.Task,
 			PlanName:       row.PlanName,
@@ -420,7 +421,6 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name, sort, order 
 			FsrsReps:       row.FsrsReps,
 			FsrsLastReview: row.FsrsLastReviewAt,
 			IsOverdue:      row.Deadline != nil && now.After(*row.Deadline),
-			ReviewedToday:  reviewedToday,
 		})
 	}
 	return result, total, nil

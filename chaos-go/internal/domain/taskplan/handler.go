@@ -200,9 +200,21 @@ func GetPendingTasks(c *web.Context) {
 		}
 	}
 	name := strings.TrimSpace(c.Query("name"))
+
+	// 上次复习时间筛选：
+	//   不传入 或 <=0 → 不筛选
+	//   -1 → 仅未复习（fsrs_last_review_at IS NULL）
+	//   正整数 N → 早于 N 天前复习过的（含未复习）
+	lastReviewDaysAgo := 0
+	if raw := strings.TrimSpace(c.Query("lastReviewDaysAgo")); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			lastReviewDaysAgo = v
+		}
+	}
+
 	q := pagination.Parse(c)
 
-	result, total, err := QueryPendingTasks(now, early, planID, name, c.Query("sort"), c.Query("order"), q)
+	result, total, err := QueryPendingTasks(now, early, planID, name, lastReviewDaysAgo, c.Query("sort"), c.Query("order"), q)
 	if err != nil {
 		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
 		return

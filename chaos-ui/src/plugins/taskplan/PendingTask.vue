@@ -35,8 +35,19 @@ interface PendingTask {
   FsrsReps: number
   FsrsLastReview: string | null
   IsOverdue: boolean
-  ReviewedToday: boolean
 }
+
+// 上次复习时间筛选选项
+// value: 0=不筛选, -1=仅未复习, N>0=早于 N 天前复习过的
+const lastReviewFilters: {value: number; label: string}[] = [
+  {value: 0, label: '全部'},
+  {value: -1, label: '未复习'},
+  {value: 1, label: '1天前'},
+  {value: 7, label: '7天前'},
+  {value: 30, label: '1个月前'},
+  {value: 90, label: '3个月前'},
+]
+const filterLastReview = ref(0)
 
 const dataTableRef = ref<any>(null)
 
@@ -93,11 +104,12 @@ function clearPlanFilter() {
   filterPlanLabel.value = ''
 }
 
-// 搜索栏「重置」：清空自定义筛选（提前查询/计划树），恢复初始无过滤状态
+// 搜索栏「重置」：清空自定义筛选（提前查询/计划树/上次复习时间），恢复初始无过滤状态
 function onSearchReset() {
   earlyMode.value = true
   filterPlanId.value = null
   filterPlanLabel.value = ''
+  filterLastReview.value = 0
 }
 
 function isPostponable(row: PendingTask): boolean {
@@ -114,6 +126,7 @@ async function fetchPending(params: DataTableApiParams): Promise<DataTableApiRes
   }
   if (params.search?.PlanName) query.name = params.search.PlanName
   if (filterPlanId.value) query.planId = filterPlanId.value
+  if (filterLastReview.value !== 0) query.lastReviewDaysAgo = filterLastReview.value
   if (params.sort?.field) {
     // 仅允许已知排序列；其余忽略（后端白名单二次校验）
     const map: Record<string, string> = {StartedAt: 'started_at'}
@@ -145,7 +158,8 @@ const columns: DataTableColumn[] = [
   {field: 'PlanName', title: '任务名称', minWidth: 200, searchable: true, search: {placeholder: '请输入任务名称'}},
   {field: 'ContentSize', title: '字数', width: 80},
   {field: 'FsrsReps', title: '复习次数', width: 90},
-  {field: 'Status', title: '状态', width: 140},
+  {field: 'Status', title: '状态', width: 90},
+  {field: 'FsrsLastReview', title: '上次复习', width: 140},
   {field: 'StartedAt', title: '开始时间', width: 140, sortable: true},
   {field: '__actions', title: '操作', width: 240, type: 'actions', fixed: 'right'},
 ]
@@ -296,6 +310,7 @@ onMounted(() => {
 // 自定义筛选条件变动时自动搜索（翻回第一页 + 刷新），无需手动点「查询」
 watch(earlyMode, () => dataTableRef.value?.handleSearch())
 watch(filterPlanId, () => dataTableRef.value?.handleSearch())
+watch(filterLastReview, () => dataTableRef.value?.handleSearch())
 
 onUnmounted(() => {
   stopVersionWatch?.()
@@ -361,6 +376,15 @@ defineExpose({refresh: reload})
             />
           </el-popover>
         </el-form-item>
+        <el-form-item label="上次复习">
+          <el-radio-group v-model="filterLastReview" size="small">
+            <el-radio-button
+                v-for="opt in lastReviewFilters"
+                :key="opt.value"
+                :label="opt.value"
+            >{{ opt.label }}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
       </template>
 
       <!-- 工具栏（第二行，靠左）：批量延期 -->
@@ -396,13 +420,14 @@ defineExpose({refresh: reload})
 
       <!-- 状态 -->
       <template #Status="{ row }">
-        <span class="cell-status">
-          <el-tag v-if="row.IsOverdue" size="small" type="danger">已逾期</el-tag>
-          <el-tag v-else size="small" type="primary">待处理</el-tag>
-          <el-tooltip v-if="row.ReviewedToday" content="今日已复习" placement="top">
-            <el-tag size="small" type="success">已复习</el-tag>
-          </el-tooltip>
-        </span>
+        <el-tag v-if="row.IsOverdue" size="small" type="danger">已逾期</el-tag>
+        <el-tag v-else size="small" type="primary">待处理</el-tag>
+      </template>
+
+      <!-- 上次复习时间 -->
+      <template #FsrsLastReview="{ row }">
+        <span v-if="row.FsrsLastReview" class="fsrs-review-time">{{ formatTime(row.FsrsLastReview) }}</span>
+        <span v-else class="text-secondary">未复习</span>
       </template>
 
       <!-- 开始时间 -->
@@ -466,11 +491,8 @@ defineExpose({refresh: reload})
   height: 100%;
 }
 
-.cell-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: nowrap;
+.fsrs-review-time {
+  font-variant-numeric: tabular-nums;
 }
 
 .plan-filter {
