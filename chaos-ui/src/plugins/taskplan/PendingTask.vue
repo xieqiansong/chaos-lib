@@ -396,9 +396,13 @@ defineExpose({refresh: reload})
 
       <!-- 状态 -->
       <template #Status="{ row }">
-        <el-tag v-if="row.IsOverdue" size="small" type="danger">已逾期</el-tag>
-        <el-tag v-else size="small" type="primary">待处理</el-tag>
-        <el-tag v-if="row.ReviewedToday" size="small" type="success" class="ml-xs">今日已复习</el-tag>
+        <span class="cell-status">
+          <el-tag v-if="row.IsOverdue" size="small" type="danger">已逾期</el-tag>
+          <el-tag v-else size="small" type="primary">待处理</el-tag>
+          <el-tooltip v-if="row.ReviewedToday" content="今日已复习" placement="top">
+            <el-tag size="small" type="success">已复习</el-tag>
+          </el-tooltip>
+        </span>
       </template>
 
       <!-- 开始时间 -->
@@ -460,6 +464,13 @@ defineExpose({refresh: reload})
 <style scoped>
 .pending-tasks-wrapper {
   height: 100%;
+}
+
+.cell-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
 }
 
 .plan-filter {
