@@ -265,7 +265,7 @@ function formatDateTime(value: any, fmt = 'yyyy-MM-dd HH:mm:ss'): string {
   return format(d, fmt)
 }
 
-defineExpose({refresh, getData})
+defineExpose({refresh, getData, handleSearch})
 </script>
 
 <template>

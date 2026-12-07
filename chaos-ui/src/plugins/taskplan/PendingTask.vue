@@ -291,6 +291,10 @@ onMounted(() => {
   stopVersionWatch = watch(pendingTasksVersion, () => reload())
 })
 
+// 自定义筛选条件变动时自动搜索（翻回第一页 + 刷新），无需手动点「查询」
+watch(earlyMode, () => dataTableRef.value?.handleSearch())
+watch(filterPlanId, () => dataTableRef.value?.handleSearch())
+
 onUnmounted(() => {
   stopVersionWatch?.()
 })
