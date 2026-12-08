@@ -5,11 +5,13 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/glebarez/sqlite"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 var dbInstance *gorm.DB
@@ -32,7 +34,9 @@ func privateConnectDB() (*gorm.DB, error) {
 		dialector = postgres.Open(dsn)
 	}
 
-	db, err := gorm.Open(dialector, &gorm.Config{})
+	db, err := gorm.Open(dialector, &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Warn),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect database: %v", err)
 	}
@@ -46,12 +50,26 @@ func privateConnectDB() (*gorm.DB, error) {
 
 		sqlDB.SetMaxOpenConns(1)
 		sqlDB.SetMaxIdleConns(1)
-		// WAL 模式在 Windows pm2/fork 环境下容易因临时文件锁失败；
-		// DELETE 模式兼容更好，单写场景下性能差异可忽略
-		if _, err := sqlDB.Exec("PRAGMA journal_mode=DELETE"); err != nil {
-			slog.Warn("设置 SQLite journal_mode 失败", "err", err)
+
+		// journal_mode：Windows 保持 DELETE（pm2/fork 场景 WAL 临时文件锁不稳），
+		// 其余 OS（Linux / macOS / Termux Android）启用 WAL，读写并发、持锁更短
+		journalMode := "DELETE"
+		synchronous := "FULL"
+		if runtime.GOOS != "windows" {
+			journalMode = "WAL"
+			synchronous = "NORMAL" // WAL 下 NORMAL 已足够安全，写性能更好
 		}
-		// 临时表放内存，避免在受限环境下打开 %TEMP% 目录的临时文件失败
+		if _, err := sqlDB.Exec(fmt.Sprintf("PRAGMA journal_mode=%s", journalMode)); err != nil {
+			slog.Warn("设置 SQLite journal_mode 失败", "mode", journalMode, "err", err)
+		}
+		if _, err := sqlDB.Exec(fmt.Sprintf("PRAGMA synchronous=%s", synchronous)); err != nil {
+			slog.Warn("设置 SQLite synchronous 失败", "mode", synchronous, "err", err)
+		}
+		// busy_timeout：锁冲突时等待 5 秒再返回 SQLITE_BUSY，避免 Termux/慢 IO 下瞬时锁导致请求卡死
+		if _, err := sqlDB.Exec("PRAGMA busy_timeout=5000"); err != nil {
+			slog.Warn("设置 SQLite busy_timeout 失败", "err", err)
+		}
+		// 临时表放内存，避免在受限环境下打开临时目录失败
 		if _, err := sqlDB.Exec("PRAGMA temp_store=MEMORY"); err != nil {
 			slog.Warn("设置 SQLite temp_store 失败", "err", err)
 		}
