@@ -4,14 +4,16 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"time"
 
+	"chaos-go/internal/framework/config"
 	"chaos-go/pkg/tools"
 )
 
 // Service 是共享数据的编排中枢：
 //   - 维护 ProviderRegistry（所有渠道的实例）
 //   - 入站消息：从 Provider.OnReceive 回调接收 → 落库去重 → 转发给其他 Provider
-//   - 出站消息：外部调用 Broadcast() → 落库 → 遍历所有 Provider 发送
+//   - 出站消息：外部调用 Broadcast() → 落库 → 遍历所有 Provider 发送（支持节流）
 //   - 生命周期：Start() 启动所有 Provider，Stop() 优雅关闭
 type Service struct {
 	repo *Repository
@@ -22,6 +24,10 @@ type Service struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
+
+	// 节流：每个 Provider 上次 Send 成功的时间戳
+	throttleMu         sync.Mutex
+	lastSendByProvider map[string]time.Time
 }
 
 // NewService 构造 Service 实例。
@@ -146,6 +152,8 @@ func (s *Service) handleInbound(ctx context.Context, msg *SharedMessage) error {
 // Broadcast 是外部发起广播的唯一入口。
 // 流程：自动补齐 MsgID/NodeID → 落库 → 遍历所有 provider 发送。
 // 某个 provider 发送失败只记日志，不影响其他 provider（降级策略）。
+// 若某个 provider 被配置了节流（shareddata.providers.{name}.throttle），
+// 则距上次发送间隔不足时跳过该 provider（丢弃该次，不累积）。
 func (s *Service) Broadcast(ctx context.Context, topic, payload string) (*SharedMessage, error) {
 	msgID := tools.UUID()
 	nodeID := s.NodeID()
@@ -160,23 +168,63 @@ func (s *Service) Broadcast(ctx context.Context, topic, payload string) (*Shared
 		return nil, err
 	}
 
-	// 2. 遍历所有 provider 发送，失败只记日志
+	// 2. 遍历所有 provider 发送，失败只记日志；被节流跳过的不算失败
 	sentTo := 0
+	skipped := 0
+	cfg := config.GetConfig().Shareddata
 	for _, p := range s.Providers() {
 		st := p.Status()
 		if !st.Enabled {
 			continue
 		}
+
+		// 节流检查
+		interval := cfg.Throttle(p.Name()).EffectiveMinInterval()
+		if interval > 0 && !s.shouldSend(p.Name(), interval) {
+			skipped++
+			continue
+		}
+
 		rec.Provider = p.Name()
 		if err := p.Send(ctx, &rec); err != nil {
 			slog.Warn("shareddata: provider 出站发送失败（本地已落库）",
 				"topic", topic, "provider", p.Name(), "err", err)
 			continue
 		}
+		s.markSent(p.Name())
 		sentTo++
 	}
-	slog.Info("shareddata: 广播完成", "topic", topic, "sent_to", sentTo, "total", len(s.registry))
+	slog.Info("shareddata: 广播完成", "topic", topic, "sent_to", sentTo, "skipped", skipped, "total", len(s.registry))
 	return &rec, nil
+}
+
+// shouldSend 判断某个 provider 是否可以发送：
+// interval<=0 表示无节流限制 → 总是返回 true
+// interval>0 → 距上次发送 >= interval 才返回 true
+func (s *Service) shouldSend(providerName string, intervalSec int) bool {
+	if intervalSec <= 0 {
+		return true
+	}
+	s.throttleMu.Lock()
+	defer s.throttleMu.Unlock()
+	if s.lastSendByProvider == nil {
+		s.lastSendByProvider = make(map[string]time.Time)
+	}
+	last, ok := s.lastSendByProvider[providerName]
+	if !ok {
+		return true // 从未发过，第一次允许
+	}
+	return time.Since(last) >= time.Duration(intervalSec)*time.Second
+}
+
+// markSent 记录某个 provider 刚发成功的时间戳（只在 Send 成功后调）。
+func (s *Service) markSent(providerName string) {
+	s.throttleMu.Lock()
+	defer s.throttleMu.Unlock()
+	if s.lastSendByProvider == nil {
+		s.lastSendByProvider = make(map[string]time.Time)
+	}
+	s.lastSendByProvider[providerName] = time.Now()
 }
 
 // ListLatestPerChannel 返回每个 Topic 最新一条消息，供前端展示。

@@ -57,17 +57,20 @@ type MqttProvider struct {
 
 // NewMqttProvider 从配置构造 provider，不启动连接。
 // Enable=false 时 Start() 会立即返回 ErrDisabled。
+// NodeID / Encrypt / EncryptKey 统一从 config.shareddata 读（mqtt 旧配置兜底）。
 func NewMqttProvider(cfg config.MqttConfig) *MqttProvider {
 	p := &MqttProvider{
 		BaseProvider: &BaseProvider{},
 		cfg:          cfg,
 		done:         make(chan struct{}),
 	}
-	if cfg.NodeID != "" {
-		p.nodeID = cfg.NodeID
+	// NodeID：shareddata.node_id 优先 → mqtt.node_id 兜底 → 随机值
+	nodeID := config.GetConfig().Shareddata.ResolveNodeID()
+	if nodeID != "" {
+		p.nodeID = nodeID
 	} else {
 		p.nodeID = tools.UUID()
-		slog.Warn("MQTT provider: node_id 未配置，已生成随机值（重启会变）", "nodeID", p.nodeID)
+		slog.Warn("MQTT provider: node_id 未配置（shareddata/node_id 或 mqtt/node_id 均可），已生成随机值（重启会变）", "nodeID", p.nodeID)
 	}
 	p.initCrypto()
 	return p
@@ -85,14 +88,20 @@ func (p *MqttProvider) getNodeID() string {
 func (p *MqttProvider) initCrypto() {
 	p.encryptMu.Lock()
 	defer p.encryptMu.Unlock()
-	if !p.cfg.Encrypt {
+
+	// 从 shareddata 模块级配置读（统一入口，所有 Provider 共用）
+	scfg := config.GetConfig().Shareddata
+	encryptOn := scfg.ResolveEncrypt()
+	encryptKeyStr := scfg.ResolveEncryptKey()
+
+	if !encryptOn || encryptKeyStr == "" {
 		p.effectiveEncrypt = false
 		p.encryptKey = nil
 		return
 	}
-	key := ParseKey(p.cfg.EncryptKey)
+	key := ParseKey(encryptKeyStr)
 	if len(key) != 32 {
-		slog.Error("MQTT provider: encrypt=true 但 encrypt_key 无效（需 32 字节 hex/base64），本会话按明文运行", "keyLen", len(key))
+		slog.Error("shareddata: encrypt=true 但 encrypt_key 无效（需 32 字节 hex/base64），本会话按明文运行", "keyLen", len(key))
 		p.effectiveEncrypt = false
 		p.encryptKey = nil
 		return

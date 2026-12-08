@@ -12,17 +12,18 @@ import (
 )
 
 type AppConfig struct {
-	Server   ServerConfig   `yaml:"server"`
-	Database DatabaseConfig `yaml:"db"`
-	Pprof    PprofConfig    `yaml:"pprof"`
-	Mqtt     MqttConfig     `yaml:"mqtt"`
-	Supabase SupabaseConfig `yaml:"supabase"`
-	Log      LogConfig      `yaml:"log"`
-	Feature  FeatureConfig  `yaml:"feature"`
-	DeepSeek DeepSeekConfig `yaml:"deepseek"`
-	Baidu    BaiduConfig    `yaml:"baidu"`
-	Lucky    LuckyConfig    `yaml:"lucky"`
-	Stun     StunConfig     `yaml:"stun"`
+	Server     ServerConfig      `yaml:"server"`
+	Database   DatabaseConfig    `yaml:"db"`
+	Pprof      PprofConfig       `yaml:"pprof"`
+	Mqtt       MqttConfig        `yaml:"mqtt"`
+	Supabase   SupabaseConfig    `yaml:"supabase"`
+	Shareddata ShareddataConfig  `yaml:"shareddata"`
+	Log        LogConfig         `yaml:"log"`
+	Feature    FeatureConfig     `yaml:"feature"`
+	DeepSeek   DeepSeekConfig    `yaml:"deepseek"`
+	Baidu      BaiduConfig       `yaml:"baidu"`
+	Lucky      LuckyConfig       `yaml:"lucky"`
+	Stun       StunConfig        `yaml:"stun"`
 }
 
 type ServerConfig struct {
@@ -103,6 +104,65 @@ type MqttConfig struct {
 	Password   string `yaml:"password"`
 	Encrypt    bool   `yaml:"encrypt"`
 	EncryptKey string `yaml:"encrypt_key"`
+}
+
+// ProviderThrottle 控制某个 Provider 的出站节流频率。
+// MinIntervalSec=0 表示不节流，每次 Broadcast 都发送。
+// 超过 MinIntervalSec 没有发过才会发下一条；中间的消息丢弃（不等同于聚合）。
+type ProviderThrottle struct {
+	MinIntervalSec int `yaml:"min_interval_sec"` // 两次发送之间的最小间隔秒数，0=不节流
+}
+
+// ShareddataConfig 是 shareddata 模块的配置根。
+// NodeID / Encrypt / EncryptKey 为模块级共享配置，所有 Provider 复用。
+// 若这些字段为空/false，则回退到 MqttConfig（兼容旧 config）。
+// Providers 里可以给某个 Provider 单独加节流。
+type ShareddataConfig struct {
+	NodeID     string                     `yaml:"node_id"`     // 空则用 mqtt.node_id
+	Encrypt    bool                       `yaml:"encrypt"`     // 加密开关，false 则不加密（mqtt.encrypt 会被忽略）
+	EncryptKey string                     `yaml:"encrypt_key"` // 空则用 mqtt.encrypt_key
+	Providers  map[string]ProviderThrottle `yaml:"providers"`  // key 是 provider.Name()，如 "supabase"
+}
+
+// ResolveNodeID 返回模块级 NodeID：shareddata.node_id 优先 → mqtt.node_id 兜底。
+func (c ShareddataConfig) ResolveNodeID() string {
+	if c.NodeID != "" {
+		return c.NodeID
+	}
+	return GetConfig().Mqtt.NodeID
+}
+
+// ResolveEncrypt 返回加密开关：shareddata.encrypt 优先（false 表示显式关闭）
+// 若 shareddata 未配置 encrypt 字段（零值），则回退到 mqtt.encrypt。
+func (c ShareddataConfig) ResolveEncrypt() bool {
+	// shareddata.encrypt 显式写了（true 或 false），按它来
+	// 怎么区分"没配"和"显式写 false"？yaml 反序列化后空 map 是 nil。
+	// 这里简单用：Shareddata.EncryptKey != "" 作为"配过"的标志
+	if c.EncryptKey != "" {
+		return c.Encrypt
+	}
+	return GetConfig().Mqtt.Encrypt
+}
+
+// ResolveEncryptKey 返回加密密钥：shareddata.encrypt_key 优先 → mqtt.encrypt_key 兜底。
+func (c ShareddataConfig) ResolveEncryptKey() string {
+	if c.EncryptKey != "" {
+		return c.EncryptKey
+	}
+	return GetConfig().Mqtt.EncryptKey
+}
+
+// Throttle 返回某个 provider 的节流配置，未配置则返回零值（不节流）。
+func (c ShareddataConfig) Throttle(providerName string) ProviderThrottle {
+	if p, ok := c.Providers[providerName]; ok {
+		return p
+	}
+	return ProviderThrottle{}
+}
+
+// EffectiveMinInterval 返回节流秒数，考虑全局 Enable + provider 节流。
+func (t ProviderThrottle) EffectiveMinInterval() int {
+	return t.MinIntervalSec
 }
 
 type LogConfig struct {

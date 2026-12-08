@@ -54,7 +54,7 @@ type SupabaseProvider struct {
 }
 
 // NewSupabaseProvider 构造。table 必须在 supabase.tables allowlist 里。
-// 加密配置从 config.mqtt 读取（与 MQTT 共用）。
+// 加密配置统一从 config.shareddata 读（所有 Provider 共用同一密钥）。
 func NewSupabaseProvider(table string, pollInterval time.Duration) *SupabaseProvider {
 	if pollInterval <= 0 {
 		pollInterval = 10 * time.Second
@@ -71,16 +71,19 @@ func NewSupabaseProvider(table string, pollInterval time.Duration) *SupabaseProv
 		done:         make(chan struct{}),
 	}
 
-	// 从 mqtt config 读加密（与 MQTT 共用同一密钥）
-	mqttCfg := config.GetConfig().Mqtt
-	if mqttCfg.Encrypt && mqttCfg.EncryptKey != "" {
-		key := ParseKey(mqttCfg.EncryptKey)
-		if len(key) > 0 {
-			p.encryptOn = true
-			p.encryptKey = key
-			slog.Info("Supabase provider: 载荷加密已启用（与 MQTT 共用密钥）")
-		} else {
-			slog.Warn("Supabase provider: encrypt_key 无效，降级为明文")
+	// 从 shareddata 模块级配置读加密（与 MQTT 共用同一密钥）
+	scfg := config.GetConfig().Shareddata
+	if scfg.ResolveEncrypt() {
+		keyStr := scfg.ResolveEncryptKey()
+		if keyStr != "" {
+			key := ParseKey(keyStr)
+			if len(key) > 0 {
+				p.encryptOn = true
+				p.encryptKey = key
+				slog.Info("shareddata: Supabase provider 载荷加密已启用")
+			} else {
+				slog.Warn("shareddata: encrypt_key 无效，Supabase 降级为明文")
+			}
 		}
 	}
 
