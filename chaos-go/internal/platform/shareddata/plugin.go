@@ -6,6 +6,7 @@ import (
 
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/plugin"
+	"chaos-go/internal/framework/web"
 )
 
 // Service 全局单例，便于未来 handler 层通过 shareddata.Default() 获取。
@@ -16,7 +17,7 @@ var (
 )
 
 // Default 返回全局 Service 实例。在 plugin.Start() 之后才可用。
-// 如果尚未 Start，会 panic。
+// 如果尚未 Start，会 panic。handler 层通常用 svc() 带 nil 保护。
 func Default() *Service {
 	if defaultSvc == nil {
 		panic("shareddata: Service 尚未启动，先调用 Start")
@@ -65,8 +66,10 @@ func init() {
 			Version: "0.1.0",
 		},
 		Models: []any{&SharedMessage{}},
-		Start:  func() error { return StartAll() },
-		Stop:   func() error { StopAll(); return nil },
-		// RegisterRoutes / Tasks 后续补齐
+		RegisterRoutes: func(rg *web.RouterGroup) {
+			RegisterV1(rg)
+		},
+		Start: func() error { return StartAll() },
+		Stop:  func() error { StopAll(); return nil },
 	})
 }

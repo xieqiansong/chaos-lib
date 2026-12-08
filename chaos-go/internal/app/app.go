@@ -25,6 +25,7 @@ import (
 	"chaos-go/internal/framework/router"
 	"chaos-go/internal/framework/scheduler"
 	"chaos-go/internal/platform/mqttsync"
+	_ "chaos-go/internal/platform/shareddata"
 	_ "chaos-go/internal/platform/stunpf"
 	_ "chaos-go/internal/platform/stunsync"
 	"context"
