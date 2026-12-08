@@ -147,32 +147,25 @@ func (s *Service) Stop() {
 
 // Ingest 是公开的入站方法，供 HTTP Webhook 等外部通道直接投递消息。
 // 自动补齐 MsgID 和 NodeID（空则兜底），Provider 固定标记为 "webhook"。
-// 返回落库后的记录（含 ID 和去重计数）。
+// 落库后自动通过所有 enabled provider 广播到其他节点。
 func (s *Service) Ingest(ctx context.Context, topic, payload, nodeID, msgID string) (*SharedMessage, error) {
 	if msgID == "" {
 		msgID = tools.UUID()
 	}
 	if nodeID == "" {
-		nodeID = "webhook"
+		nodeID = s.NodeID()
+		if nodeID == "" {
+			nodeID = "webhook"
+		}
 	}
-	_, _, err := s.repo.SaveOrUpsert(nodeID, topic, payload, msgID, "webhook")
+	rec, _, err := s.repo.SaveOrUpsert(nodeID, topic, payload, msgID, "webhook")
 	if err != nil {
 		slog.Error("shareddata: webhook 入站落库失败", "topic", topic, "err", err)
 		return nil, err
 	}
-	// 查回最新记录返回
-	// SaveOrUpsert 内部已经拿到了 upsert 后的 rec，但方法签名没返回；
-	// 这里重新按 msgID 查一次，避免改 Repository 签名影响现有调用方。
-	var rec SharedMessage
-	db := config.GetDB()
-	if db != nil {
-		_ = db.Where("msg_id = ?", msgID).First(&rec).Error
-	} else {
-		rec = SharedMessage{
-			MsgID: msgID, NodeID: nodeID, Topic: topic,
-			Payload: payload, Provider: "webhook", Count: 1,
-		}
-	}
+
+	sentTo, skipped := s.dispatchToProviders(ctx, &rec, false)
+	slog.Info("shareddata: webhook 入站完成", "topic", topic, "sent_to", sentTo, "skipped", skipped, "total", len(s.registry))
 	return &rec, nil
 }
 
@@ -208,9 +201,17 @@ func (s *Service) Broadcast(ctx context.Context, topic, payload string) (*Shared
 		return nil, err
 	}
 
-	// 2. 遍历所有 provider 发送，失败只记日志；被节流跳过的不算失败
-	sentTo := 0
-	skipped := 0
+	// 2. 遍历所有 provider 发送
+	sentTo, skipped := s.dispatchToProviders(ctx, &rec, true)
+	slog.Info("shareddata: 广播完成", "topic", topic, "sent_to", sentTo, "skipped", skipped, "total", len(s.registry))
+	return &rec, nil
+}
+
+// dispatchToProviders 将一条已落库的消息通过所有 enabled provider 发出去。
+// markProvider 控制是否反向标记本地 DB 的 provider 字段：
+//   - Broadcast 需要（哪个渠道成功发出就标记哪个）
+//   - Ingest 不需要（已有固定来源 "webhook"）
+func (s *Service) dispatchToProviders(ctx context.Context, rec *SharedMessage, markProvider bool) (sentTo, skipped int) {
 	cfg := config.GetConfig().Shareddata
 	for _, p := range s.Providers() {
 		st := p.Status()
@@ -226,20 +227,22 @@ func (s *Service) Broadcast(ctx context.Context, topic, payload string) (*Shared
 		}
 
 		rec.Provider = p.Name()
-		if err := p.Send(ctx, &rec); err != nil {
+		if err := p.Send(ctx, rec); err != nil {
 			slog.Warn("shareddata: provider 出站发送失败（本地已落库）",
-				"topic", topic, "provider", p.Name(), "err", err)
+				"topic", rec.Topic, "provider", p.Name(), "err", err)
 			continue
 		}
 		s.markSent(p.Name())
 		sentTo++
-		// 反向标记本地 DB 的 provider 字段（保留第一个成功发出的渠道，后续不覆盖）
-		if err := s.repo.MarkProvider(msgID, p.Name()); err != nil {
-			slog.Debug("shareddata: MarkProvider 失败（可能已是多渠道到达覆盖）", "err", err)
+
+		if markProvider {
+			// 反向标记本地 DB 的 provider 字段（保留第一个成功发出的渠道，后续不覆盖）
+			if err := s.repo.MarkProvider(rec.MsgID, p.Name()); err != nil {
+				slog.Debug("shareddata: MarkProvider 失败（可能已是多渠道到达覆盖）", "err", err)
+			}
 		}
 	}
-	slog.Info("shareddata: 广播完成", "topic", topic, "sent_to", sentTo, "skipped", skipped, "total", len(s.registry))
-	return &rec, nil
+	return
 }
 
 // shouldSend 判断某个 provider 是否可以发送：
