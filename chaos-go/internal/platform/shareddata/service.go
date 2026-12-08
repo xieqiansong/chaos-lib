@@ -203,6 +203,10 @@ func (s *Service) Broadcast(ctx context.Context, topic, payload string) (*Shared
 		}
 		s.markSent(p.Name())
 		sentTo++
+		// 反向标记本地 DB 的 provider 字段（保留第一个成功发出的渠道，后续不覆盖）
+		if err := s.repo.MarkProvider(msgID, p.Name()); err != nil {
+			slog.Debug("shareddata: MarkProvider 失败（可能已是多渠道到达覆盖）", "err", err)
+		}
 	}
 	slog.Info("shareddata: 广播完成", "topic", topic, "sent_to", sentTo, "skipped", skipped, "total", len(s.registry))
 	return &rec, nil

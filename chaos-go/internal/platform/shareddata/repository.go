@@ -64,6 +64,19 @@ func (r *Repository) SaveOrUpsert(nodeID, topic, payload, msgID, provider string
 	return rec, true, nil
 }
 
+// MarkProvider 更新一条记录的 provider 字段（只有当前 provider 为空时才更新）。
+// 用于 Broadcast 后 provider Send 成功，反向标记"这条本机消息是通过哪个渠道发出的"。
+// 已有 provider 非空时不覆盖（保留第一个成功发出的渠道）。
+func (r *Repository) MarkProvider(msgID, provider string) error {
+	db := config.GetDB()
+	if db == nil {
+		return ErrDBUnavailable
+	}
+	return db.Model(&SharedMessage{}).
+		Where("msg_id = ? AND (provider = '' OR provider IS NULL)", msgID).
+		Update("provider", provider).Error
+}
+
 // ListLatestPerChannel 返回每个 Topic 最新的一条消息。
 func (r *Repository) ListLatestPerChannel() ([]SharedMessage, error) {
 	return r.ListLatestPerChannelLike("")
