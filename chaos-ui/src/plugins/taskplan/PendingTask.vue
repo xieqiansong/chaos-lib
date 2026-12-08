@@ -427,7 +427,7 @@ defineExpose({refresh: reload})
       <!-- 上次复习时间 -->
       <template #FsrsLastReview="{ row }">
         <span v-if="row.FsrsLastReview" class="fsrs-review-time">{{ formatTime(row.FsrsLastReview) }}</span>
-        <span v-else class="text-secondary">未复习</span>
+        <span v-else class="text-secondary">-</span>
       </template>
 
       <!-- 开始时间 -->
