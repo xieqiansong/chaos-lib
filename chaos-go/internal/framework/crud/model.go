@@ -27,7 +27,11 @@ type Opts[T any] struct {
 
 	ToResponse func(rows []*T) any
 
+	// BeforeCreate 在事务外执行，可自由做 DB 查询 / 校验
 	BeforeCreate func(row *T) error
+
+	// BeforeUpdate 在事务外执行，可自由做 DB 查询 / 校验（GORM 事务内不能用主连接开隐式事务）
+	BeforeUpdate func(row *T) error
 
 	AfterCreate func(row *T) error
 	AfterUpdate func(row *T) error

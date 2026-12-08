@@ -16,7 +16,7 @@ var projectGroupOpts = crud.Opts[ProjectGroup]{
 	Searchable:   []string{"name"},
 	Sortable:     []string{"order_num", "created_at", "id"},
 	BeforeCreate: ValidateGroupForCreate,
-	AfterUpdate:  RelocateProjectsAfterGroupUpdate,
+	BeforeUpdate: RelocateProjectsAfterGroupUpdate,
 	AfterDelete:  func(row *ProjectGroup) error { return DeleteProjectsByGroup(row.ID) },
 }
 

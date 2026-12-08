@@ -2,8 +2,10 @@ package crud
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/envelope"
@@ -38,6 +40,13 @@ func (h *handler[T]) runHook(hook func(row *T) error, row *T) error {
 		return nil
 	}
 	return hook(row)
+}
+
+func (h *handler[T]) beforeUpdate(row *T) error {
+	if h.opts.BeforeUpdate != nil {
+		return h.opts.BeforeUpdate(row)
+	}
+	return h.runHook(h.opts.AfterUpdate, row) // 向后兼容：没配 BeforeUpdate 时仍在事务外执行原 AfterUpdate 做校验
 }
 
 type listMeta struct {
@@ -161,11 +170,18 @@ func (h *handler[T]) createAction(c *web.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
+	// 1. 事务外前置校验（可自由查 DB）
+	hbStart := time.Now()
 	if err := h.runHook(h.opts.BeforeCreate, ptr); err != nil {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
+	slog.Debug("crud create: BeforeCreate hook", "cost_ms", time.Since(hbStart).Milliseconds())
+
+	// 2. 事务：Begin → Create → Commit
+	txStart := time.Now()
 	tx := config.GetDB().Begin()
+	txBeginMs := time.Since(txStart).Milliseconds()
 	if err := tx.Create(ptr).Error; err != nil {
 		tx.Rollback()
 		fail(c, http.StatusInternalServerError, "创建失败: "+err.Error())
@@ -181,6 +197,7 @@ func (h *handler[T]) createAction(c *web.Context) {
 		fail(c, http.StatusInternalServerError, "创建失败: "+err.Error())
 		return
 	}
+	slog.Debug("crud create: tx finished", "begin_ms", txBeginMs, "total_ms", time.Since(txStart).Milliseconds())
 	renv.Success(c, h.viewOne(ptr))
 }
 
@@ -192,16 +209,23 @@ func (h *handler[T]) updateAction(c *web.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	tx := config.GetDB().Begin()
+
+	// 1. 事务外预读行 + 前置校验（hook 内可自由查 DB，不会与后续事务嵌套）
+	preStart := time.Now()
 	var ptr T
-	if err := tx.First(&ptr, "id = ?", idReq.ID).Error; err != nil {
-		tx.Rollback()
+	if err := config.GetDB().First(&ptr, "id = ?", idReq.ID).Error; err != nil {
 		fail(c, http.StatusNotFound, "记录不存在")
 		return
 	}
+	if err := h.beforeUpdate(&ptr); err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	slog.Debug("crud update: pre-check done", "cost_ms", time.Since(preStart).Milliseconds())
+
+	// 2. 解析 patch
 	var patch map[string]any
 	if err := envelope.Bind(c, &patch); err != nil {
-		tx.Rollback()
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
@@ -217,21 +241,38 @@ func (h *handler[T]) updateAction(c *web.Context) {
 			}
 		}
 	}
+
+	// 3. 事务：Begin → Updates → 重读 → Commit
+	txStart := time.Now()
+	tx := config.GetDB().Begin()
+	txBeginMs := time.Since(txStart).Milliseconds()
+
+	// 重新用 tx 读一次最新状态
+	if err := tx.First(&ptr, "id = ?", idReq.ID).Error; err != nil {
+		tx.Rollback()
+		fail(c, http.StatusNotFound, "记录不存在")
+		return
+	}
 	if err := tx.Model(&ptr).Updates(patch).Error; err != nil {
 		tx.Rollback()
 		fail(c, http.StatusInternalServerError, "更新失败: "+err.Error())
 		return
 	}
-	tx.First(&ptr, "id = ?", idReq.ID)
-	if err := h.runHook(h.opts.AfterUpdate, &ptr); err != nil {
+	if err := tx.First(&ptr, "id = ?", idReq.ID).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusBadRequest, err)
+		fail(c, http.StatusInternalServerError, "更新后重读失败: "+err.Error())
 		return
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
 		fail(c, http.StatusInternalServerError, "更新失败: "+err.Error())
 		return
+	}
+	slog.Debug("crud update: tx committed", "begin_ms", txBeginMs, "total_ms", time.Since(txStart).Milliseconds())
+
+	// 4. AfterUpdate 放到 Commit 之后，只能做副作用操作
+	if err := h.runHook(h.opts.AfterUpdate, &ptr); err != nil {
+		slog.Warn("crud update: AfterUpdate hook failed (post-commit, cannot rollback)", "err", err)
 	}
 	renv.Success(c, h.viewOne(&ptr))
 }

@@ -28,7 +28,7 @@ var sshOpts = crud.Opts[SshConnection]{
 	Sortable:     []string{"id", "name", "host", "username"},
 	ToResponse:   sshConnsToResponse,
 	BeforeCreate: ValidateSshConnForCreate,
-	AfterUpdate:  ValidateSshConnForUpdate,
+	BeforeUpdate: ValidateSshConnForUpdate,
 	AfterDelete:  GuardSshConnDeletion,
 }
 var pfOpts = crud.Opts[PortForwarding]{
@@ -37,7 +37,7 @@ var pfOpts = crud.Opts[PortForwarding]{
 	Protected:    []string{"Status"},
 	ToResponse:   PortForwardingsToResponse,
 	BeforeCreate: PreparePortForwardForCreate,
-	AfterUpdate:  GuardPortForwardUpdate,
+	BeforeUpdate: GuardPortForwardUpdate,
 	AfterDelete:  StopPortForwardOnDelete,
 }
 var pfToggle = &crud.ToggleOpts{

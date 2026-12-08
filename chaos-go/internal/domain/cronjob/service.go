@@ -61,6 +61,17 @@ func OnSaved(job *CronJob) error {
 	return nil
 }
 
+// ValidateCronJob 校验 cronjob 字段（无 DB 查询，事务外可安全调用）
+func ValidateCronJob(job *CronJob) error {
+	return validateJob(job)
+}
+
+// SyncAfterSave 将已保存的 cronjob 同步给调度器（内存操作，事务后调用）
+func SyncAfterSave(job *CronJob) error {
+	SyncJob(job)
+	return nil
+}
+
 func CronJobViews(rows []*CronJob) any {
 	out := make([]CronJobView, 0, len(rows))
 	for _, job := range rows {

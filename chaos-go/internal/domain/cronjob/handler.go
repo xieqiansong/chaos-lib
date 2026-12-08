@@ -21,8 +21,10 @@ var cronJobOpts = crud.Opts[CronJob]{
 	Searchable:  []string{"name", "cron_expr", "action_type"},
 	Sortable:    []string{"id", "name", "enabled", "created_at"},
 	ToResponse:  CronJobViews,
-	AfterCreate: OnSaved,
-	AfterUpdate: OnSaved,
+	BeforeCreate: ValidateCronJob,
+	BeforeUpdate: ValidateCronJob,
+	AfterCreate: SyncAfterSave,
+	AfterUpdate: SyncAfterSave,
 	AfterDelete: func(row *CronJob) error { RemoveJob(row.ID); return nil },
 }
 

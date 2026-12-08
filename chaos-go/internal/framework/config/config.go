@@ -48,8 +48,8 @@ func privateConnectDB() (*gorm.DB, error) {
 
 	if cfg.Database.Type == "sqlite" {
 
-		sqlDB.SetMaxOpenConns(1)
-		sqlDB.SetMaxIdleConns(1)
+		sqlDB.SetMaxOpenConns(2) // WAL 下单连接写 + 第二连接读/兜底，避免 HTTP handler 被后台任务长持锁
+		sqlDB.SetMaxIdleConns(2)
 
 		// journal_mode：Windows 保持 DELETE（pm2/fork 场景 WAL 临时文件锁不稳），
 		// 其余 OS（Linux / macOS / Termux Android）启用 WAL，读写并发、持锁更短
