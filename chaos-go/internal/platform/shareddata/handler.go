@@ -21,7 +21,7 @@ func svc() *Service {
 // RegisterV1 注册所有 shareddata 业务路由。
 // 约定路由前缀 "shareddata"，POST 为主（入参走 envelope.Bind）。
 func RegisterV1(rg *web.RouterGroup) {
-	g := rg.Group("shareddata")
+	g := rg.Group("/shareddata")
 	g.POST("/broadcast", handlerBroadcast)
 	g.POST("/listLatest", handlerListLatest)
 	g.POST("/status", handlerStatus)
@@ -87,8 +87,8 @@ func handlerStatus(c *web.Context) {
 	s := svc()
 	if s == nil {
 		renv.Success(c, map[string]any{
-			"enabled":  false,
-			"node_id":  "",
+			"enabled":   false,
+			"node_id":   "",
 			"providers": map[string]ProviderStatus{},
 		})
 		return
