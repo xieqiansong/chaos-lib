@@ -46,28 +46,48 @@ deepseek:
 baidu:
   ak: ""
 
-# Lucky STUN 规则同步（仅当 mqtt.enabled 且配置 open_token 时生效）
+# Lucky STUN 规则同步（仅当 shareddata 可用 + 配置 open_token 时生效）
 lucky:
   open_token: ""
   sync_interval_sec: 60   # 同步间隔（秒）
 
-# STUN 公网地址同步到端口转发（仅当 mqtt.enabled 时生效）
+# STUN 公网地址同步到端口转发（仅当 shareddata 可用时生效）
 stun:
   port_forward_sync_interval_sec: 30
 
-# MQTT 多节点消息同步（公共 broker）
+# MQTT broker 连接（公共 broker 即可）
+# ⚠️ node_id / encrypt / encrypt_key 已迁移到 shareddata 模块级配置，
+#    这里的旧字段会被 shareddata 自动兜底读取（向后兼容），新配置请写到 shareddata 下。
 mqtt:
   enabled: false
   broker: "tcp://broker.emqx.io:1883"   # 公共 broker：broker.emqx.io / test.mosquitto.org
   prefix: "test/"                        # 集群公共主题前缀
-  node_id: ""                            # 节点唯一标识（建议固定；留空则启动时随机生成，重启会变）
-  client_id: ""                          # 留空则缺省 chaos-<nodeID>
+  # 以下三个字段已迁到 shareddata，留空也行（shareddata.Resolve*() 会回退到这里）
+  node_id: ""                            # 旧位置：shareddata.node_id 优先
+  client_id: ""                          # 留空则缺省 chaos-share-<nodeID>
   username: ""                           # 公共 broker 多为匿名，留空
   password: ""
-  encrypt: false                         # 启用 AES-256-GCM 载荷加密
-  # 32 字节共享密钥（hex 或 base64），所有节点须相同。生成：openssl rand -hex 32
-  # 仅放 configs/config.yaml（已被 .gitignore 忽略），禁止提交；泄露等同全集群失效
-  encrypt_key: ""
+  encrypt: false                         # 旧位置：shareddata.encrypt 优先
+  encrypt_key: ""                        # 旧位置：shareddata.encrypt_key 优先
+
+# 数据共享中心（shareddata）—— 多渠道统一的消息收发与存储。
+# Provider 至少配一个即可：MQTT（即时）、Supabase（持久化 + 互传）
+shareddata:
+  # 模块级共享配置（所有 Provider 共用，迁移自 mqtt.node_id / encrypt / encrypt_key）
+  # 都为空/false 时自动回退到 mqtt.* 旧配置（向后兼容，旧 config 不用改就能跑）
+  node_id: ""                            # 本机唯一标识；留空则用 mqtt.node_id 兜底；还留空则随机生成
+  encrypt: false                         # 载荷加密开关（AES-256-GCM）；false 表示所有 Provider 明文传输
+  encrypt_key: ""                        # 32 字节 hex 或 base64，所有节点必须相同；留空则回退 mqtt.encrypt_key
+
+  # Per-Provider 出站节流：key 是 provider.Name()
+  # min_interval_sec=0 或不配 → 每次 Broadcast 都发（高频，如 MQTT）
+  # min_interval_sec>0 → 两次发送间隔不足时跳过该 Provider（丢弃该次，不累积）
+  # 例：Supabase 5 分钟最多发 1 次，降低云端写入频率和存储消耗
+  providers:
+    supabase:
+      min_interval_sec: 300              # 0 = 不限频；300 = 5 分钟最多 1 次
+    # mqtt:
+    #   min_interval_sec: 0               # 默认 0，MQTT 即时推送
 
 # Supabase 云端数据通道（Data API / PostgREST）
 # 凭据只通过 apikey 请求头传递；新式 key 不是 JWT，放进 Authorization 会被判 Invalid JWT。
