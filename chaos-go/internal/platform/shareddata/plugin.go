@@ -19,11 +19,8 @@ var (
 )
 
 // Default 返回全局 Service 实例。在 plugin.Start() 之后才可用。
-// 如果尚未 Start，会 panic。handler 层通常用 svc() 带 nil 保护。
+// 启动前调用返回 nil（调用方应先判空）。
 func Default() *Service {
-	if defaultSvc == nil {
-		panic("shareddata: Service 尚未启动，先调用 Start")
-	}
 	return defaultSvc
 }
 
