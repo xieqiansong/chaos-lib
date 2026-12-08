@@ -145,10 +145,40 @@ func (s *Service) Stop() {
 
 // ---------- 入站 ----------
 
+// Ingest 是公开的入站方法，供 HTTP Webhook 等外部通道直接投递消息。
+// 自动补齐 MsgID 和 NodeID（空则兜底），Provider 固定标记为 "webhook"。
+// 返回落库后的记录（含 ID 和去重计数）。
+func (s *Service) Ingest(ctx context.Context, topic, payload, nodeID, msgID string) (*SharedMessage, error) {
+	if msgID == "" {
+		msgID = tools.UUID()
+	}
+	if nodeID == "" {
+		nodeID = "webhook"
+	}
+	_, _, err := s.repo.SaveOrUpsert(nodeID, topic, payload, msgID, "webhook")
+	if err != nil {
+		slog.Error("shareddata: webhook 入站落库失败", "topic", topic, "err", err)
+		return nil, err
+	}
+	// 查回最新记录返回
+	// SaveOrUpsert 内部已经拿到了 upsert 后的 rec，但方法签名没返回；
+	// 这里重新按 msgID 查一次，避免改 Repository 签名影响现有调用方。
+	var rec SharedMessage
+	db := config.GetDB()
+	if db != nil {
+		_ = db.Where("msg_id = ?", msgID).First(&rec).Error
+	} else {
+		rec = SharedMessage{
+			MsgID: msgID, NodeID: nodeID, Topic: topic,
+			Payload: payload, Provider: "webhook", Count: 1,
+		}
+	}
+	return &rec, nil
+}
+
 // handleInbound 是所有 Provider.OnReceive 的统一入口。
 // 流程：落库去重 → 转发给其他 provider（同一个消息再发一次可能成功传播）。
 func (s *Service) handleInbound(ctx context.Context, msg *SharedMessage) error {
-	// 1. 落库去重
 	_, _, err := s.repo.SaveOrUpsert(msg.NodeID, msg.Topic, msg.Payload, msg.MsgID, msg.Provider)
 	if err != nil {
 		slog.Error("shareddata: 入站消息落库失败", "topic", msg.Topic, "err", err)

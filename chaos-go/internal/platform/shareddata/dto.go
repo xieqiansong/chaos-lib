@@ -35,6 +35,15 @@ type BroadcastDTO struct {
 	Payload string `json:"Payload"`
 }
 
+// WebhookInDTO 是 webhook 入站端点的请求体。
+// Topic / Payload 必填；NodeID / MsgID 可选，空则由服务端兜底。
+type WebhookInDTO struct {
+	Topic   string `json:"Topic"`
+	Payload string `json:"Payload"`
+	NodeID  string `json:"NodeID,omitempty"`
+	MsgID   string `json:"MsgID,omitempty"`
+}
+
 // SoftDeleteTopicDTO 是软删 topic 的请求体。
 type SoftDeleteTopicDTO struct {
 	Topic string `json:"Topic"`
