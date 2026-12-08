@@ -3,10 +3,12 @@ package shareddata
 import (
 	"log/slog"
 	"sync"
+	"time"
 
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/plugin"
 	"chaos-go/internal/framework/web"
+	supabasepkg "chaos-go/internal/platform/supabase"
 )
 
 // Service 全局单例，便于未来 handler 层通过 shareddata.Default() 获取。
@@ -39,6 +41,13 @@ func StartAll() error {
 		} else {
 			slog.Info("shareddata: MQTT provider 已禁用")
 		}
+		// Supabase：自动检测 supabase config，配好就启用
+		if supabasepkg.Get() != nil {
+			sbP := NewSupabaseProvider("shareddata_messages", 10*time.Second)
+			defaultSvc.Register(sbP)
+			slog.Info("shareddata: Supabase provider 已注册（10s 轮询）")
+		}
+
 		// 未来扩展点：
 		// if cfg.WebDAV.Enabled { defaultSvc.Register(NewWebDAVProvider(cfg.WebDAV)) }
 		// if cfg.GitHub.Enabled { defaultSvc.Register(NewGitHubProvider(cfg.GitHub)) }
