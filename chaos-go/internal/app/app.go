@@ -24,7 +24,6 @@ import (
 	"chaos-go/internal/framework/plugin"
 	"chaos-go/internal/framework/router"
 	"chaos-go/internal/framework/scheduler"
-	"chaos-go/internal/platform/mqttsync"
 	_ "chaos-go/internal/platform/shareddata"
 	_ "chaos-go/internal/platform/stunpf"
 	_ "chaos-go/internal/platform/stunsync"
@@ -71,15 +70,6 @@ func Run(webFS fs.FS) error {
 
 	apilog.Start()
 	slog.Info("接口访问日志记录器启动完成")
-
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("MQTT 同步启动 panic", "panic", r)
-			}
-		}()
-		mqttsync.Start()
-	}()
 
 	quickedit.EnvReadContent = envvar.ReadVirtualContent
 	quickedit.EnvWriteContent = envvar.WriteVirtualContent

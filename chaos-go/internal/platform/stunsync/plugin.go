@@ -14,7 +14,7 @@ func init() {
 			ID:           "stunsync",
 			Name:         "STUN 规则同步",
 			Version:      "1.0.0",
-			Dependencies: []string{"mqttsync"},
+			Dependencies: []string{"shareddata"},
 		},
 		Tasks: []scheduler.TaskSpec{
 			{

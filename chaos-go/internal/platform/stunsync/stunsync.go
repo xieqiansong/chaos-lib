@@ -1,15 +1,18 @@
 package stunsync
 
 import (
-	"chaos-go/internal/framework/config"
-	"chaos-go/internal/platform/mqttsync"
-	"chaos-go/pkg/tools"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"time"
+
+	"chaos-go/internal/framework/config"
+	"chaos-go/internal/platform/shareddata"
+	"chaos-go/pkg/tools"
 )
 
 const (
@@ -48,7 +51,7 @@ func splitHostPort(addr string) (string, string) {
 
 func RunSync() {
 	if !enabled() {
-		slog.Debug("stun 规则同步跳过", "reason", "未启用（需 MQTT 已启用且配置 LUCKY_OPEN_TOKEN）")
+		slog.Debug("stun 规则同步跳过", "reason", "未启用（需 shareddata Service 可用且配置 LUCKY_OPEN_TOKEN）")
 		return
 	}
 	run()
@@ -56,10 +59,16 @@ func RunSync() {
 
 func enabled() bool {
 	cfg := config.GetConfig()
-	return cfg.Mqtt.Enabled && cfg.Lucky.OpenToken != ""
+	return cfg.Lucky.OpenToken != "" && shareddata.Default() != nil
 }
 
 func run() {
+	svc := shareddata.Default()
+	if svc == nil {
+		slog.Warn("shareddata Service 未启动，stun 规则同步跳过")
+		return
+	}
+
 	cfg := config.GetConfig()
 
 	url := fmt.Sprintf("%s?openToken=%s", stunAPIBase, cfg.Lucky.OpenToken)
@@ -84,9 +93,6 @@ func run() {
 		slog.Error("解析 stun 规则列表失败", "err", err)
 		return
 	}
-
-	baseChannel := stunTopicChannel + "/" + host
-	baseTopic := mqttsync.Prefix() + baseChannel
 
 	sent := 0
 	for _, raw := range resp.List {
@@ -122,20 +128,19 @@ func run() {
 			slog.Warn("stun 规则精简序列化失败，跳过", "name", rule.Name, "err", e)
 			continue
 		}
-		channel := fmt.Sprintf("%s/%s/%s", stunTopicChannel, host, rule.Name)
-		topic := mqttsync.Prefix() + channel
-		if e := mqttsync.PublishLocal(mqttsync.NewWireMessage(channel, string(trimPayload))); e != nil {
 
-			if e == mqttsync.ErrNotConnected {
-				slog.Warn("stun 规则发布 MQTT 失败（broker 离线）", "topic", topic, "err", e)
-				return
-			}
-			slog.Warn("stun 规则发布 MQTT 失败", "topic", topic, "err", e)
+		// channel 不带前缀，shareddata MqttProvider 内部会自动加
+		channel := fmt.Sprintf("%s/%s/%s", stunTopicChannel, host, rule.Name)
+		if _, err := svc.Broadcast(context.Background(), channel, string(trimPayload)); err != nil {
+			slog.Warn("stun 规则广播失败", "channel", channel, "err", err)
 			continue
 		}
 		sent++
 	}
 	if sent > 0 {
-		slog.Debug("stun 规则列表已拆分发布到 MQTT", "topic", baseTopic+"/*", "total", len(resp.List), "sent", sent)
+		slog.Debug("stun 规则列表已拆分广播", "topic", stunTopicChannel+"/"+host+"/*", "total", len(resp.List), "sent", sent)
 	}
+
+	// 避免短时间内密集发消息导致 broker 压力
+	time.Sleep(100 * time.Millisecond * time.Duration(sent))
 }

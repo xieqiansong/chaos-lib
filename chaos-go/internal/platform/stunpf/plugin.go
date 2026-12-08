@@ -14,7 +14,7 @@ func init() {
 			ID:           "stunpf",
 			Name:         "STUN 端口转发同步",
 			Version:      "1.0.0",
-			Dependencies: []string{"mqttsync", "portfwd"},
+			Dependencies: []string{"shareddata", "portfwd"},
 		},
 		Tasks: []scheduler.TaskSpec{
 			{

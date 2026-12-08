@@ -25,7 +25,7 @@ import (
 	"chaos-go/internal/domain/taskplan"
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/datacache"
-	"chaos-go/internal/platform/mqttsync"
+	"chaos-go/internal/platform/shareddata"
 )
 
 var models = []interface{}{
@@ -42,7 +42,7 @@ var models = []interface{}{
 	&quickedit.QuickEditFile{},
 	&quickedit.QuickEditSnapshot{},
 	&sdk.SdkSource{},
-	&mqttsync.MqttSyncMessage{},
+	&shareddata.SharedMessage{},
 	&cronjob.CronJob{},
 	&cronjob.CronJobRun{},
 	&standarddata.StandardData{},
