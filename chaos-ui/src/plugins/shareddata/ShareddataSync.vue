@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 数据共享中心（shareddata）前端界面：状态面板（多 Provider 聚合）+ 消息列表 + 广播表单。
-// 与 plugins/mqttsync/MqttSync.vue 保持 UI 风格一致，但后端接口走 shareddata 4 个业务接口。
+// 后端接口走 shareddata 4 个业务接口（broadcast / listLatest / status / deleteTopic）。
 import {onMounted, onUnmounted, ref, computed} from 'vue'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {showWarning} from '@/utils/message'

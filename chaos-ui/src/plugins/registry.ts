@@ -20,7 +20,6 @@ const MENU_PLUGIN_ORDER: string[] = [
   'datadict',
   'cronjob',
   'shareddata',
-  'mqttsync',
   'proxy',
   'polyform',
   'standarddata',

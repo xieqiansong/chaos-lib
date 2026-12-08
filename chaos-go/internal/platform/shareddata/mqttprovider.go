@@ -15,9 +15,8 @@ import (
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 )
 
-// MqttProvider 将现有 mqttsync/client.go 的连接管理逻辑实例化，
-// 独立实现 SyncProvider 接口。与 mqttsync 包的全局变量解耦，
-// 允许未来替换 / 共存 / 同时跑多个实例。
+// MqttProvider 用 eclipse/paho.mqtt.golang 连接 MQTT broker，
+// 独立实现 SyncProvider 接口。允许未来替换 / 共存 / 同时跑多个实例。
 type MqttProvider struct {
 	*BaseProvider
 
@@ -114,7 +113,7 @@ func (p *MqttProvider) encryptKeySnapshot() []byte {
 	return p.encryptKey
 }
 
-// wireMessage 是 MQTT 传输层的内部报文格式，对应原 mqttsync.wireMessage。
+// wireMessage 是 MQTT 传输层的内部报文格式（Envelope），
 type wireMessage struct {
 	ID      string `json:"id"`
 	NodeID  string `json:"node_id"`

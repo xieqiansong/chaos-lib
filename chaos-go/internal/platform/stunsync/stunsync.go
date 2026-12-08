@@ -129,7 +129,7 @@ func run() {
 			continue
 		}
 
-		// channel 不带前缀，shareddata MqttProvider 内部会自动加
+		// channel 不带前缀，shareddata 的 provider 内部会自动加（MQTT 用 prefix，Supabase 不用）
 		channel := fmt.Sprintf("%s/%s/%s", stunTopicChannel, host, rule.Name)
 		if _, err := svc.Broadcast(context.Background(), channel, string(trimPayload)); err != nil {
 			slog.Warn("stun 规则广播失败", "channel", channel, "err", err)

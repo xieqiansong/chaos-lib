@@ -10,7 +10,7 @@ import (
 // 设计要点：
 //   - 消息内容（Payload）与传输渠道解耦：同一条数据理论上可以从多个渠道到达，
 //     Provider 字段标记来源，供去重和审计使用
-//   - Topic 对应原 mqttsync.Channel，语义更通用（MQTT 叫 topic，WebDAV 叫 filename）
+//   - Topic 语义最通用（MQTT 叫 topic，WebDAV 叫 filename，Supabase 直接用 topic 列）
 //   - 嵌入 crud.BaseModel 复用框架软删（Deleted() 判空 + is_deleted=0 默认过滤）
 type SharedMessage struct {
 	crud.BaseModel
