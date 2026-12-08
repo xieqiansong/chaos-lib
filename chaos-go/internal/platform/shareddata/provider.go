@@ -10,6 +10,7 @@ import (
 type ProviderStatus struct {
 	Enabled   bool   `json:"enabled"`
 	Connected bool   `json:"connected"`
+	Encrypt   bool   `json:"encrypt"`         // 载荷层加密（如 AES-GCM）
 	LastError string `json:"last_error,omitempty"`
 	NodeID    string `json:"node_id"`
 	Detail    string `json:"detail,omitempty"` // 渠道专属描述（如 broker 地址、轮询间隔等）

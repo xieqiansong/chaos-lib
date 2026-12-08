@@ -171,6 +171,7 @@ func (p *MqttProvider) Status() ProviderStatus {
 	return ProviderStatus{
 		Enabled:   p.cfg.Enabled,
 		Connected: p.isConnected(),
+		Encrypt:   p.effectiveEncryptOn(),
 		LastError: errMsg,
 		NodeID:    p.getNodeID(),
 		Detail:    p.cfg.Broker + " prefix=" + normalizePrefix(p.cfg.Prefix),
