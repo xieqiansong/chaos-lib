@@ -89,6 +89,16 @@ func (s *Service) NodeID() string {
 	return ""
 }
 
+// ServiceNodeID 包级辅助函数：返回当前注册的第一个 enabled provider 的 NodeID。
+// 用于 Provider 内部（如 Supabase tick）判断"收到的消息是不是本机自己发的"。
+// 若 Service 还没 Start 完，返回 config.Shareddata.NodeID（可能为空）。
+func ServiceNodeID() string {
+	if defaultSvc != nil {
+		return defaultSvc.NodeID()
+	}
+	return config.GetConfig().Shareddata.NodeID
+}
+
 // Start 启动所有已注册的 Provider。
 // 每个 Provider 的 Start() 在独立 goroutine 里执行；ctx 取消时 watchdog 退出。
 func (s *Service) Start() {

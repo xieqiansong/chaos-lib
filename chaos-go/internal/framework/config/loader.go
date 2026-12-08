@@ -95,15 +95,12 @@ func (c *SupabaseConfig) Available() bool {
 }
 
 type MqttConfig struct {
-	Enabled    bool   `yaml:"enabled"`
-	Broker     string `yaml:"broker"`
-	Prefix     string `yaml:"prefix"`
-	NodeID     string `yaml:"node_id"`
-	ClientID   string `yaml:"client_id"`
-	Username   string `yaml:"username"`
-	Password   string `yaml:"password"`
-	Encrypt    bool   `yaml:"encrypt"`
-	EncryptKey string `yaml:"encrypt_key"`
+	Enabled  bool   `yaml:"enabled"`
+	Broker   string `yaml:"broker"`
+	Prefix   string `yaml:"prefix"`
+	ClientID string `yaml:"client_id"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
 }
 
 // ProviderThrottle 控制某个 Provider 的出站节流频率。
@@ -115,41 +112,12 @@ type ProviderThrottle struct {
 
 // ShareddataConfig 是 shareddata 模块的配置根。
 // NodeID / Encrypt / EncryptKey 为模块级共享配置，所有 Provider 复用。
-// 若这些字段为空/false，则回退到 MqttConfig（兼容旧 config）。
-// Providers 里可以给某个 Provider 单独加节流。
+// （原 MqttConfig 里的同名字段已迁移至此）
 type ShareddataConfig struct {
-	NodeID     string                     `yaml:"node_id"`     // 空则用 mqtt.node_id
-	Encrypt    bool                       `yaml:"encrypt"`     // 加密开关，false 则不加密（mqtt.encrypt 会被忽略）
-	EncryptKey string                     `yaml:"encrypt_key"` // 空则用 mqtt.encrypt_key
-	Providers  map[string]ProviderThrottle `yaml:"providers"`  // key 是 provider.Name()，如 "supabase"
-}
-
-// ResolveNodeID 返回模块级 NodeID：shareddata.node_id 优先 → mqtt.node_id 兜底。
-func (c ShareddataConfig) ResolveNodeID() string {
-	if c.NodeID != "" {
-		return c.NodeID
-	}
-	return GetConfig().Mqtt.NodeID
-}
-
-// ResolveEncrypt 返回加密开关：shareddata.encrypt 优先（false 表示显式关闭）
-// 若 shareddata 未配置 encrypt 字段（零值），则回退到 mqtt.encrypt。
-func (c ShareddataConfig) ResolveEncrypt() bool {
-	// shareddata.encrypt 显式写了（true 或 false），按它来
-	// 怎么区分"没配"和"显式写 false"？yaml 反序列化后空 map 是 nil。
-	// 这里简单用：Shareddata.EncryptKey != "" 作为"配过"的标志
-	if c.EncryptKey != "" {
-		return c.Encrypt
-	}
-	return GetConfig().Mqtt.Encrypt
-}
-
-// ResolveEncryptKey 返回加密密钥：shareddata.encrypt_key 优先 → mqtt.encrypt_key 兜底。
-func (c ShareddataConfig) ResolveEncryptKey() string {
-	if c.EncryptKey != "" {
-		return c.EncryptKey
-	}
-	return GetConfig().Mqtt.EncryptKey
+	NodeID     string                      `yaml:"node_id"`     // 本机唯一标识；空则随机生成（重启会变）
+	Encrypt    bool                        `yaml:"encrypt"`     // 载荷加密开关（AES-256-GCM）
+	EncryptKey string                      `yaml:"encrypt_key"` // 32 字节 hex 或 base64
+	Providers  map[string]ProviderThrottle `yaml:"providers"`   // key 是 provider.Name()，如 "supabase"
 }
 
 // Throttle 返回某个 provider 的节流配置，未配置则返回零值（不节流）。

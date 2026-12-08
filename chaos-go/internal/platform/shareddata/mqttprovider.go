@@ -64,13 +64,13 @@ func NewMqttProvider(cfg config.MqttConfig) *MqttProvider {
 		cfg:          cfg,
 		done:         make(chan struct{}),
 	}
-	// NodeID：shareddata.node_id 优先 → mqtt.node_id 兜底 → 随机值
-	nodeID := config.GetConfig().Shareddata.ResolveNodeID()
+	// NodeID：shareddata.node_id（迁移后的唯一入口）
+	nodeID := config.GetConfig().Shareddata.NodeID
 	if nodeID != "" {
 		p.nodeID = nodeID
 	} else {
 		p.nodeID = tools.UUID()
-		slog.Warn("MQTT provider: node_id 未配置（shareddata/node_id 或 mqtt/node_id 均可），已生成随机值（重启会变）", "nodeID", p.nodeID)
+		slog.Warn("MQTT provider: node_id 未配置（shareddata.node_id），已生成随机值（重启会变）", "nodeID", p.nodeID)
 	}
 	p.initCrypto()
 	return p
@@ -89,10 +89,10 @@ func (p *MqttProvider) initCrypto() {
 	p.encryptMu.Lock()
 	defer p.encryptMu.Unlock()
 
-	// 从 shareddata 模块级配置读（统一入口，所有 Provider 共用）
+	// 从 shareddata 模块级配置读（迁移后的唯一入口）
 	scfg := config.GetConfig().Shareddata
-	encryptOn := scfg.ResolveEncrypt()
-	encryptKeyStr := scfg.ResolveEncryptKey()
+	encryptOn := scfg.Encrypt
+	encryptKeyStr := scfg.EncryptKey
 
 	if !encryptOn || encryptKeyStr == "" {
 		p.effectiveEncrypt = false

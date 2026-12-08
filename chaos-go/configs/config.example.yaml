@@ -56,19 +56,15 @@ stun:
   port_forward_sync_interval_sec: 30
 
 # MQTT broker 连接（公共 broker 即可）
-# ⚠️ node_id / encrypt / encrypt_key 已迁移到 shareddata 模块级配置，
-#    这里的旧字段会被 shareddata 自动兜底读取（向后兼容），新配置请写到 shareddata 下。
+# 注意：node_id / encrypt / encrypt_key 已迁移到 shareddata，
+# MqttConfig 只保留 broker 连接相关的字段。
 mqtt:
   enabled: false
   broker: "tcp://broker.emqx.io:1883"   # 公共 broker：broker.emqx.io / test.mosquitto.org
   prefix: "test/"                        # 集群公共主题前缀
-  # 以下三个字段已迁到 shareddata，留空也行（shareddata.Resolve*() 会回退到这里）
-  node_id: ""                            # 旧位置：shareddata.node_id 优先
   client_id: ""                          # 留空则缺省 chaos-share-<nodeID>
   username: ""                           # 公共 broker 多为匿名，留空
   password: ""
-  encrypt: false                         # 旧位置：shareddata.encrypt 优先
-  encrypt_key: ""                        # 旧位置：shareddata.encrypt_key 优先
 
 # 数据共享中心（shareddata）—— 多渠道统一的消息收发与存储。
 # Provider 至少配一个即可：MQTT（即时）、Supabase（持久化 + 互传）

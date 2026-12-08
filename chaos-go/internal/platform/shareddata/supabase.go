@@ -71,10 +71,10 @@ func NewSupabaseProvider(table string, pollInterval time.Duration) *SupabaseProv
 		done:         make(chan struct{}),
 	}
 
-	// 从 shareddata 模块级配置读加密（与 MQTT 共用同一密钥）
+	// 从 shareddata 模块级配置读加密（迁移后的唯一入口）
 	scfg := config.GetConfig().Shareddata
-	if scfg.ResolveEncrypt() {
-		keyStr := scfg.ResolveEncryptKey()
+	if scfg.Encrypt {
+		keyStr := scfg.EncryptKey
 		if keyStr != "" {
 			key := ParseKey(keyStr)
 			if len(key) > 0 {
@@ -139,7 +139,7 @@ func (p *SupabaseProvider) Status() ProviderStatus {
 		Connected: enabled,
 		Encrypt:   p.encryptOn,
 		LastError: errMsg,
-		NodeID:    config.GetConfig().Mqtt.NodeID,
+		NodeID:    config.GetConfig().Shareddata.NodeID,
 		Detail:    "supabase REST: " + p.table,
 	}
 }
@@ -232,7 +232,8 @@ func (p *SupabaseProvider) tick(ctx context.Context) {
 		return
 	}
 
-	localNodeID := config.GetConfig().Mqtt.NodeID
+	// 跳过本机自己发的消息（避免接收到自己 Broadcast 写入 Supabase 的同一条）
+	localNodeID := ServiceNodeID()
 
 	p.seenMu.Lock()
 	defer p.seenMu.Unlock()
