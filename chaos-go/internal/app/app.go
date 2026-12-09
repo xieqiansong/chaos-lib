@@ -1,6 +1,7 @@
 package app
 
 import (
+	_ "chaos-go/internal/domain/captcha"
 	_ "chaos-go/internal/domain/cronjob"
 	_ "chaos-go/internal/domain/dashboard"
 	_ "chaos-go/internal/domain/dict"
