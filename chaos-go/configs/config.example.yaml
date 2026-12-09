@@ -26,12 +26,13 @@ pprof:
   host: "localhost"
   port: 6060
 
-# 日志
+# 日志（按天自动轮转，文件名形如 logs/app-2026-12-09.log）
 log:
   level: "info"           # debug / info / warn / error
-  file_path: "logs/app.log"
+  file_path: "logs/app.log"  # 轮转以该路径为基础，实际写入文件名自动追加 -YYYY-MM-DD
   to_file: true           # 写入日志文件
   to_console: true        # 写入控制台
+  retention_days: 15      # 保留最近 N 天的日志，0 或负数 = 不清理
 
 # 功能开关
 feature:

@@ -1,9 +1,14 @@
 package captcha
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
+	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/web"
 )
 
@@ -156,8 +161,8 @@ func writeRecognizeResp(c *web.Context, resp recognizeResp) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// RecognizeHandler OCR 识别入口。占位实现：不做真正的图像识别，
-// 返回 mock 结果让脚本能完整走通链路。后续接入 OCR 引擎时替换此处逻辑。
+// RecognizeHandler OCR 识别入口。
+// 转发到 Python ddddocr 服务（CaptchaConfig.OcrServiceURL）。
 // POST /hello
 func RecognizeHandler(c *web.Context) {
 	var req struct {
@@ -177,37 +182,38 @@ func RecognizeHandler(c *web.Context) {
 
 	slog.Info("captcha hello 请求", "ocr_type", req.OcrType, "img_len", len(req.Img), "small_len", len(req.SmallImage))
 
-	// === 占位实现 ===
-	// 图形验证码：返回固定 mock 文本
-	// 滑动拼图/滑块行为：返回固定 mock 距离
-	// 正式接入 OCR 引擎后替换此处逻辑
-	switch req.OcrType {
-	case OcrTypeImage:
-		writeRecognizeResp(c, recognizeResp{
-			Valid:       true,
-			Data:        "ABCD",
-			Description: "OCR 引擎未接入，占位返回",
-			ShowTime:    1500,
-		})
-	case OcrTypeSlidePuzzle:
-		mockDistance := req.BigImageWidth/2 - req.SmallImageWidth/2
-		writeRecognizeResp(c, recognizeResp{
-			Valid:       true,
-			Data:        mockDistance,
-			Description: "OCR 引擎未接入，占位返回",
-			ShowTime:    1500,
-		})
-	case OcrTypeSlideAction:
-		writeRecognizeResp(c, recognizeResp{
-			Valid:       true,
-			Data:        100, // mock 固定滑动距离
-			Description: "OCR 引擎未接入，占位返回",
-			ShowTime:    1500,
-		})
-	default:
+	cfg := config.GetConfig().Captcha
+	serviceURL := cfg.EffectiveOcrServiceURL()
+
+	// 转发 body 给 Python 服务
+	body, _ := json.Marshal(req)
+	url := serviceURL + "/hello"
+
+	client := &http.Client{Timeout: time.Duration(cfg.EffectiveTimeout()) * time.Second}
+	resp, err := client.Post(url, "application/json", bytes.NewReader(body))
+	if err != nil {
+		slog.Error("OCR 服务调用失败", "url", url, "err", err)
 		writeRecognizeResp(c, recognizeResp{
 			Valid:       false,
-			Description: "未知 ocr_type",
+			Description: "OCR 服务不可用: " + err.Error(),
 		})
+		return
 	}
+	defer resp.Body.Close()
+
+	data, _ := io.ReadAll(resp.Body)
+
+	// Python 服务返回的格式与脚本一致（valid/data/description/showTime），直接透传
+	var parsed recognizeResp
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		slog.Error("OCR 服务响应解析失败", "err", err, "body", string(data))
+		writeRecognizeResp(c, recognizeResp{
+			Valid:       false,
+			Description: "OCR 服务响应异常: " + err.Error(),
+		})
+		return
+	}
+
+	slog.Info("captcha hello 识别完成", "ocr_type", req.OcrType, "valid", parsed.Valid, "data", parsed.Data)
+	writeRecognizeResp(c, parsed)
 }

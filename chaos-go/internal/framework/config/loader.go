@@ -24,6 +24,7 @@ type AppConfig struct {
 	Baidu      BaiduConfig       `yaml:"baidu"`
 	Lucky      LuckyConfig       `yaml:"lucky"`
 	Stun       StunConfig        `yaml:"stun"`
+	Captcha    CaptchaConfig     `yaml:"captcha"`
 }
 
 type ServerConfig struct {
@@ -134,10 +135,11 @@ func (t ProviderThrottle) EffectiveMinInterval() int {
 }
 
 type LogConfig struct {
-	Level     string `yaml:"level"`
-	FilePath  string `yaml:"file_path"`
-	ToFile    bool   `yaml:"to_file"`
-	ToConsole bool   `yaml:"to_console"`
+	Level         string `yaml:"level"`
+	FilePath      string `yaml:"file_path"`
+	ToFile        bool   `yaml:"to_file"`
+	ToConsole     bool   `yaml:"to_console"`
+	RetentionDays int    `yaml:"retention_days"` // 按天轮转时保留的天数，0 或负数表示不清理，默认 15
 }
 
 type FeatureConfig struct {
@@ -162,6 +164,28 @@ type StunConfig struct {
 	PortForwardSyncIntervalSec int `yaml:"port_forward_sync_interval_sec"`
 }
 
+// CaptchaConfig 验证码识别引擎配置。
+// chaos-go 的 RecognizeHandler 会将 /hello 请求转发到这里配置的 Python ddddocr 服务。
+type CaptchaConfig struct {
+	OcrServiceURL string `yaml:"ocr_service_url"` // Python OCR 服务根地址，如 http://127.0.0.1:31000
+	TimeoutSec    int    `yaml:"timeout_sec"`     // 单次识别超时秒数
+}
+
+// EffectiveOcrServiceURL 返回带默认值的 OCR 服务地址。
+func (c *CaptchaConfig) EffectiveOcrServiceURL() string {
+	if c.OcrServiceURL == "" {
+		return "http://127.0.0.1:31000"
+	}
+	return c.OcrServiceURL
+}
+
+func (c *CaptchaConfig) EffectiveTimeout() int {
+	if c.TimeoutSec <= 0 {
+		return 10
+	}
+	return c.TimeoutSec
+}
+
 var globalConfig *AppConfig
 
 func defaultConfig() *AppConfig {
@@ -170,7 +194,7 @@ func defaultConfig() *AppConfig {
 		Database: DatabaseConfig{Type: "postgres", Host: "localhost", Port: 5432, User: "postgres", DBName: "chaos", SSLMode: "disable", Path: "chaos.db"},
 		Pprof:    PprofConfig{Host: "localhost", Port: 6060},
 		Supabase: SupabaseConfig{Schema: "public", TimeoutSec: 15},
-		Log:      LogConfig{Level: "info", FilePath: "logs/app.log"},
+		Log:      LogConfig{Level: "info", FilePath: "logs/app.log", RetentionDays: 15},
 		Feature:  FeatureConfig{FileLink: true},
 		Lucky:    LuckyConfig{SyncIntervalSec: 60},
 		Stun:     StunConfig{PortForwardSyncIntervalSec: 30},
@@ -200,6 +224,11 @@ func LoadConfig() *AppConfig {
 	if !config.Log.ToFile && !config.Log.ToConsole {
 		config.Log.ToFile = true
 		config.Log.ToConsole = true
+	}
+
+	// RetentionDays 零值表示用户未配置，默认保留 15 天；显式配置 <=0 则不清理
+	if config.Log.RetentionDays == 0 {
+		config.Log.RetentionDays = 15
 	}
 
 	globalConfig = config
@@ -266,18 +295,27 @@ func InitLog() {
 		level = slog.LevelInfo
 	}
 
-	writers := []io.Writer{os.Stderr}
+	var writers []io.Writer
+	if cfg.Log.ToConsole {
+		writers = append(writers, os.Stderr)
+	}
 
 	if cfg.Log.ToFile && cfg.Log.FilePath != "" {
-		dir := filepath.Dir(cfg.Log.FilePath)
-		os.MkdirAll(dir, 0o755)
-		f, err := os.OpenFile(cfg.Log.FilePath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		dw, err := NewDailyWriter(cfg.Log.FilePath, cfg.Log.RetentionDays)
 		if err != nil {
-			slog.Warn("failed to open log file, falling back to stderr only", "path", cfg.Log.FilePath, "error", err)
+			slog.Warn("failed to init daily log file, falling back to console only", "path", cfg.Log.FilePath, "error", err)
 		} else {
-			slog.Info("log file configured", "path", cfg.Log.FilePath)
-			writers = append(writers, f)
+			retentionInfo := "不清理"
+			if cfg.Log.RetentionDays > 0 {
+				retentionInfo = fmt.Sprintf("保留 %d 天", cfg.Log.RetentionDays)
+			}
+			slog.Info("日志文件配置完成", "path", cfg.Log.FilePath, "mode", "按天轮转", "retention", retentionInfo)
+			writers = append(writers, dw)
 		}
+	}
+
+	if len(writers) == 0 {
+		writers = append(writers, os.Stderr)
 	}
 
 	handler := slog.NewTextHandler(io.MultiWriter(writers...), &slog.HandlerOptions{Level: level})
