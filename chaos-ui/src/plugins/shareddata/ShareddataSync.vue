@@ -3,7 +3,7 @@
 // 后端接口走 shareddata 4 个业务接口（broadcast / listLatest / status / deleteTopic）。
 import {onMounted, onUnmounted, ref, computed} from 'vue'
 import {useCrudAction} from '@/composables/useCrudAction'
-import {showWarning} from '@/utils/message'
+import {showWarning, showSuccess, showError} from '@/utils/message'
 import DataTable from '@/components/DataTable.vue'
 import {CRUD_ACTION, type DataTableColumn} from '@/components/dataTable/types'
 import {shareddataApi, type ShareddataStatus, type ProviderStatus} from './api'
@@ -38,12 +38,50 @@ const enabledProviderCount = computed(() =>
 const columns: DataTableColumn[] = [
     {field: 'Topic', title: '主题', minWidth: 140, searchable: true},
     {field: 'Provider', title: '渠道', width: 90, searchable: true},
-    {field: 'NodeID', title: '节点', width: 170, searchable: true},
-    {field: 'IsSelf', title: '来源', width: 80, formatter: (row: any) => (row.IsSelf ? '本机' : '对端')},
-    {field: 'Payload', title: '内容', minWidth: 280, showOverflowTooltip: true},
-    {field: 'Count', title: '次数', width: 80, align: 'center'},
-    {field: 'UpdatedAt', title: '最近更新', width: 170, type: 'datetime'},
+    {field: 'NodeID', title: '节点', width: 140, searchable: true},
+    {field: 'IsSelf', title: '来源', width: 70, formatter: (row: any) => (row.IsSelf ? '本机' : '对端')},
+    {field: 'Payload', title: '内容摘要', minWidth: 200},
+    {field: 'Count', title: '次数', width: 70, align: 'center'},
+    {field: 'UpdatedAt', title: '最近更新', width: 160, type: 'datetime'},
 ]
+
+// ---- 详情弹窗 ----
+const showDetail = ref(false)
+const detailPayload = ref('')
+const detailTopic = ref('')
+
+function openDetail(row: any) {
+    detailPayload.value = tryFormatJson(row.Payload)
+    detailTopic.value = row.Topic
+    showDetail.value = true
+}
+
+function tryFormatJson(text: string): string {
+    if (!text) return ''
+    const t = text.trim()
+    if ((t.startsWith('{') && t.endsWith('}')) || (t.startsWith('[') && t.endsWith(']'))) {
+        try {
+            return JSON.stringify(JSON.parse(t), null, 2)
+        } catch {
+            /* 非标准 JSON，原样返回 */
+        }
+    }
+    return text
+}
+
+async function copyText(text: string, label = '内容') {
+    try {
+        await navigator.clipboard.writeText(text)
+        showSuccess(`${label}已复制`)
+    } catch {
+        showError('复制失败，请检查浏览器权限')
+    }
+}
+
+function truncate(text: string, max = 60): string {
+    if (!text) return ''
+    return text.length > max ? text.slice(0, max) + '…' : text
+}
 
 async function refreshStatus() {
     try {
@@ -200,13 +238,33 @@ function providerTagText(p: ProviderStatus): string {
       </template>
 
       <template #Payload="{ row }">
-        <span class="payload-cell">{{ row.Payload }}</span>
+        <div class="payload-cell">
+          <span class="payload-summary" :title="row.Payload">{{ truncate(row.Payload) }}</span>
+          <div class="payload-actions">
+            <el-button size="small" text @click="openDetail(row)">详情</el-button>
+            <el-button size="small" text @click="copyText(row.Payload)">复制</el-button>
+          </div>
+        </div>
       </template>
 
       <template #Provider="{ row }">
         <el-tag size="small" effect="light">{{ row.Provider || '-' }}</el-tag>
       </template>
     </DataTable>
+
+    <!-- 消息详情弹窗 -->
+    <el-dialog
+        v-model="showDetail"
+        :title="`消息详情 · ${detailTopic}`"
+        width="640px"
+        destroy-on-close
+    >
+      <pre class="detail-content">{{ detailPayload }}</pre>
+      <template #footer>
+        <el-button @click="copyText(detailPayload, '详情')">复制全部</el-button>
+        <el-button type="primary" @click="showDetail = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -248,10 +306,33 @@ code {
 .broadcast-channel { width: 200px; flex: 0 0 auto; }
 .broadcast-payload { flex: 1 1 auto; min-width: 200px; }
 .payload-cell {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.payload-summary {
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: var(--el-font-size-small);
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.payload-actions {
+  display: flex;
+  gap: 2px;
+}
+.detail-content {
+  background: var(--el-fill-color-light);
+  padding: var(--space-md);
+  border-radius: var(--el-border-radius-base);
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: var(--el-font-size-small);
+  max-height: 50vh;
+  overflow: auto;
+  white-space: pre-wrap;
   word-break: break-all;
+  margin: 0;
 }
 </style>

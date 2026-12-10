@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"time"
 
 	"chaos-go/internal/framework/config"
@@ -17,8 +16,7 @@ import (
 
 const (
 	stunAPIBase = "http://localhost:16601/api/stunrulelist"
-
-	stunTopicChannel = "stun"
+	stunPrefix  = "stun/"
 )
 
 type stunRuleListResp struct {
@@ -33,12 +31,22 @@ type stunRule struct {
 	PublicAddr     string   `json:"PublicAddr"`
 }
 
-type stunRuleTrim struct {
+// stunEntry 单条规则（bundle 数组元素）。
+type stunEntry struct {
 	Name       string `json:"Name"`
 	TargetHost string `json:"TargetHost"`
 	TargetPort string `json:"TargetPort"`
 	PublicHost string `json:"PublicHost"`
 	PublicPort string `json:"PublicPort"`
+}
+
+// stunBundle 单节点（shareddata.node_id）的全部 STUN 规则。
+// 一个 node_id 只发一条，entries 里装全部规则。
+type stunBundle struct {
+	NodeID      string      `json:"node_id"`
+	GeneratedAt int64       `json:"generated_at"`
+	TTLSeconds  int         `json:"ttl_seconds"`
+	Rules       []stunEntry `json:"rules"`
 }
 
 func splitHostPort(addr string) (string, string) {
@@ -82,65 +90,59 @@ func run() {
 		return
 	}
 
-	host, err := os.Hostname()
-	if err != nil {
-		slog.Error("获取主机名失败", "err", err)
-		return
-	}
-
 	var resp stunRuleListResp
 	if err := json.Unmarshal(body, &resp); err != nil {
 		slog.Error("解析 stun 规则列表失败", "err", err)
 		return
 	}
 
-	sent := 0
+	localNodeId := cfg.Shareddata.NodeID
+
+	entries := make([]stunEntry, 0, len(resp.List))
 	for _, raw := range resp.List {
 		var rule stunRule
 		if e := json.Unmarshal(raw, &rule); e != nil || rule.Name == "" {
 			slog.Warn("stun 规则缺少 Name，跳过", "err", e)
 			continue
 		}
-
 		if !rule.Enable {
 			continue
 		}
 
-		var targetHost, targetPort, publicHost, publicPort string
+		targetHost, targetPort := "", ""
 		if len(rule.TargetAddrList) > 0 {
 			targetHost, targetPort = splitHostPort(rule.TargetAddrList[0])
 		}
-		publicHost, publicPort = splitHostPort(rule.PublicAddr)
-
+		publicHost, publicPort := splitHostPort(rule.PublicAddr)
 		if publicHost == "" || publicPort == "" {
 			slog.Debug("stun 规则 PublicHost/PublicPort 为空，跳过", "name", rule.Name, "publicAddr", rule.PublicAddr)
 			continue
 		}
 
-		trimPayload, e := json.Marshal(stunRuleTrim{
+		entries = append(entries, stunEntry{
 			Name:       rule.Name,
 			TargetHost: targetHost,
 			TargetPort: targetPort,
 			PublicHost: publicHost,
 			PublicPort: publicPort,
 		})
-		if e != nil {
-			slog.Warn("stun 规则精简序列化失败，跳过", "name", rule.Name, "err", e)
-			continue
-		}
-
-		// channel 不带前缀，shareddata 的 provider 内部会自动加（MQTT 用 prefix，Supabase 不用）
-		channel := fmt.Sprintf("%s/%s/%s", stunTopicChannel, host, rule.Name)
-		if _, err := svc.Broadcast(context.Background(), channel, string(trimPayload)); err != nil {
-			slog.Warn("stun 规则广播失败", "channel", channel, "err", err)
-			continue
-		}
-		sent++
-	}
-	if sent > 0 {
-		slog.Debug("stun 规则列表已拆分广播", "topic", stunTopicChannel+"/"+host+"/*", "total", len(resp.List), "sent", sent)
 	}
 
-	// 避免短时间内密集发消息导致 broker 压力
-	time.Sleep(100 * time.Millisecond * time.Duration(sent))
+	body2, err := json.Marshal(stunBundle{
+		NodeID:      localNodeId,
+		GeneratedAt: time.Now().Unix(),
+		TTLSeconds:  3600,
+		Rules:       entries,
+	})
+	if err != nil {
+		slog.Error("STUN bundle 序列化失败", "err", err)
+		return
+	}
+
+	channel := stunPrefix + localNodeId
+	if _, err := svc.Broadcast(context.Background(), channel, string(body2)); err != nil {
+		slog.Error("STUN bundle 广播失败", "channel", channel, "err", err)
+		return
+	}
+	slog.Info("stun bundle 已推送", "channel", channel, "rules", len(entries))
 }

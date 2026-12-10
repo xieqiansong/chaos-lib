@@ -2,54 +2,33 @@ package stunpf
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
-	"time"
 
 	"chaos-go/internal/domain/portfwd"
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/platform/shareddata"
 )
 
-const stunTopicPrefix = "stun/"
+const stunPrefix = "stun/"
 
-type stunPayload struct {
+// stunEntry bundle 里单条规则。
+type stunEntry struct {
 	Name       string `json:"Name"`
 	TargetHost string `json:"TargetHost"`
 	TargetPort string `json:"TargetPort"`
 	PublicHost string `json:"PublicHost"`
 	PublicPort string `json:"PublicPort"`
-	PublicAddr string `json:"PublicAddr"`
 }
 
-func (p stunPayload) publicHostPort() (string, int) {
-	host, port := p.PublicHost, p.PublicPort
-	if host == "" || port == "" {
-
-		addr := p.PublicAddr
-		if i := lastColon(addr); i > 0 {
-			host = addr[:i]
-			port = addr[i+1:]
-		}
-	}
-	if host == "" || port == "" {
-		return "", 0
-	}
-	n, err := strconv.Atoi(port)
-	if err != nil {
-		return "", 0
-	}
-	return host, n
-}
-
-func lastColon(s string) int {
-	for i := len(s) - 1; i >= 0; i-- {
-		if s[i] == ':' {
-			return i
-		}
-	}
-	return -1
+// stunBundle 一条消息装整节点全部 STUN 规则。
+type stunBundle struct {
+	NodeID      string      `json:"node_id"`
+	GeneratedAt int64       `json:"generated_at"`
+	TTLSeconds  int         `json:"ttl_seconds"`
+	Rules       []stunEntry `json:"rules"`
 }
 
 func RunSync() {
@@ -58,14 +37,6 @@ func RunSync() {
 		return
 	}
 	run()
-}
-
-func interval() time.Duration {
-	sec := config.GetConfig().Stun.PortForwardSyncIntervalSec
-	if sec <= 0 {
-		sec = 30
-	}
-	return time.Duration(sec) * time.Second
 }
 
 func enabled() bool {
@@ -85,71 +56,136 @@ func run() {
 		return
 	}
 
-	msgs, err := svc.ListLatestPerChannel(stunTopicPrefix)
+	msgs, err := svc.ListLatestPerChannel(stunPrefix)
 	if err != nil {
-		slog.Error("读取 STUN 消息失败", "err", err)
+		slog.Error("读取 STUN bundle 失败", "err", err)
 		return
 	}
 	slog.Debug("stun 端口转发同步开始", "topics", len(msgs))
 
 	for _, msg := range msgs {
-		var payload stunPayload
-		if err := json.Unmarshal([]byte(msg.Payload), &payload); err != nil {
-			slog.Warn("解析 STUN 消息失败，跳过", "topic", msg.Topic, "err", err)
+		var bundle stunBundle
+		if err := json.Unmarshal([]byte(msg.Payload), &bundle); err != nil {
+			slog.Warn("解析 STUN bundle 失败，跳过", "topic", msg.Topic, "err", err)
 			continue
 		}
-		publicHost, publicPort := payload.publicHostPort()
-		if publicHost == "" {
-			slog.Warn("STUN 消息缺少公网地址，跳过", "topic", msg.Topic,
-				"hasPublicHost", payload.PublicHost != "", "hasPublicAddr", payload.PublicAddr != "")
+		if len(bundle.Rules) == 0 {
 			continue
 		}
 
-		var rule portfwd.PortForwarding
-		if result := db.First(&rule, "name = ?", msg.Topic); result.Error != nil {
-
-			slog.Debug("未找到同名端口转发规则，跳过", "topic", msg.Topic)
-			continue
+		for i := range bundle.Rules {
+			e := &bundle.Rules[i]
+			handleEntry(e)
 		}
+	}
+}
 
-		if rule.Direction != portfwd.DirectionDirect {
-			slog.Debug("STUN 消息对应规则非直接转发，跳过", "topic", msg.Topic, "direction", rule.Direction)
-			continue
+func handleEntry(e *stunEntry) {
+	db := config.GetDB()
+	if db == nil {
+		return
+	}
+
+	publicPort := 0
+	if e.PublicPort != "" {
+		if n, err := strconv.Atoi(e.PublicPort); err == nil {
+			publicPort = n
 		}
+	}
+	if e.PublicHost == "" || publicPort == 0 {
+		slog.Warn("STUN 规则缺少公网地址，跳过", "name", e.Name)
+		return
+	}
 
-		if strings.TrimSpace(rule.BindAddress) == "" {
-			rule.BindAddress = portfwd.DefaultDirectBindAddress
+	targetPort := 0
+	if e.TargetPort != "" {
+		if n, err := strconv.Atoi(e.TargetPort); err == nil {
+			targetPort = n
 		}
+	}
+	if e.TargetHost == "" || targetPort == 0 {
+		slog.Debug("STUN 规则缺少内网目标，跳过", "name", e.Name)
+		return
+	}
 
-		if rule.TargetHost == publicHost && rule.TargetPort == publicPort {
-			continue
+	var rule portfwd.PortForwarding
+	found := false
+	if err := db.Where("name = ?", e.Name).First(&rule).Error; err == nil {
+		found = true
+	}
+
+	if !found {
+		// 自动创建 direct 转发（监听内网 TargetPort，转发到公网 PublicHost:PublicPort）
+		rule = portfwd.PortForwarding{
+			Name:           e.Name,
+			Direction:      portfwd.DirectionDirect,
+			Port:           targetPort,
+			BindAddress:    portfwd.DefaultDirectBindAddress,
+			TargetHost:     e.PublicHost,
+			TargetPort:     publicPort,
+			SshConnectionId: 0,
+			Status:         false,
+			Remark:         fmt.Sprintf("[STUN] %s → %s:%d (public)", e.Name, e.PublicHost, publicPort),
 		}
-
-		configuredEnabled := rule.Status
-		running, _ := portfwd.GlobalPortForwarder.Status(rule.ID)
-		if running {
-			if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
-				slog.Warn("停止旧端口转发失败", "ruleId", rule.ID, "topic", msg.Topic, "err", err)
-				continue
-			}
+		if err := db.Create(&rule).Error; err != nil {
+			slog.Error("stunpf: 创建 direct 转发失败", "name", e.Name, "err", err)
+			return
 		}
+		slog.Info("stunpf: 已创建 direct 转发规则（未启动）",
+			"name", e.Name, "port", targetPort, "target", e.PublicHost+":"+strconv.Itoa(publicPort))
+		return
+	}
 
-		rule.TargetHost = publicHost
+	// 已存在：维护目标地址（只更 direct 转发）
+	if rule.Direction != portfwd.DirectionDirect {
+		slog.Debug("STUN 规则对应非 direct 转发，跳过", "name", e.Name, "direction", rule.Direction)
+		return
+	}
+
+	if strings.TrimSpace(rule.BindAddress) == "" {
+		rule.BindAddress = portfwd.DefaultDirectBindAddress
+	}
+
+	needUpdate := false
+	if rule.TargetHost != e.PublicHost {
+		rule.TargetHost = e.PublicHost
+		needUpdate = true
+	}
+	if rule.TargetPort != publicPort {
 		rule.TargetPort = publicPort
-		if result := db.Save(&rule); result.Error != nil {
-			slog.Error("更新端口转发目标地址失败", "ruleId", rule.ID, "topic", msg.Topic, "err", result.Error)
-			continue
-		}
-		slog.Info("端口转发目标地址已更新",
-			"ruleId", rule.ID, "topic", msg.Topic,
-			"target", publicHost+":"+strconv.Itoa(publicPort), "wasRunning", running)
+		needUpdate = true
+	}
+	if rule.Port != targetPort {
+		rule.Port = targetPort
+		needUpdate = true
+	}
 
-		if configuredEnabled {
-			if err := portfwd.GlobalPortForwarder.AddForward(nil, &rule, nil, nil); err != nil {
-				slog.Error("重新启动端口转发失败", "ruleId", rule.ID, "topic", msg.Topic, "err", err)
-				continue
-			}
-			slog.Info("端口转发已重新启动", "ruleId", rule.ID, "topic", msg.Topic)
+	if !needUpdate {
+		return
+	}
+
+	// 先停旧转发（如果正在跑）
+	running, _ := portfwd.GlobalPortForwarder.Status(rule.ID)
+	configuredEnabled := rule.Status
+	if running {
+		if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
+			slog.Warn("stunpf: 停止旧转发失败", "name", e.Name, "err", err)
+			return
 		}
+	}
+
+	if err := db.Save(&rule).Error; err != nil {
+		slog.Error("stunpf: 更新 direct 转发失败", "name", e.Name, "err", err)
+		return
+	}
+	slog.Info("stunpf: direct 转发目标已更新",
+		"name", e.Name, "target", e.PublicHost+":"+strconv.Itoa(publicPort), "wasRunning", running)
+
+	if configuredEnabled {
+		if err := portfwd.GlobalPortForwarder.AddForward(nil, &rule, nil, nil); err != nil {
+			slog.Error("stunpf: 重启转发失败", "name", e.Name, "err", err)
+			return
+		}
+		slog.Info("stunpf: direct 转发已重启", "name", e.Name)
 	}
 }
