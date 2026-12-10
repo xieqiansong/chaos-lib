@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 
 	"chaos-go/internal/domain/portfwd"
@@ -38,9 +39,10 @@ func RunSync() {
 
 // resolveGatewaySshId 推断应该用哪条 SSH 连接做跳板。
 // 优先级：
-//  1. 本机只有一条 SSH 连接 → 自动用它（客户端典型场景）
-//  2. 本机多条 SSH 连接，但有一条 Host 能匹配 provider_node → 用它
-//  3. 以上都不满足 → 返回 0, false（需用户明确区分多跳板场景）
+//  1. 本机只有一条 SSH 连接 → 直接用（客户端典型场景）
+//  2. 多条 SSH 连接，按 provider_node 匹配 SSH 的 Name 或 Host（Name 优先，语义更明确）
+//  3. 多条 SSH 连接，过滤掉明显不是跳板的（不匹配任何常见跳板节点名），剩下唯一一条 → 用它
+//  4. 以上都不满足 → 返回 0, false
 func resolveGatewaySshId(providerNode string) (int, bool) {
 	conns, err := portfwd.FindAllSshConns()
 	if err != nil {
@@ -53,42 +55,113 @@ func resolveGatewaySshId(providerNode string) (int, bool) {
 	}
 	if len(conns) == 1 {
 		slog.Info("svcpull: 自动推断跳板 SSH（本机唯一连接）",
-			"sshId", conns[0].ID, "host", conns[0].Host)
+			"sshId", conns[0].ID, "name", conns[0].Name, "host", conns[0].Host)
 		return conns[0].ID, true
 	}
 
-	// 多条：按 provider_node 后缀匹配 Host
+	// 2. 多条：按 provider_node 匹配 SSH Name 或 Host
 	if providerNode != "" {
 		for i := range conns {
-			if hostnameMatchesProvider(conns[i].Host, providerNode) {
-				slog.Info("svcpull: 自动推断跳板 SSH（按 Host 匹配）",
-					"sshId", conns[i].ID, "host", conns[i].Host, "providerNode", providerNode)
+			if sshConnMatchesProvider(&conns[i], providerNode) {
+				slog.Info("svcpull: 自动推断跳板 SSH（匹配 Name/Host）",
+					"sshId", conns[i].ID, "name", conns[i].Name, "host", conns[i].Host,
+					"providerNode", providerNode)
 				return conns[i].ID, true
 			}
 		}
+	}
+
+	// 3. 多条：Host=localhost 的 SSH 是"万能跳板"（通过端口转发间接到达 win11-hp），能通所有节点
+	if providerNode != "" {
+		for i := range conns {
+			if conns[i].Host == "localhost" || strings.HasPrefix(conns[i].Host, "127.") {
+				slog.Info("svcpull: 自动推断跳板 SSH（万能跳板 Host=localhost）",
+					"sshId", conns[i].ID, "name", conns[i].Name,
+					"providerNode", providerNode)
+				return conns[i].ID, true
+			}
+		}
+	}
+
+	// 4. 多条：过滤掉明显不是跳板的，剩下唯一一条就用
+	// 规则：Name 里包含 "lan" 的通常是跳板/跳板可达的节点；Host 是内网 IP 的也是跳板
+	var jumper []portfwd.SshConnection
+	for i := range conns {
+		if isLikelyJumper(&conns[i]) {
+			jumper = append(jumper, conns[i])
+		}
+	}
+	if len(jumper) == 1 {
+		slog.Info("svcpull: 自动推断跳板 SSH（过滤后唯一跳板）",
+			"sshId", jumper[0].ID, "name", jumper[0].Name, "host", jumper[0].Host,
+			"providerNode", providerNode)
+		return jumper[0].ID, true
 	}
 
 	slog.Warn("svcpull: 本机有 %d 条 SSH 连接，无法自动选择跳板", len(conns))
 	return 0, false
 }
 
+// sshConnMatchesProvider 判断 SSH 连接是否能通到 provider_node。
+// 同时匹配 SSH 的 Name（语义标识）和 Host（实际地址）。
+func sshConnMatchesProvider(conn *portfwd.SshConnection, providerNode string) bool {
+	provider := strings.ToLower(strings.TrimSuffix(providerNode, ".lan"))
+	// 匹配 Name
+	if strings.Contains(strings.ToLower(conn.Name), provider) {
+		return true
+	}
+	// 匹配 Host
+	if hostnameMatchesProvider(conn.Host, providerNode) {
+		return true
+	}
+	return false
+}
+
 // hostnameMatchesProvider 判断 SSH 连接的 Host 是否能通到 provider_node。
-// provider_node 可能是 win11_hp.lan / ubuntu.lan / win11_redmi.lan 这类短名。
-// 匹配逻辑：Host 包含 provider_node 的 hostname 部分（去 .lan / 去 IP 段）。
 func hostnameMatchesProvider(sshHost, providerNode string) bool {
-	// 直接子串包含（"192.168.1.10" 包含 "192.168" 的情况虽存在但极端，这里 hostname 场景够用）
-	if strings.Contains(strings.ToLower(sshHost), strings.ToLower(providerNode)) {
+	if sshHost == "" || providerNode == "" {
+		return false
+	}
+	sshLower := strings.ToLower(sshHost)
+	providerLower := strings.ToLower(providerNode)
+	// 直接子串包含
+	if strings.Contains(sshLower, providerLower) || strings.Contains(providerLower, sshLower) {
 		return true
 	}
-	// provider_node 去 .lan 后缀后再匹配（ubuntu.lan → ubuntu，SSH Host 可能是 192.168.x.x 或 ubuntu）
-	short := strings.TrimSuffix(strings.ToLower(providerNode), ".lan")
-	if strings.Contains(strings.ToLower(sshHost), short) {
+	// 两边都去 .lan 后再比
+	sshShort := strings.TrimSuffix(sshLower, ".lan")
+	providerShort := strings.TrimSuffix(providerLower, ".lan")
+	if strings.Contains(sshShort, providerShort) || strings.Contains(providerShort, sshShort) {
 		return true
 	}
-	// 反过来：SSH Host 去 .lan 后匹配 provider_node 的 hostname
-	sshShort := strings.TrimSuffix(strings.ToLower(sshHost), ".lan")
-	if strings.Contains(strings.ToLower(providerNode), sshShort) {
+	return false
+}
+
+// isLikelyJumper 判断一条 SSH 连接是否像"跳板"（能到达多个内部节点）。
+// 启发式：
+//   - Name 包含 "lan"（典型局域网节点命名）
+//   - Host 是 localhost/127.0.0.1（间接通过端口转发到达跳板）
+//   - Host 是内网 IP (192.168.x.x / 10.x.x.x / 172.16-31.x.x)
+func isLikelyJumper(conn *portfwd.SshConnection) bool {
+	name := strings.ToLower(conn.Name)
+	host := strings.ToLower(conn.Host)
+	if strings.Contains(name, ".lan") || strings.Contains(name, "lan") {
 		return true
+	}
+	if host == "localhost" || strings.HasPrefix(host, "127.") {
+		return true
+	}
+	if strings.HasPrefix(host, "192.168.") || strings.HasPrefix(host, "10.") {
+		return true
+	}
+	// 172.16.0.0/12
+	if strings.HasPrefix(host, "172.") {
+		parts := strings.Split(host, ".")
+		if len(parts) >= 2 {
+			if p, err := strconv.Atoi(parts[1]); err == nil && p >= 16 && p <= 31 {
+				return true
+			}
+		}
 	}
 	return false
 }
