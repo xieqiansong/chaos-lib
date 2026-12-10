@@ -243,7 +243,7 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 	}
 
 	if !found {
-		// 新建
+		// 新建：默认不自动启动，由用户手动开启（或自愈任务拉起）
 		rule = portfwd.PortForwarding{
 			Name:            p.ServiceKey,
 			Direction:       portfwd.DirectionLocal,
@@ -252,32 +252,20 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 			TargetHost:      p.ProviderNode,
 			TargetPort:      p.InternalPort,
 			SshConnectionId: gatewaySshId,
-			Status:          true,
+			Status:          false,
 			Remark:          fmt.Sprintf("[自动] %s → %s:%d", p.ServiceName, p.ProviderNode, p.InternalPort),
 		}
 		if err := db.Create(&rule).Error; err != nil {
 			slog.Error("svcpull: 创建转发规则失败", "service_key", p.ServiceKey, "err", err)
 			return
 		}
-		slog.Info("svcpull: 已创建转发规则",
+		slog.Info("svcpull: 已创建转发规则（未启动）",
 			"service_key", p.ServiceKey, "listen", fmt.Sprintf("127.0.0.1:%d", p.UnifiedPort),
 			"target", fmt.Sprintf("%s:%d", p.ProviderNode, p.InternalPort))
-
-		// 启动转发
-		conn, lerr := portfwd.FindSshConnByID(gatewaySshId)
-		if lerr != nil {
-			slog.Warn("svcpull: 跳板 SSH 连接不存在，转发待自愈启动", "sshId", gatewaySshId, "err", lerr)
-			return
-		}
-		if err := portfwd.GlobalPortForwarder.AddForward(context.Background(), &rule, conn, nil); err != nil {
-			slog.Warn("svcpull: 自动启动转发失败（自愈任务会重试）", "service_key", p.ServiceKey, "err", err)
-		} else {
-			slog.Info("svcpull: 转发已启动", "service_key", p.ServiceKey, "ruleId", rule.ID)
-		}
 		return
 	}
 
-	// 已存在，检查是否需要更新
+	// 已存在，检查是否需要更新（不动 Status，保持用户原样）
 	needUpdate := false
 	if rule.Port != p.UnifiedPort {
 		rule.Port = p.UnifiedPort
@@ -297,10 +285,6 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 	}
 	if rule.Direction != portfwd.DirectionLocal {
 		rule.Direction = portfwd.DirectionLocal
-		needUpdate = true
-	}
-	if rule.Status == false {
-		rule.Status = true
 		needUpdate = true
 	}
 
