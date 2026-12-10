@@ -58,6 +58,8 @@ func run() {
 
 	adoptLegacyStunRules()
 
+	localNodeId := config.GetConfig().Shareddata.NodeID
+
 	msgs, err := svc.ListLatestPerChannel(stunPrefix)
 	if err != nil {
 		slog.Error("读取 STUN bundle 失败", "err", err)
@@ -75,11 +77,52 @@ func run() {
 			continue
 		}
 
+		// 发布者：payload 里的 node_id 优先，缺失时回退到 topic 后缀。
+		publisher := bundle.NodeID
+		if publisher == "" {
+			publisher = strings.TrimPrefix(msg.Topic, stunPrefix)
+		}
+		// 自己发布的 STUN 规则只供其他节点使用；在本机再建 direct 转发会绕公网回环。
+		if localNodeId != "" && publisher == localNodeId {
+			for i := range bundle.Rules {
+				removeSelfStunForward(bundle.Rules[i].Name)
+			}
+			continue
+		}
+
 		for i := range bundle.Rules {
 			e := &bundle.Rules[i]
 			handleEntry(e)
 		}
 	}
+}
+
+// removeSelfStunForward 清理本机此前为“自己发布的 STUN 规则”生成的 direct 转发。
+func removeSelfStunForward(name string) {
+	if name == "" {
+		return
+	}
+	db := config.GetDB()
+	if db == nil {
+		return
+	}
+	var rule portfwd.PortForwarding
+	err := db.Where("name = ? AND source = ? AND direction = ?",
+		name, portfwd.SourceStun, portfwd.DirectionDirect).First(&rule).Error
+	if err != nil {
+		return
+	}
+	if running, _ := portfwd.GlobalPortForwarder.Status(rule.ID); running {
+		if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
+			slog.Warn("stunpf: 停止本机 STUN 转发失败", "name", name, "err", err)
+			return
+		}
+	}
+	if err := db.Delete(&rule).Error; err != nil {
+		slog.Error("stunpf: 删除本机 STUN 转发失败", "name", name, "err", err)
+		return
+	}
+	slog.Info("stunpf: 已移除本机发布的 STUN 规则对应的转发", "name", name)
 }
 
 func handleEntry(e *stunEntry) {
