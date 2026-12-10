@@ -1,8 +1,11 @@
 package svcpush
 
 import (
+	"context"
+
 	"chaos-go/internal/domain/svcregistry"
 	"chaos-go/internal/framework/plugin"
+	"chaos-go/internal/framework/scheduler"
 )
 
 func init() {
@@ -17,6 +20,13 @@ func init() {
 			svcregistry.OnServiceChanged = OnRegistryChange
 			PushAll()
 			return nil
+		},
+		Tasks: []scheduler.TaskSpec{
+			{
+				Name: "SVCPUSH 定时重推",
+				Cron: "0 * * * * *",
+				Run:  func(ctx context.Context) error { PushAll(); return nil },
+			},
 		},
 	})
 }

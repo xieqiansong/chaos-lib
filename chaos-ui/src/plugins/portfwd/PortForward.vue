@@ -54,11 +54,9 @@ const columns: DataTableColumn[] = [
   {field: 'SshConnectionId', title: 'SSH 连接', width: 150,
     formatter: (row: any) =>
       row.Direction === 'direct' ? '—' : (connNameById.value[row.SshConnectionId] || `#${row.SshConnectionId}`)},
-  {field: 'SortOrder', title: '排序', width: 70, sortable: true},
   {field: 'Status', title: '状态', width: 90, type: 'switch'},
   {field: 'LastError', title: '最近错误', minWidth: 160,
     formatter: (row: any) => row.LastError || '-'},
-  {field: 'Remark', title: '备注', minWidth: 120, searchable: true},
 ]
 
 // 表单字段：SshConnectionId 仅非 direct 时显示，选项来自关联连接列表（随加载结果更新）
