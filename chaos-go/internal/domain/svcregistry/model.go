@@ -11,6 +11,13 @@ import (
 var ErrInvalidServiceKey = errors.New("svcregistry: service_key 只允许字母、数字、下划线和连字符")
 var ErrServiceKeyExists = errors.New("svcregistry: service_key 已存在")
 
+// 服务暴露方式：local = 客户端本机监听统一端口（ssh -L）；
+// remote = 在 SSH 服务器侧监听统一端口（ssh -R），默认绑定 0.0.0.0，规则只在 provider_node 本机创建。
+const (
+	ExposeModeLocal  = "local"
+	ExposeModeRemote = "remote"
+)
+
 type ServiceRegistry struct {
 	crud.BaseModel
 	ServiceKey   string `gorm:"size:64;uniqueIndex" json:"ServiceKey"`
@@ -18,13 +25,16 @@ type ServiceRegistry struct {
 	UnifiedPort  int    `json:"UnifiedPort"`
 	ProviderNode string `gorm:"size:64" json:"ProviderNode"`
 	InternalPort int    `json:"InternalPort"`
-	// ForwardHost 跳板机视角下的实际访问主机。
+	ExposeMode   string `gorm:"size:16;default:'local'" json:"ExposeMode"`
+	// ForwardHost 实际访问主机：local 模式是跳板机视角，remote 模式是客户端本机视角。
 	// 空值 = 自动推断：provider_node == 本机 node_id → localhost；否则用 provider_node。
 	// 显式填值时直接覆盖推断（例如 provider_node=win11_hp.lan 时填 localhost）。
 	ForwardHost string `gorm:"size:128;default:''" json:"ForwardHost"`
 	Category    string `gorm:"size:32" json:"Category"`
 	SecureLevel string `gorm:"size:32" json:"SecureLevel"`
 	Status      int    `gorm:"default:1" json:"Status"`
+	// GatewayHint 隧道使用的 SSH 连接提示（Name / Host 子串匹配）。
+	// remote 模式优先按它选择 SSH 服务器；留空时按 provider_node 自动推断。
 	GatewayHint string `gorm:"size:64" json:"GatewayHint"`
 	Remarks     string `gorm:"type:text" json:"Remarks"`
 }
@@ -56,6 +66,14 @@ func (s *ServiceRegistry) ValidateFields() error {
 	}
 	if s.InternalPort <= 0 || s.InternalPort > 65535 {
 		return fmt.Errorf("internal_port 必须在 1-65535 之间")
+	}
+	s.ExposeMode = strings.TrimSpace(s.ExposeMode)
+	switch s.ExposeMode {
+	case "":
+		s.ExposeMode = ExposeModeLocal
+	case ExposeModeLocal, ExposeModeRemote:
+	default:
+		return fmt.Errorf("expose_mode 只能为 %s 或 %s", ExposeModeLocal, ExposeModeRemote)
 	}
 	if s.Status == 0 {
 		s.Status = 1

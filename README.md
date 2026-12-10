@@ -1,32 +1,35 @@
 # chaos-lib
 
-自托管的个人工具箱：Go 后端（自研 Web 框架 + GORM）+ Vue 3 前端，覆盖任务与间隔复习、项目管理、环境变量、文件连接、快捷编辑、SDK 版本切换、SSH 端口转发等日常开发场景。前端构建产物外置为 exe 同目录的 `ui/`，后端启动时从 `CHAOS_UI_DIR` 或 `./ui` 读取，默认使用 PostgreSQL（也可切 SQLite）。
+自托管的个人工具箱：Go 后端（自研 Web 框架 + GORM）+ Vue 3 前端，覆盖任务与间隔复习、项目管理、服务注册与自动端口转发、数据共享、环境变量、快捷编辑、SDK 版本切换、浏览器书签 / 历史等日常开发场景。前端构建产物外置为 exe 同目录的 `ui/`，后端启动时从 `CHAOS_UI_DIR` 或 `./ui` 读取，默认使用 PostgreSQL（也可切 SQLite）。
 
 > **文档分工（单一事实源）**：`AGENTS.md` 是硬性规则权威；`docs/MODULE_INDEX.md` 是「功能 → 后端模块 → 前端插件 → 路由」的唯一落点索引；`docs/architecture.md` 只讲架构机制；`chaos-go/configs/config.example.yaml` 与 `chaos-go/CONFIG.md` 是配置字段权威。本 README 只做全景介绍与快速上手，不重复维护模块清单。文档之间冲突时，以代码和上述权威文件为准。
 
 ## 功能一览
 
 - **📋 任务管理**：待办 / 定时（cron）/ 间隔复习三种任务计划，父子任务树，优先级、延期、逾期检测与统计
-- **🕒 定时任务**：基于 `robfig/cron/v3` 的**独立 cron job 模块**，按表达式在后台触发 HTTP/Webhook 或命令动作并记录运行日志；原内置周期任务（任务计划扫描、端口转发自愈、STUN 同步）已并入此模块，可在「定时任务」页面配置
+- **🕒 定时任务**：用户可编辑的 cron / HTTP / 命令任务（`internal/domain/cronjob`），按表达式在后台触发并记录运行日志；插件自带的周期任务（任务扫描、端口转发自愈、STUN 同步、服务推拉、日志清理）由 `framework/scheduler` 直接调度，不落库、前端只读展示
 - **📖 FSRS 间隔复习**：基于官方 `go-fsrs` 实现，按遗忘曲线计算下次最佳复习时间，支持 AI 评分辅助（`internal/domain/taskplan/fsrs.go` 只做任务计划与卡片的转换）
 - **📊 看板**：任务概览、每日 / 活跃 / 贡献统计（ECharts）
 - **📁 项目管理**：按 ProjectGroup / Project 组织本地项目，记录 Git URL 与访问时间；移动（同卷 rename / 跨卷 copy）、访问、删除
-- **🔗 文件连接**：管理 Windows 目录联接（Junction），创建 / 删除 / 切换 / 状态检测（功能开关 `FEATURE_FILE_LINK`）
+- **🔗 文件连接**：管理 Windows 目录联接（Junction），创建 / 删除 / 切换 / 状态检测（功能开关 `feature.file_link`）
 - **⚙️ 环境变量管理**：读取系统 + 用户环境变量，增量修改（Set / Unset / Path 增删改），每次操作写入 TOML 快照并可查阅历史
 - **✏️ 快捷编辑**：登记文件 → 编辑保存（自动快照）→ 回滚到任意历史版本；内嵌 Monaco 编辑器（含 diff），环境变量以「虚拟文件」形式接入
 - **📦 SDK 版本切换**：管理 JDK / Maven / Python / Llama 多版本来源，通过符号链接一键切换
-- **🔌 SSH 端口转发**：SSH 连接管理（凭据仅后端使用、响应脱敏）+ local(`ssh -L`) / remote(`ssh -R`) 转发规则，Web 界面启停
+- **🔌 SSH 端口转发**：SSH 连接管理（凭据仅后端使用、响应脱敏）+ local(`ssh -L`) / remote(`ssh -R`) / direct 三种转发规则；跳板连接自动推断（本机唯一连接或按 Host / Name 匹配），规则记录来源（manual / svcreg / stun）并支持定时自愈
+- **🌐 服务注册中心**：登记「统一端口 → 服务节点 → 内部端口」及暴露方式（本地 `-L` / SSH 服务器侧 `-R`），变更经数据共享通道广播；客户端自动拉取并建立对应 SSH 转发（`-L` 由各节点建、用 `localhost:<统一端口>` 访问；`-R` 仅 provider 节点在 SSH 服务器侧监听统一端口）（`svcregistry` + `svcpush` / `svcpull`）
 - **🗄️ 数据监控**：只读自省当前库内表名、行数、表/索引/合计大小、索引数，以及 PostgreSQL 下的扫描与维护统计（兼容 SQLite / PostgreSQL 双后端）
 - **🗂️ 数据字典**：企业级枚举中心，统一管理「存放位置 / 物品分类 / 购入来源」等字典类型与数据项（支持父子级），其他模块按「类型编码 + 值」引用，便于把零散字典收敛到一处
-- **🔖 书签管理**：通过浏览器扩展直连本机浏览器，读取并管理书签树（新建 / 修改 / 删除 / 拖拽排序），支持按标题与 URL 即时筛选（需填写扩展直连 ID）
+- **🔖 书签与历史**：浏览器扩展上报书签树与历史，首页展示书签栏、常用书签与最近历史，支持按标题 / URL 即时筛选（服务端只读，不提供增删改）
 - **🔄 格式转换**：JSON / YAML / CSV / XML / INI / CBOR（HEX）/ Java Class / Go Struct 等格式互转，支持自动转换、格式化、格式交换、文件上传与结果复制 / 下载
-- **📡 MQTT 多节点同步**：基于 MQTT Broker 的指令 / 消息广播通道（paho.mqtt.golang），支持连接状态监控、AES 加密（`MQTT_ENCRYPT_KEY`）、发送 / 接收与按 topic 软删除，用于多节点协同
+- **📡 数据共享中心**：多 Provider 统一消息通道（MQTT 即时 + Supabase 持久化），支持 AES-256-GCM 加密、Per-Provider 发送节流、webhook 入站、按 topic 软删除与连接状态监控
+- **🧩 验证码识别**：面向油猴脚本的规则服务（正常规则 / 黑名单），`captcha-server/hello` 转发到外部 ddddocr 服务；浏览器扩展弹窗可从 `alerts/verification-code` 主题一键提取并复制验证码
 - **🔔 通知推送**：Windows 系统 Toast + WxPusher 消息推送
-- **📡 数据采集与代理**：浏览器历史记录采集、DeepSeek 余额查询、百度天气代理
+- **📡 数据采集与代理**：浏览器历史记录采集、站点 favicon 代理与缓存、DeepSeek 余额查询、百度天气代理
 - **🖥️ 界面能力**：终端风格布局、命令面板（Ctrl+K）、主题切换（dark / paper 护眼）、全屏手机看板（`/board`）
-- **☁️ Supabase 数据通道**：基于 PostgREST 的云端读写客户端（表名白名单、凭据仅走 `apikey` 头、更新删除强制带过滤），不对外暴露 HTTP 路由
+- **☁️ Supabase 数据通道**：基于 PostgREST 的云端读写客户端（表名白名单、凭据仅走 `apikey` 头、更新删除强制带过滤），不对外暴露 HTTP 路由，同时作为数据共享的一个 Provider
+- **🧾 运行日志**：运行日志按天轮转（`log.file_path` + `log.retention_days`）；接口访问日志落库（`api_logs`），由内置任务定期清理过期记录
 
-> 完整功能清单与模块落点（含个人物品、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1。
+> 完整功能清单与模块落点（含个人物品、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1（该索引尚未覆盖 `shareddata` / `svcregistry` / `captcha` 等新增模块，以代码为准）。
 
 ## 截图展示
 
@@ -57,24 +60,18 @@
 <p align="center"><b>📡 端口转发</b></p>
 <p align="center"><img src="docs/screenshots/port-forward.png" alt="端口转发" width="1920" /></p>
 
-<p align="center"><b>🔖 书签管理</b></p>
-<p align="center"><img src="docs/screenshots/bookmarks.png" alt="书签管理" width="1920" /></p>
-
 <p align="center"><b>🔄 格式转换</b></p>
 <p align="center"><img src="docs/screenshots/polyform.png" alt="格式转换" width="1920" /></p>
-
-<p align="center"><b>📡 MQTT 多节点同步</b></p>
-<p align="center"><img src="docs/screenshots/mqtt-sync.png" alt="MQTT同步" width="1920" /></p>
 
 ## 技术栈
 
 | 层 | 技术 |
 |---|------|
 | 后端 | Go 1.27 + 自研 Web 框架（`net/http` 封装，替代 Gin）+ GORM 1.31（gzip 压缩、内置 pprof） |
-| 前端 | Vue 3 + TypeScript + Vite 5 + Element Plus + ECharts 6 + Monaco Editor |
+| 前端 | Vue 3 + TypeScript + Vite 8 + Element Plus + ECharts 6 + Monaco Editor |
 | 数据库 | PostgreSQL（`gorm.io/driver/postgres`，默认）/ SQLite3（`glebarez/sqlite`） |
-| 任务调度 | robfig/cron v3 + 内置 `scheduler` 周期调度器 |
-| 其他 | 后端：`go-fsrs`（间隔复习算法）、`x/crypto/ssh`（端口转发）、`eclipse/paho.mqtt.golang`（MQTT 同步）、`go-toml`（快照）、`x/sys`（Windows API）；前端：markdown-it + DOMPurify、date-fns、polyform-tools（格式转换） |
+| 任务调度 | robfig/cron v3（用户任务）+ 内置 `framework/scheduler`（插件声明周期任务） |
+| 其他 | 后端：`go-fsrs`（间隔复习算法）、`x/crypto/ssh`（端口转发）、`eclipse/paho.mqtt.golang`（数据共享 MQTT Provider）、`gorilla/websocket`、`go-toml`（快照）、`x/sys`（Windows API）；前端：markdown-it + DOMPurify、date-fns、polyform-tools（格式转换） |
 
 ## 快速开始
 
@@ -121,17 +118,25 @@ pnpm build      # 构建到 dist/
 | `db.path` | SQLite 文件路径（type=sqlite 时生效） | `data/chaos.db` |
 | `pprof.enabled` / `pprof.host` / `pprof.port` | 性能分析开关与地址 | `false` / `localhost` / `6060` |
 | `log.level` | 日志级别 | `info` |
+| `log.file_path` / `log.to_file` / `log.to_console` | 日志文件基础路径与输出开关（文件名自动追加 `-YYYY-MM-DD`） | `logs/app.log` / `true` / `true` |
+| `log.retention_days` | 日志保留天数（`0` 或负数不清理） | `15` |
 | `feature.file_link` | 文件连接功能开关 | `true` |
 | `feature.cron_shell` | 定时任务「执行命令/脚本」动作总开关（危险能力，默认关闭） | `false` |
 | `deepseek.api_key` | DeepSeek 密钥（余额查询 / AI 评分，可选） | - |
 | `baidu.ak` | 百度地图 AK（手机看板天气，可选） | - |
-| `lucky.open_token` | Lucky STUN 规则同步令牌（mqtt 启用时生效） | - |
+| `lucky.open_token` | Lucky STUN 规则同步令牌（数据共享可用时生效） | - |
+| `lucky.sync_interval_sec` | Lucky STUN 规则同步间隔（秒） | `60` |
 | `stun.port_forward_sync_interval_sec` | STUN → 端口转发同步间隔（秒） | `30` |
-| `mqtt.enabled` | MQTT 多节点同步总开关 | `false` |
+| `portfwd.svc_pull_interval_sec` | 服务注册拉取 / 自动建转发间隔（秒） | `30` |
+| `mqtt.enabled` | MQTT broker 连接开关（数据共享的 MQTT Provider） | `false` |
 | `mqtt.broker` | MQTT broker 地址 | `tcp://broker.emqx.io:1883` |
 | `mqtt.prefix` | 集群公共主题前缀 | `test/` |
-| `mqtt.encrypt` | 是否启用 AES-256-GCM 载荷加密 | `false` |
-| `mqtt.encrypt_key` | 32 字节共享密钥（仅进 `configs/config.yaml`，禁止提交） | - |
+| `mqtt.client_id` / `mqtt.username` / `mqtt.password` | MQTT 客户端 ID 与凭据（ID 留空则按 node_id 生成） | - |
+| `shareddata.node_id` | 本机唯一标识（留空则不注册任何 Provider、数据共享不启动） | - |
+| `shareddata.encrypt` / `shareddata.encrypt_key` | 数据共享载荷 AES-256-GCM 加密与 32 字节共享密钥（仅进 `configs/config.yaml`，禁止提交） | `false` / - |
+| `shareddata.providers.<name>.min_interval_sec` | 指定 Provider 的出站节流（0 = 不限频，如 Supabase 可设 300） | `0` |
+| `captcha.ocr_service_url` | 外部 ddddocr 服务根地址 | `http://127.0.0.1:31000` |
+| `captcha.timeout_sec` | 验证码识别超时（秒） | `10` |
 | `supabase.url` | Supabase 项目地址 | - |
 | `supabase.secret_key` | 后端专用 key（绕过 RLS，仅放 `configs/config.yaml`，禁止提交） | - |
 | `supabase.publishable_key` | 前端只读预留 key（后端不使用） | - |
@@ -151,9 +156,9 @@ chaos-lib/
 │   ├── cmd/                    # server / migrate / natter / tcp_over_websockets 等入口与辅助工具
 │   ├── internal/
 │   │   ├── app/                 # 组合根：config → DB → 插件 Build → 迁移 → 启动钩子 → 路由
-│   │   ├── domain/              # 业务插件（16 个；3 个空壳仅 plugin.go，见 MODULE_INDEX §5）
+│   │   ├── domain/              # 业务插件（18 个；3 个空壳仅 plugin.go，见 MODULE_INDEX §5）
 │   │   ├── framework/           # 自研 web 框架 + 跨切面基件（16 个，其中 2 个注册为插件）
-│   │   └── platform/            # 外部集成（5 个，其中 3 个注册为插件；stunpf/stunsync 只声明内置周期任务）
+│   │   └── platform/            # 外部集成（7 个，其中 5 个注册为插件：shareddata / svcpush / svcpull / stunpf / stunsync）
 │   ├── pkg/tools/               # 跨平台宿主交互工具（非业务，与 internal/ 平级）
 │   ├── configs/                 # config.yaml（运行时，勿提交）+ config.example.yaml（模板 / 字段权威）
 │   ├── migrations/              # PostgreSQL 基准快照（禁止修改）/ 种子 / 增量变更 / supabase 建表
@@ -161,14 +166,14 @@ chaos-lib/
 │   └── api/                     # openapi.yaml（占位，冻结）
 ├── chaos-ui/                    # Vue 3 + TypeScript 前端（独立 pnpm 工程）
 │   └── src/
-│       ├── plugins/             # 前端插件（19 个）：api.ts + .vue + index.ts；5 个存量插件未拆 api.ts（MODULE_INDEX §5）
+│       ├── plugins/             # 前端插件（20 个目录 = 19 个页面插件 + 能力型 echarts）：api.ts + .vue + index.ts；5 个存量插件未拆 api.ts（MODULE_INDEX §5）
 │       ├── views/               # 应用级页面（3 个路由页 + 全局搜索浮层）
 │       ├── components/          # 通用组件（DataTable 等，含存量业务组件）
 │       ├── composables/         # useRestApi / useCrudAction 等
 │       ├── utils/               # request / message 等（新接口不放这里）
 │       ├── router/              # appRoutes + collectRoutes 汇总插件路由
 │       └── theme.ts             # 主题（dark / paper）
-├── chaos-browser-extension/    # WXT 浏览器扩展（书签 / 历史直连本机）
+├── chaos-browser-extension/    # WXT 浏览器扩展（书签 / 历史直连本机 + 验证码快捷取码）
 ├── docs/                        # architecture.md / MODULE_INDEX.md / 接口规范.md / screenshots
 ├── scripts/                    # chaos.deploy.ps1（一键构建部署）+ termux.build.chaos.sh
 └── AGENTS.md                    # 硬性代码规则（权威）
@@ -180,22 +185,22 @@ chaos-lib/
 
 | 路由 | 页面 | 说明 |
 |------|------|------|
-| `/` | 首页 | 终端风格欢迎页与功能速览（默认入口） |
+| `/` | 首页 | 终端风格欢迎页、书签栏 / 常用书签 / 最近历史（默认入口） |
 | `/dashboard` | 看板 | 任务概览与统计 |
 | `/taskPlan` | 任务计划 | 待办 / cron / 间隔复习，任务树与 FSRS 复习 |
 | `/cronJob` | 定时任务 | 独立 cron job：触发 HTTP/命令动作、启停与运行历史（与任务计划无耦合） |
 | `/pendingTask` | 待办任务 | 待处理任务列表，完成 / 取消 / 延期 / 预览 / 复习 |
 | `/projectManage` | 项目管理 | 项目组与项目 |
+| `/svcRegistry` | 服务注册中心 | 统一端口 → 服务节点 → 内部端口；变更广播、客户端自动建 SSH 转发 |
 | `/sdk` | SDK版本 | 版本切换与来源管理 |
 | `/fileLink` | 文件连接 | Junction 管理 |
-| `/portForward` | 端口转发 | SSH 连接与转发规则 |
+| `/portForward` | 端口转发 | SSH 连接与 local / remote / direct 转发规则（来源标识、自愈） |
 | `/quickEdit` | 快速编辑 | 文件编辑与快照回滚 |
 | `/environment` | 环境变量 | 系统 / 用户环境变量管理 |
 | `/databaseMonitor` | 数据监控 | 表清单 / 大小 / 行数 / 索引与列详情（只读） |
 | `/dataDict` | 数据字典 | 字典类型与数据项管理（枚举中心，支持父子级） |
-| `/bookmarks` | 书签管理 | 浏览器书签树：新建 / 修改 / 删除 / 拖拽排序（需扩展直连 ID） |
 | `/polyform` | 格式转换 | JSON / YAML / CSV / XML / INI / CBOR / Java / Go 互转（polyform-tools） |
-| `/mqttSync` | MQTT同步 | 多节点消息广播：状态 / 发送 / 接收 / 按 topic 删除 |
+| `/shareddata` | 数据共享 | 多 Provider 消息通道：状态 / 广播 / 接收 / 按 topic 删除 |
 | `/items` | 个人物品 | 购入 / 补货 / 消耗 / 装配 / 借还 / 维修 / 盘点 |
 | `/standardData` | 标准数据 | 标准数据维护 |
 | `/dataCache` | 数据缓存 | 缓存条目（Category / Key / Value）管理与统计 |
@@ -205,7 +210,7 @@ chaos-lib/
 | `/example` | 测试例子 | 组件示例（隐藏） |
 | `/board` | 全屏看板 | 手机端时钟 + 天气（隐藏、全屏） |
 
-业务路由由各插件 `index.ts` 声明，经 `chaos-ui/src/plugins/registry.ts` 的 `collectRoutes()` 汇总进 `chaos-ui/src/router/index.ts`；`meta.title` / `meta.icon` 是侧边菜单与面包屑的唯一数据源，新增页面只需在插件内追加路由。`src/views/Search.vue` 是命令面板用的全局搜索浮层，由 `App.vue` 直接引用，不进路由表。完整路由、模块落点与已知偏离见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md)。
+书签管理不再单独占路由：书签栏、常用书签与最近历史集中在首页展示，数据由浏览器扩展上报、服务端只读。业务路由由各插件 `index.ts` 声明，经 `chaos-ui/src/plugins/registry.ts` 的 `collectRoutes()` 汇总进 `chaos-ui/src/router/index.ts`；`meta.title` / `meta.icon` 是侧边菜单与面包屑的唯一数据源，新增页面只需在插件内追加路由。`src/views/Search.vue` 是命令面板用的全局搜索浮层，由 `App.vue` 直接引用，不进路由表。完整路由、模块落点与已知偏离见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md)（新增模块尚未补入该索引）。
 
 ## 参考
 

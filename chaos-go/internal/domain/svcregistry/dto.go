@@ -8,6 +8,7 @@ type ServiceRegistryResponse struct {
 	UnifiedPort  int    `json:"UnifiedPort"`
 	ProviderNode string `json:"ProviderNode"`
 	InternalPort int    `json:"InternalPort"`
+	ExposeMode   string `json:"ExposeMode"`
 	Category     string `json:"Category"`
 	SecureLevel  string `json:"SecureLevel"`
 	Status       int    `json:"Status"`
@@ -25,6 +26,7 @@ func toResponse(row *ServiceRegistry) ServiceRegistryResponse {
 		UnifiedPort:  row.UnifiedPort,
 		ProviderNode: row.ProviderNode,
 		InternalPort: row.InternalPort,
+		ExposeMode:   row.ExposeMode,
 		Category:     row.Category,
 		SecureLevel:  row.SecureLevel,
 		Status:       row.Status,

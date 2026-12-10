@@ -8,6 +8,8 @@ export interface ServiceRegistry {
   UnifiedPort: number
   ProviderNode: string
   InternalPort: number
+  /** local=客户端本机 ssh -L；remote=SSH 服务器侧 ssh -R */
+  ExposeMode: 'local' | 'remote'
   Category: string
   SecureLevel: string
   /** 1=active 0=disabled */

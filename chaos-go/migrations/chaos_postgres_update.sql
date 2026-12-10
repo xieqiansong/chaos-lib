@@ -5,3 +5,6 @@
 -- 2026-12-10 端口转发新增来源标识：manual=手动创建，svcreg:<节点>=服务注册自动创建，stun=STUN 自动创建
 ALTER TABLE port_forwarding ADD COLUMN IF NOT EXISTS source varchar(64) NOT NULL DEFAULT 'manual';
 
+
+-- 2026-12-10 服务注册新增暴露方式：local=客户端本机 ssh -L，remote=SSH 服务器侧 ssh -R
+ALTER TABLE service_registry ADD COLUMN IF NOT EXISTS expose_mode varchar(16) NOT NULL DEFAULT 'local';

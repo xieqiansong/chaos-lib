@@ -23,7 +23,9 @@ type svcEntry struct {
 	UnifiedPort  int    `json:"unified_port"`
 	ProviderNode string `json:"provider_node"`
 	InternalPort int    `json:"internal_port"`
+	ExposeMode   string `json:"expose_mode"`
 	ForwardHost  string `json:"forward_host"`
+	GatewayHint  string `json:"gateway_hint"`
 	Status       int    `json:"status"`
 }
 
@@ -35,7 +37,8 @@ type svcBundle struct {
 	Services    []svcEntry `json:"services"`
 }
 
-// ResolveTargetHost 推断 SSH 转发的 TargetHost（跳板机视角下的访问地址）。
+// ResolveTargetHost 推断 SSH 转发的 TargetHost。
+// local 模式下是跳板机视角的访问地址；remote 模式只在 provider 本机创建，通常是 localhost。
 // forward_host 显式值优先；空值时按 provider_node 推断：
 //
 //	provider_node == 本机 node_id → localhost（跳板机就是 provider 自己）
@@ -48,6 +51,53 @@ func ResolveTargetHost(providerNode, forwardHost, localNodeId string) string {
 		return "localhost"
 	}
 	return providerNode
+}
+
+// normalizeExposeMode 归一化暴露方式，空值和未知值按本地转发处理。
+func normalizeExposeMode(mode string) string {
+	if strings.EqualFold(strings.TrimSpace(mode), svcregistry.ExposeModeRemote) {
+		return svcregistry.ExposeModeRemote
+	}
+	return svcregistry.ExposeModeLocal
+}
+
+// directionForMode 暴露方式 → portfwd 转发方向。
+func directionForMode(mode string) string {
+	if normalizeExposeMode(mode) == svcregistry.ExposeModeRemote {
+		return portfwd.DirectionRemote
+	}
+	return portfwd.DirectionLocal
+}
+
+// bindAddressForMode 自动规则的监听地址：本地转发只听 loopback；远程转发暴露到 SSH 服务器所有网卡。
+func bindAddressForMode(direction string) string {
+	if direction == portfwd.DirectionRemote {
+		return "0.0.0.0"
+	}
+	return "127.0.0.1"
+}
+
+// resolveGatewaySshIdFor 选择隧道使用的 SSH 连接。
+// remote 模式优先匹配 gateway_hint（Name / Host），未配置或未匹配时回退到按 provider_node 自动推断。
+func resolveGatewaySshIdFor(e *svcEntry, direction string) (int, bool) {
+	if direction == portfwd.DirectionRemote {
+		if hint := strings.TrimSpace(e.GatewayHint); hint != "" {
+			conns, err := portfwd.FindAllSshConns()
+			if err != nil {
+				slog.Warn("svcpull: 查询 SSH 连接列表失败", "err", err)
+			} else {
+				for i := range conns {
+					if sshConnMatchesProvider(&conns[i], hint) {
+						slog.Info("svcpull: 按 gateway_hint 选择 SSH 连接",
+							"sshId", conns[i].ID, "name", conns[i].Name, "host", conns[i].Host, "hint", hint)
+						return conns[i].ID, true
+					}
+				}
+				slog.Warn("svcpull: gateway_hint 未匹配到 SSH 连接，回退自动推断", "hint", hint)
+			}
+		}
+	}
+	return resolveGatewaySshId(e.ProviderNode)
 }
 
 // RunSync 是 svcpull 的主入口，被 scheduler 周期性调用。
@@ -226,12 +276,18 @@ func run() {
 		keep := make([]string, 0, len(bundle.Services))
 		for i := range bundle.Services {
 			e := &bundle.Services[i]
-			keep = append(keep, e.ServiceKey)
 
-			// 自己就是提供者 → 跳过（本机直接访问 localhost:port）
-			if localNodeId != "" && e.ProviderNode == localNodeId {
+			// local 模式：provider 本机直接访问，不建隧道；
+			// remote 模式：只在 provider 本机建 ssh -R，其他节点不留规则。
+			direction := directionForMode(e.ExposeMode)
+			isProvider := localNodeId != "" && e.ProviderNode == localNodeId
+			if (direction == portfwd.DirectionLocal && isProvider) ||
+				(direction == portfwd.DirectionRemote && !isProvider) {
 				continue
 			}
+
+			// 只把本机需要保留的条目纳入 keep，其余旧规则交给 PruneAutoForwards 清理。
+			keep = append(keep, e.ServiceKey)
 
 			if e.Status == 0 {
 				handleDisabled(e)
@@ -239,14 +295,14 @@ func run() {
 			}
 
 			// 自动推断这条服务需要的跳板
-			gatewaySshId, ok := resolveGatewaySshId(e.ProviderNode)
+			gatewaySshId, ok := resolveGatewaySshIdFor(e, direction)
 			if !ok {
 				continue
 			}
 			handleActive(e, gatewaySshId, source)
 		}
 
-		// 注册表中已删除的条目 → 清理该发布者来源的自动转发
+		// 注册表中已删除 / 不适用于本节点的条目 → 清理该发布者来源的自动转发
 		removed, err := portfwd.PruneAutoForwards(source, keep)
 		if err != nil {
 			slog.Warn("svcpull: 清理过期自动转发失败", "source", source, "err", err)
@@ -287,6 +343,8 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 	db := config.GetDB()
 	localNodeId := config.GetConfig().Shareddata.NodeID
 	targetHost := ResolveTargetHost(p.ProviderNode, p.ForwardHost, localNodeId)
+	direction := directionForMode(p.ExposeMode)
+	bindAddress := bindAddressForMode(direction)
 
 	var rule portfwd.PortForwarding
 	found := true
@@ -298,9 +356,9 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 		// 新建：默认不自动启动，由用户手动开启（或自愈任务拉起）
 		rule = portfwd.PortForwarding{
 			Name:            p.ServiceKey,
-			Direction:       portfwd.DirectionLocal,
+			Direction:       direction,
 			Port:            p.UnifiedPort,
-			BindAddress:     "127.0.0.1",
+			BindAddress:     bindAddress,
 			TargetHost:      targetHost,
 			TargetPort:      p.InternalPort,
 			SshConnectionId: gatewaySshId,
@@ -313,7 +371,8 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 			return
 		}
 		slog.Info("svcpull: 已创建转发规则（未启动）",
-			"service_key", p.ServiceKey, "listen", fmt.Sprintf("127.0.0.1:%d", p.UnifiedPort),
+			"service_key", p.ServiceKey, "direction", direction,
+			"listen", fmt.Sprintf("%s:%d", bindAddress, p.UnifiedPort),
 			"target", fmt.Sprintf("%s:%d", targetHost, p.InternalPort))
 		return
 	}
@@ -342,8 +401,13 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 		rule.SshConnectionId = gatewaySshId
 		needUpdate = true
 	}
-	if rule.Direction != portfwd.DirectionLocal {
-		rule.Direction = portfwd.DirectionLocal
+	if rule.Direction != direction {
+		rule.Direction = direction
+		rule.BindAddress = bindAddress
+		needUpdate = true
+	} else if direction == portfwd.DirectionRemote && strings.TrimSpace(rule.BindAddress) != bindAddress {
+		// 远程转发固定暴露到 SSH 服务器所有网卡
+		rule.BindAddress = bindAddress
 		needUpdate = true
 	}
 
@@ -411,21 +475,27 @@ func EnsureFollowsRegistry() {
 		return
 	}
 	for i := range rows {
-		if localNodeId != "" && rows[i].ProviderNode == localNodeId {
+		direction := directionForMode(rows[i].ExposeMode)
+		isProvider := localNodeId != "" && rows[i].ProviderNode == localNodeId
+		if (direction == portfwd.DirectionLocal && isProvider) ||
+			(direction == portfwd.DirectionRemote && !isProvider) {
 			continue
 		}
-		gatewayId, ok := resolveGatewaySshId(rows[i].ProviderNode)
-		if !ok {
-			continue
-		}
-		handleActive(&svcEntry{
+		entry := &svcEntry{
 			ServiceKey:   rows[i].ServiceKey,
 			ServiceName:  rows[i].ServiceName,
 			UnifiedPort:  rows[i].UnifiedPort,
 			ProviderNode: rows[i].ProviderNode,
 			InternalPort: rows[i].InternalPort,
+			ExposeMode:   rows[i].ExposeMode,
 			ForwardHost:  rows[i].ForwardHost,
+			GatewayHint:  rows[i].GatewayHint,
 			Status:       1,
-		}, gatewayId, source)
+		}
+		gatewayId, ok := resolveGatewaySshIdFor(entry, direction)
+		if !ok {
+			continue
+		}
+		handleActive(entry, gatewayId, source)
 	}
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // 服务注册中心：权威数据源的 CRUD 管理界面。
-// 每个条目定义 unified_port（本机统一端口）→ provider_node（服务所在节点）→ internal_port（服务真实端口）。
-// 变更经后端 svcpush 自动广播，所有客户端 svcpull 自动建 SSH 端口转发。
+// 每个条目定义 unified_port（统一端口）→ provider_node（服务所在节点）→ internal_port（服务真实端口）。
+// 暴露方式 local = 各节点本机 ssh -L；remote = 仅 provider 节点在 SSH 服务器侧 ssh -R（监听 0.0.0.0）。
+// 变更经后端 svcpush 自动广播，客户端 svcpull 按暴露方式自动建 SSH 端口转发。
 import {computed} from 'vue'
 import DataTable from '@/components/DataTable.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
@@ -20,20 +21,27 @@ const statusMeta: Record<number, {label: string; tag: string}> = {
   0: {label: '停用', tag: 'info'},
 }
 
+const exposeModeMeta: Record<string, {label: string; tag: string}> = {
+  local: {label: '本地 -L', tag: 'info'},
+  remote: {label: 'SSH 侧 -R', tag: 'warning'},
+}
+
 const columns: DataTableColumn[] = [
   {field: 'ServiceKey', title: '服务标识', width: 140, searchable: true},
   {field: 'ServiceName', title: '服务名', width: 170, searchable: true},
   {field: 'UnifiedPort', title: '统一端口', width: 160, sortable: true,
-    formatter: (row: any) => `127.0.0.1:${row.UnifiedPort}`},
+    formatter: (row: any) => `${row.ExposeMode === 'remote' ? '0.0.0.0' : '127.0.0.1'}:${row.UnifiedPort}`},
   {field: 'ProviderNode', title: '服务节点', width: 150, searchable: true},
   {field: 'InternalPort', title: '内部端口', width: 100, align: 'center'},
+  {field: 'ExposeMode', title: '暴露方式', width: 100,
+    formatter: (row: any) => exposeModeMeta[row.ExposeMode]?.label || '本地 -L'},
   {field: 'Category', title: '分类', width: 90, searchable: true,
     search: {type: 'select', options: categoryOptions},
     formatter: (row: any) => categoryOptions.find(o => o.value === row.Category)?.label.split(' - ')[0] || row.Category},
   {field: 'SecureLevel', title: '安全等级', width: 130},
   {field: 'Status', title: '状态', width: 80, align: 'center',
     formatter: (row: any) => statusMeta[row.Status as number]?.label ?? '未知'},
-  {field: 'GatewayHint', title: '跳板提示', width: 90,
+  {field: 'GatewayHint', title: '网关提示', width: 90,
     formatter: (row: any) => row.GatewayHint || '默认'},
   {field: 'Remarks', title: '备注', minWidth: 180, searchable: true},
 ]
@@ -45,11 +53,16 @@ const fields = computed<FormField[]>(() => [
   {field: 'ServiceName', title: '服务名', type: 'text', span: 12,
     placeholder: 'Gitea HTTP，留空自动取 ServiceKey'},
   {field: 'UnifiedPort', title: '统一端口', type: 'number', span: 8, min: 1, max: 65535, required: true,
-    placeholder: '客户端访问 localhost 用这个端口'},
+    placeholder: 'local：客户端 localhost 端口；remote：SSH 服务器侧端口'},
   {field: 'ProviderNode', title: '服务所在节点', type: 'text', span: 10, required: true,
     placeholder: 'ubuntu.lan / win11_hp.lan / localhost'},
   {field: 'InternalPort', title: '服务内部端口', type: 'number', span: 6, min: 1, max: 65535, required: true,
     placeholder: '服务实际监听端口'},
+  {field: 'ExposeMode', title: '暴露方式', type: 'select', span: 8, defaultValue: 'local', required: true,
+    options: [
+      {label: '本地转发 -L（客户端本机）', value: 'local'},
+      {label: '远程转发 -R（仅 provider 节点）', value: 'remote'},
+    ]},
   {field: 'Category', title: '分类', type: 'select', span: 8, defaultValue: 'core', required: true,
     options: categoryOptions},
   {field: 'SecureLevel', title: '安全等级', type: 'text', span: 10,
@@ -59,8 +72,8 @@ const fields = computed<FormField[]>(() => [
       {label: '启用 (1)', value: 1},
       {label: '停用 (0)', value: 0},
     ]},
-  {field: 'GatewayHint', title: '跳板提示（可选）', type: 'text', span: 12,
-    placeholder: '留空走客户端 default_gateway_ssh_id'},
+  {field: 'GatewayHint', title: '网关提示（可选）', type: 'text', span: 12,
+    placeholder: 'remote 模式按名称/主机匹配 SSH 连接，留空自动推断'},
   {field: 'Remarks', title: '备注', type: 'textarea', rows: 2, span: 24,
     placeholder: '用途、注意事项、默认密码提示等'},
 ])
