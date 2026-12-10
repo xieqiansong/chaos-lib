@@ -21,21 +21,21 @@ const statusMeta: Record<number, {label: string; tag: string}> = {
 }
 
 const columns: DataTableColumn[] = [
-  {field: 'ServiceKey', title: '服务标识', width: 160, searchable: true},
-  {field: 'ServiceName', title: '服务名', width: 180, searchable: true},
-  {field: 'UnifiedPort', title: '统一端口', width: 100, sortable: true,
+  {field: 'ServiceKey', title: '服务标识', width: 140, searchable: true},
+  {field: 'ServiceName', title: '服务名', width: 170, searchable: true},
+  {field: 'UnifiedPort', title: '统一端口', width: 160, sortable: true,
     formatter: (row: any) => `127.0.0.1:${row.UnifiedPort}`},
   {field: 'ProviderNode', title: '服务节点', width: 150, searchable: true},
-  {field: 'InternalPort', title: '内部端口', width: 100},
-  {field: 'Category', title: '分类', width: 140, searchable: true,
+  {field: 'InternalPort', title: '内部端口', width: 100, align: 'center'},
+  {field: 'Category', title: '分类', width: 90, searchable: true,
     search: {type: 'select', options: categoryOptions},
     formatter: (row: any) => categoryOptions.find(o => o.value === row.Category)?.label.split(' - ')[0] || row.Category},
-  {field: 'SecureLevel', title: '安全等级', width: 120},
-  {field: 'Status', title: '状态', width: 90,
+  {field: 'SecureLevel', title: '安全等级', width: 130},
+  {field: 'Status', title: '状态', width: 80, align: 'center',
     formatter: (row: any) => statusMeta[row.Status as number]?.label ?? '未知'},
-  {field: 'GatewayHint', title: '跳板提示', width: 120,
+  {field: 'GatewayHint', title: '跳板提示', width: 90,
     formatter: (row: any) => row.GatewayHint || '默认'},
-  {field: 'Remarks', title: '备注', minWidth: 160, searchable: true},
+  {field: 'Remarks', title: '备注', minWidth: 180, searchable: true},
 ]
 
 const fields = computed<FormField[]>(() => [
