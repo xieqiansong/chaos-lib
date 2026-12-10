@@ -12,7 +12,7 @@ var ErrInvalidServiceKey = errors.New("svcregistry: service_key 只允许字母�
 var ErrServiceKeyExists = errors.New("svcregistry: service_key 已存在")
 
 // 服务暴露方式：local = 客户端本机监听统一端口（ssh -L）；
-// remote = 在 SSH 服务器侧监听统一端口（ssh -R），默认绑定 0.0.0.0，规则只在 provider_node 本机创建。
+// remote = 由 exposure_node 在 SSH 服务器侧监听统一端口（ssh -R），默认绑定 0.0.0.0。
 const (
 	ExposeModeLocal  = "local"
 	ExposeModeRemote = "remote"
@@ -20,14 +20,17 @@ const (
 
 type ServiceRegistry struct {
 	crud.BaseModel
-	ServiceKey   string `gorm:"size:64;uniqueIndex" json:"ServiceKey"`
-	ServiceName  string `gorm:"size:128" json:"ServiceName"`
-	UnifiedPort  int    `json:"UnifiedPort"`
+	ServiceKey  string `gorm:"size:64;uniqueIndex" json:"ServiceKey"`
+	ServiceName string `gorm:"size:128" json:"ServiceName"`
+	UnifiedPort int    `json:"UnifiedPort"`
+	// ProviderNode 服务主机（跳板机视角可达的地址/主机名），local 模式直接作为 TargetHost。
 	ProviderNode string `gorm:"size:64" json:"ProviderNode"`
 	InternalPort int    `json:"InternalPort"`
 	ExposeMode   string `gorm:"size:16;default:'local'" json:"ExposeMode"`
-	// ForwardHost 实际访问主机：local 模式是跳板机视角，remote 模式是客户端本机视角。
-	// 空值 = 自动推断：provider_node == 本机 node_id → localhost；否则用 provider_node。
+	// ExposureNode remote 模式的暴露节点（chaos 的 shareddata.node_id），只有该节点会创建 -R 规则。
+	ExposureNode string `gorm:"size:64;default:''" json:"ExposureNode"`
+	// ForwardHost 实际访问主机：local 模式是跳板机视角，remote 模式是暴露节点视角。
+	// 空值 = 自动推断：本机是服务节点时用 localhost，否则用 provider_node。
 	// 显式填值时直接覆盖推断（例如 provider_node=win11_hp.lan 时填 localhost）。
 	ForwardHost string `gorm:"size:128;default:''" json:"ForwardHost"`
 	Category    string `gorm:"size:32" json:"Category"`
@@ -74,6 +77,10 @@ func (s *ServiceRegistry) ValidateFields() error {
 	case ExposeModeLocal, ExposeModeRemote:
 	default:
 		return fmt.Errorf("expose_mode 只能为 %s 或 %s", ExposeModeLocal, ExposeModeRemote)
+	}
+	s.ExposureNode = strings.TrimSpace(s.ExposureNode)
+	if s.ExposeMode == ExposeModeRemote && s.ExposureNode == "" {
+		return fmt.Errorf("remote 模式必须填写 exposure_node")
 	}
 	if s.Status == 0 {
 		s.Status = 1

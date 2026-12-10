@@ -8,3 +8,7 @@ ALTER TABLE port_forwarding ADD COLUMN IF NOT EXISTS source varchar(64) NOT NULL
 
 -- 2026-12-10 服务注册新增暴露方式：local=客户端本机 ssh -L，remote=SSH 服务器侧 ssh -R
 ALTER TABLE service_registry ADD COLUMN IF NOT EXISTS expose_mode varchar(16) NOT NULL DEFAULT 'local';
+
+-- 2026-12-10 服务注册拆分「服务节点（地址）」与「暴露节点（node_id）」
+ALTER TABLE service_registry ADD COLUMN IF NOT EXISTS exposure_node varchar(64) NOT NULL DEFAULT '';
+UPDATE service_registry SET exposure_node = provider_node WHERE expose_mode = 'remote' AND exposure_node = '';

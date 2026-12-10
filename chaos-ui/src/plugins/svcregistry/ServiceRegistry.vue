@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 服务注册中心：权威数据源的 CRUD 管理界面。
-// 每个条目定义 unified_port（统一端口）→ provider_node（服务所在节点）→ internal_port（服务真实端口）。
-// 暴露方式 local = 各节点本机 ssh -L；remote = 仅 provider 节点在 SSH 服务器侧 ssh -R（监听 0.0.0.0）。
+// 每个条目定义 unified_port（统一端口）→ provider_node（跳板机视角的服务主机地址）→ internal_port（服务真实端口）。
+// 暴露方式 local = 各节点本机 ssh -L；remote = 仅 exposure_node 在 SSH 服务器侧 ssh -R（监听 0.0.0.0）。
 // 变更经后端 svcpush 自动广播，客户端 svcpull 按暴露方式自动建 SSH 端口转发。
 import {computed} from 'vue'
 import DataTable from '@/components/DataTable.vue'
@@ -31,7 +31,9 @@ const columns: DataTableColumn[] = [
   {field: 'ServiceName', title: '服务名', width: 170, searchable: true},
   {field: 'UnifiedPort', title: '统一端口', width: 160, sortable: true,
     formatter: (row: any) => `${row.ExposeMode === 'remote' ? '0.0.0.0' : '127.0.0.1'}:${row.UnifiedPort}`},
-  {field: 'ProviderNode', title: '服务节点', width: 150, searchable: true},
+  {field: 'ProviderNode', title: '服务节点（地址）', width: 150, searchable: true},
+  {field: 'ExposureNode', title: '暴露节点', width: 140,
+    formatter: (row: any) => row.ExposeMode === 'remote' ? (row.ExposureNode || '未填') : '-'},
   {field: 'InternalPort', title: '内部端口', width: 100, align: 'center'},
   {field: 'ExposeMode', title: '暴露方式', width: 100,
     formatter: (row: any) => exposeModeMeta[row.ExposeMode]?.label || '本地 -L'},
@@ -52,13 +54,16 @@ const fields = computed<FormField[]>(() => [
     validate: (v: string) => /^[a-zA-Z0-9_-]+$/.test(v) ? null : '只允许字母、数字、下划线、连字符'},
   {field: 'ServiceName', title: '服务名', type: 'text', span: 12,
     placeholder: 'Gitea HTTP，留空自动取 ServiceKey'},
-  {field: 'ProviderNode', title: '服务所在节点', type: 'text', span: 12, required: true,
-    placeholder: 'ubuntu.lan / win11_hp.lan / localhost'},
+  {field: 'ProviderNode', title: '服务节点（跳板机视角地址）', type: 'text', span: 12, required: true,
+    placeholder: '127.0.0.1 / win11_hp.lan / localhost'},
   {field: 'ExposeMode', title: '暴露方式', type: 'select', span: 12, defaultValue: 'local', required: true,
     options: [
       {label: '本地转发 -L（客户端本机）', value: 'local'},
-      {label: '远程转发 -R（仅 provider 节点）', value: 'remote'},
+      {label: '远程转发 -R（暴露节点在 SSH 服务器侧）', value: 'remote'},
     ]},
+  {field: 'ExposureNode', title: '暴露节点（node_id）', type: 'text', span: 12,
+    showIf: {field: 'ExposeMode', equals: 'remote'},
+    placeholder: 'remote 必填，如 android-rongyao-x70 / win11_hp'},
   {field: 'UnifiedPort', title: '统一端口', type: 'number', span: 12, min: 1, max: 65535, required: true,
     placeholder: '客户端本机端口 / SSH 服务器侧端口'},
   {field: 'InternalPort', title: '服务内部端口', type: 'number', span: 12, min: 1, max: 65535, required: true,

@@ -24,6 +24,7 @@ type svcEntry struct {
 	ProviderNode string `json:"provider_node"`
 	InternalPort int    `json:"internal_port"`
 	ExposeMode   string `json:"expose_mode"`
+	ExposureNode string `json:"exposure_node"`
 	ForwardHost  string `json:"forward_host"`
 	GatewayHint  string `json:"gateway_hint"`
 	Status       int    `json:"status"`
@@ -38,7 +39,7 @@ type svcBundle struct {
 }
 
 // ResolveTargetHost 推断 SSH 转发的 TargetHost。
-// local 模式下是跳板机视角的访问地址；remote 模式只在 provider 本机创建，通常是 localhost。
+// local 模式下是跳板机视角的访问地址；remote 模式在暴露节点创建，是暴露节点视角的访问地址。
 // forward_host 显式值优先；空值时按 provider_node 推断：
 //
 //	provider_node == 本机 node_id → localhost（跳板机就是 provider 自己）
@@ -78,7 +79,8 @@ func bindAddressForMode(direction string) string {
 }
 
 // resolveGatewaySshIdFor 选择隧道使用的 SSH 连接。
-// remote 模式优先匹配 gateway_hint（Name / Host），未配置或未匹配时回退到按 provider_node 自动推断。
+// remote 模式优先匹配 gateway_hint（Name / Host）；provider_node 是服务地址而非节点标识，
+// 不能用来挑跳板，未配置或未匹配时按“本机唯一连接 / 唯一跳板”自动推断。
 func resolveGatewaySshIdFor(e *svcEntry, direction string) (int, bool) {
 	if direction == portfwd.DirectionRemote {
 		if hint := strings.TrimSpace(e.GatewayHint); hint != "" {
@@ -96,6 +98,7 @@ func resolveGatewaySshIdFor(e *svcEntry, direction string) (int, bool) {
 				slog.Warn("svcpull: gateway_hint 未匹配到 SSH 连接，回退自动推断", "hint", hint)
 			}
 		}
+		return resolveGatewaySshId("")
 	}
 	return resolveGatewaySshId(e.ProviderNode)
 }
@@ -277,12 +280,13 @@ func run() {
 		for i := range bundle.Services {
 			e := &bundle.Services[i]
 
-			// local 模式：provider 本机直接访问，不建隧道；
-			// remote 模式：只在 provider 本机建 ssh -R，其他节点不留规则。
+			// local 模式：服务就在本机 → 直接访问，不建隧道；
+			// remote 模式：只有 exposure_node 本机建 ssh -R，其他节点不留规则。
 			direction := directionForMode(e.ExposeMode)
 			isProvider := localNodeId != "" && e.ProviderNode == localNodeId
+			isExposure := localNodeId != "" && e.ExposureNode == localNodeId
 			if (direction == portfwd.DirectionLocal && isProvider) ||
-				(direction == portfwd.DirectionRemote && !isProvider) {
+				(direction == portfwd.DirectionRemote && !isExposure) {
 				continue
 			}
 
@@ -477,8 +481,9 @@ func EnsureFollowsRegistry() {
 	for i := range rows {
 		direction := directionForMode(rows[i].ExposeMode)
 		isProvider := localNodeId != "" && rows[i].ProviderNode == localNodeId
+		isExposure := localNodeId != "" && rows[i].ExposureNode == localNodeId
 		if (direction == portfwd.DirectionLocal && isProvider) ||
-			(direction == portfwd.DirectionRemote && !isProvider) {
+			(direction == portfwd.DirectionRemote && !isExposure) {
 			continue
 		}
 		entry := &svcEntry{
@@ -488,6 +493,7 @@ func EnsureFollowsRegistry() {
 			ProviderNode: rows[i].ProviderNode,
 			InternalPort: rows[i].InternalPort,
 			ExposeMode:   rows[i].ExposeMode,
+			ExposureNode: rows[i].ExposureNode,
 			ForwardHost:  rows[i].ForwardHost,
 			GatewayHint:  rows[i].GatewayHint,
 			Status:       1,

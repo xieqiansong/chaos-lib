@@ -25,6 +25,7 @@ type entryPayload struct {
 	ProviderNode string `json:"provider_node"`
 	InternalPort int    `json:"internal_port"`
 	ExposeMode   string `json:"expose_mode"`
+	ExposureNode string `json:"exposure_node"`
 	ForwardHost  string `json:"forward_host"`
 	GatewayHint  string `json:"gateway_hint"`
 	Status       int    `json:"status"`
@@ -63,6 +64,7 @@ func PushBundleForLocalNode() error {
 			ProviderNode: rows[i].ProviderNode,
 			InternalPort: rows[i].InternalPort,
 			ExposeMode:   rows[i].ExposeMode,
+			ExposureNode: rows[i].ExposureNode,
 			ForwardHost:  rows[i].ForwardHost,
 			GatewayHint:  rows[i].GatewayHint,
 			Status:       rows[i].Status,
