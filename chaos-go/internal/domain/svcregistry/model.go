@@ -18,11 +18,15 @@ type ServiceRegistry struct {
 	UnifiedPort  int    `json:"UnifiedPort"`
 	ProviderNode string `gorm:"size:64" json:"ProviderNode"`
 	InternalPort int    `json:"InternalPort"`
-	Category     string `gorm:"size:32" json:"Category"`
-	SecureLevel  string `gorm:"size:32" json:"SecureLevel"`
-	Status       int    `gorm:"default:1" json:"Status"`
-	GatewayHint  string `gorm:"size:64" json:"GatewayHint"`
-	Remarks      string `gorm:"type:text" json:"Remarks"`
+	// ForwardHost 跳板机视角下的实际访问主机。
+	// 空值 = 自动推断：provider_node == 本机 node_id → localhost；否则用 provider_node。
+	// 显式填值时直接覆盖推断（例如 provider_node=win11_hp.lan 时填 localhost）。
+	ForwardHost string `gorm:"size:128;default:''" json:"ForwardHost"`
+	Category    string `gorm:"size:32" json:"Category"`
+	SecureLevel string `gorm:"size:32" json:"SecureLevel"`
+	Status      int    `gorm:"default:1" json:"Status"`
+	GatewayHint string `gorm:"size:64" json:"GatewayHint"`
+	Remarks     string `gorm:"type:text" json:"Remarks"`
 }
 
 func (ServiceRegistry) TableName() string {

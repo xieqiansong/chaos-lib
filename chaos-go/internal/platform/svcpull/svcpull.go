@@ -22,9 +22,24 @@ type svcPayload struct {
 	UnifiedPort  int    `json:"unified_port"`
 	ProviderNode string `json:"provider_node"`
 	InternalPort int    `json:"internal_port"`
+	ForwardHost  string `json:"forward_host"`
 	Status       int    `json:"status"`
 	GatewayHint  string `json:"gateway_hint"`
 	TTLSeconds   int    `json:"ttl_seconds"`
+}
+
+// ResolveTargetHost 推断 SSH 转发的 TargetHost（跳板机视角下的访问地址）。
+// forward_host 显式值优先；空值时按 provider_node 推断：
+//   provider_node == 本机 node_id → localhost（跳板机就是 provider 自己）
+//   否则用 provider_node（跳板机能直连 provider）
+func ResolveTargetHost(providerNode, forwardHost, localNodeId string) string {
+	if forwardHost != "" {
+		return forwardHost
+	}
+	if localNodeId != "" && providerNode == localNodeId {
+		return "localhost"
+	}
+	return providerNode
 }
 
 // RunSync 是 svcpull 的主入口，被 scheduler 周期性调用。
@@ -235,6 +250,8 @@ func handleDisabled(p *svcPayload) {
 // handleActive 处理 status=1 的服务：自动 upsert 本地 portfwd 规则。
 func handleActive(p *svcPayload, gatewaySshId int) {
 	db := config.GetDB()
+	localNodeId := config.GetConfig().Shareddata.NodeID
+	targetHost := ResolveTargetHost(p.ProviderNode, p.ForwardHost, localNodeId)
 
 	var rule portfwd.PortForwarding
 	found := true
@@ -249,11 +266,11 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 			Direction:       portfwd.DirectionLocal,
 			Port:            p.UnifiedPort,
 			BindAddress:     "127.0.0.1",
-			TargetHost:      p.ProviderNode,
+			TargetHost:      targetHost,
 			TargetPort:      p.InternalPort,
 			SshConnectionId: gatewaySshId,
 			Status:          false,
-			Remark:          fmt.Sprintf("[自动] %s → %s:%d", p.ServiceName, p.ProviderNode, p.InternalPort),
+			Remark:          fmt.Sprintf("[自动] %s → %s:%d", p.ServiceName, targetHost, p.InternalPort),
 		}
 		if err := db.Create(&rule).Error; err != nil {
 			slog.Error("svcpull: 创建转发规则失败", "service_key", p.ServiceKey, "err", err)
@@ -261,7 +278,7 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 		}
 		slog.Info("svcpull: 已创建转发规则（未启动）",
 			"service_key", p.ServiceKey, "listen", fmt.Sprintf("127.0.0.1:%d", p.UnifiedPort),
-			"target", fmt.Sprintf("%s:%d", p.ProviderNode, p.InternalPort))
+			"target", fmt.Sprintf("%s:%d", targetHost, p.InternalPort))
 		return
 	}
 
@@ -271,8 +288,8 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 		rule.Port = p.UnifiedPort
 		needUpdate = true
 	}
-	if rule.TargetHost != p.ProviderNode {
-		rule.TargetHost = p.ProviderNode
+	if rule.TargetHost != targetHost {
+		rule.TargetHost = targetHost
 		needUpdate = true
 	}
 	if rule.TargetPort != p.InternalPort {

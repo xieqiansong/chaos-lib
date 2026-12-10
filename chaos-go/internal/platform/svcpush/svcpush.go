@@ -21,6 +21,7 @@ type svcPayload struct {
 	UnifiedPort  int    `json:"unified_port"`
 	ProviderNode string `json:"provider_node"`
 	InternalPort int    `json:"internal_port"`
+	ForwardHost  string `json:"forward_host"`
 	Status       int    `json:"status"`
 	GatewayHint  string `json:"gateway_hint"`
 	TTLSeconds   int    `json:"ttl_seconds"`
@@ -40,6 +41,7 @@ func PushOne(row *svcregistry.ServiceRegistry) error {
 		UnifiedPort:  row.UnifiedPort,
 		ProviderNode: row.ProviderNode,
 		InternalPort: row.InternalPort,
+		ForwardHost:  row.ForwardHost,
 		Status:       row.Status,
 		GatewayHint:  row.GatewayHint,
 		TTLSeconds:   defaultTTL,
