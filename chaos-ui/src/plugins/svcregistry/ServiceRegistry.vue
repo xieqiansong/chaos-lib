@@ -76,17 +76,5 @@ const fields = computed<FormField[]>(() => [
         row-key="ID"
         :default-sort="{ field: 'ProviderNode', order: 'ascending' }"
     />
-    <el-alert
-        class="mt-4"
-        type="info"
-        :closable="false"
-        show-icon
-        title="工作机制"
-        description="
-        本表是所有服务的权威数据源。新增/修改/删除后，后端 svcpush 自动广播到 MQTT/Supabase 通道，
-        所有客户端 chaos-lib 每 30 秒拉取 svcreg/ 主题消息，自动创建或更新本地 SSH 端口转发规则。
-        客户端只需在 config.yaml 配置 default_gateway_ssh_id 指向唯一的跳板 SSH 连接即可。
-        "
-    />
   </div>
 </template>

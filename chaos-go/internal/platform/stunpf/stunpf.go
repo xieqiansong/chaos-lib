@@ -56,6 +56,8 @@ func run() {
 		return
 	}
 
+	adoptLegacyStunRules()
+
 	msgs, err := svc.ListLatestPerChannel(stunPrefix)
 	if err != nil {
 		slog.Error("读取 STUN bundle 失败", "err", err)
@@ -188,5 +190,26 @@ func handleEntry(e *stunEntry) {
 			return
 		}
 		slog.Info("stunpf: direct 转发已重启", "name", e.Name)
+	}
+}
+
+// adoptLegacyStunRules 回填历史 STUN 自动规则的来源标记。
+// 早期版本没有 source 字段，这里按自动生成时固定的备注前缀识别；手动规则不会命中。
+func adoptLegacyStunRules() {
+	db := config.GetDB()
+	if db == nil {
+		return
+	}
+	res := db.Model(&portfwd.PortForwarding{}).
+		Where("direction = ?", portfwd.DirectionDirect).
+		Where("(source = ? OR source = '' OR source IS NULL)", portfwd.SourceManual).
+		Where("(remark LIKE ? OR name LIKE ?)", "[STUN]%", "stun.%").
+		Update("source", portfwd.SourceStun)
+	if res.Error != nil {
+		slog.Warn("stunpf: 回填存量规则来源失败", "err", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		slog.Info("stunpf: 已回填存量 STUN 规则来源", "count", res.RowsAffected)
 	}
 }
