@@ -145,7 +145,7 @@ func run() {
 			"target", publicHost+":"+strconv.Itoa(publicPort), "wasRunning", running)
 
 		if configuredEnabled {
-			if err := portfwd.GlobalPortForwarder.AddForward(&rule, nil); err != nil {
+			if err := portfwd.GlobalPortForwarder.AddForward(nil, &rule, nil, nil); err != nil {
 				slog.Error("重新启动端口转发失败", "ruleId", rule.ID, "topic", msg.Topic, "err", err)
 				continue
 			}

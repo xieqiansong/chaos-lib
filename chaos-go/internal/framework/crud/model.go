@@ -25,6 +25,10 @@ type Opts[T any] struct {
 
 	Protected []string
 
+	// DefaultOrder 前端未传 sort 参数时的兜底排序，格式同 SQL ORDER BY（如 "sort_order ASC, id ASC"）。
+	// 未配置时默认 "id DESC"。
+	DefaultOrder string
+
 	ToResponse func(rows []*T) any
 
 	// BeforeCreate 在事务外执行，可自由做 DB 查询 / 校验

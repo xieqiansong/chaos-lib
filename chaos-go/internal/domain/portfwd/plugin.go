@@ -28,13 +28,13 @@ func init() {
 				Timeout:    60 * time.Second,
 				SkipIfBusy: true,
 				Run: func(ctx context.Context) error {
-					SelfHealForwards()
+					SelfHealForwards(ctx)
 					return nil
 				},
 			},
 		},
 		Start: func() error {
-			RecoverForwardsOnBoot()
+			RecoverForwardsOnBoot(nil)
 			return nil
 		},
 	})

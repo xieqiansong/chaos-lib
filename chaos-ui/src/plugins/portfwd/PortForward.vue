@@ -54,6 +54,7 @@ const columns: DataTableColumn[] = [
   {field: 'SshConnectionId', title: 'SSH 连接', width: 150,
     formatter: (row: any) =>
       row.Direction === 'direct' ? '—' : (connNameById.value[row.SshConnectionId] || `#${row.SshConnectionId}`)},
+  {field: 'SortOrder', title: '排序', width: 70, sortable: true},
   {field: 'Status', title: '状态', width: 90, type: 'switch'},
   {field: 'LastError', title: '最近错误', minWidth: 160,
     formatter: (row: any) => row.LastError || '-'},
@@ -76,6 +77,8 @@ const fields = computed<FormField[]>(() => [
     showIf: {field: 'Direction', notEquals: 'direct'}},
   {field: 'TargetHost', title: '目标主机', type: 'text', span: 12, required: true, placeholder: '由本机/服务器侧解析，如 127.0.0.1'},
   {field: 'TargetPort', title: '目标端口', type: 'number', span: 12, min: 1, required: true},
+  {field: 'SortOrder', title: '排序值', type: 'number', span: 12, min: 0, defaultValue: 0,
+    placeholder: '自愈恢复时按升序，值越小越优先'},
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, placeholder: '可选'},
 ])
 

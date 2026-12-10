@@ -24,7 +24,7 @@ func RegisterV1(rg *web.RouterGroup) {
 		renv.Success(c, nil)
 	})
 	g.POST("/portForwardSelfHeal", func(c *web.Context) {
-		portfwd.SelfHealForwards()
+		portfwd.SelfHealForwards(nil)
 		renv.Success(c, nil)
 	})
 	g.POST("/stunRuleSync", func(c *web.Context) {

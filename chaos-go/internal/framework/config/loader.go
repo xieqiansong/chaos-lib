@@ -18,6 +18,7 @@ type AppConfig struct {
 	Mqtt       MqttConfig        `yaml:"mqtt"`
 	Supabase   SupabaseConfig    `yaml:"supabase"`
 	Shareddata ShareddataConfig  `yaml:"shareddata"`
+	Portfwd    PortfwdConfig     `yaml:"portfwd"`
 	Log        LogConfig         `yaml:"log"`
 	Feature    FeatureConfig     `yaml:"feature"`
 	DeepSeek   DeepSeekConfig    `yaml:"deepseek"`
@@ -25,6 +26,21 @@ type AppConfig struct {
 	Lucky      LuckyConfig       `yaml:"lucky"`
 	Stun       StunConfig        `yaml:"stun"`
 	Captcha    CaptchaConfig     `yaml:"captcha"`
+}
+
+// PortfwdConfig 端口转发模块的全局配置。
+// DefaultGatewaySshId 指定自动创建的 SSH local 转发默认走哪条 SSH 连接，
+// 值对应 ssh_connections 表的 id；0 表示不自动创建（需手动配）。
+type PortfwdConfig struct {
+	DefaultGatewaySshId int `yaml:"default_gateway_ssh_id"`
+	SvcPullIntervalSec  int `yaml:"svc_pull_interval_sec"`
+}
+
+func (c PortfwdConfig) EffectiveSvcPullInterval() int {
+	if c.SvcPullIntervalSec <= 0 {
+		return 30
+	}
+	return c.SvcPullIntervalSec
 }
 
 type ServerConfig struct {

@@ -33,7 +33,8 @@ var sshOpts = crud.Opts[SshConnection]{
 }
 var pfOpts = crud.Opts[PortForwarding]{
 	Searchable:   []string{"name", "direction", "target_host", "remark"},
-	Sortable:     []string{"id", "name", "direction", "port", "target_port"},
+	Sortable:     []string{"id", "name", "direction", "port", "target_port", "sort_order"},
+	DefaultOrder: "sort_order ASC, id ASC",
 	Protected:    []string{"Status"},
 	ToResponse:   PortForwardingsToResponse,
 	BeforeCreate: PreparePortForwardForCreate,

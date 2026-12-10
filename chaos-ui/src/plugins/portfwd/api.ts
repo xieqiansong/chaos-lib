@@ -19,6 +19,8 @@ export interface PortForward {
     TargetPort: number
     /** direct 方向无需 SSH 连接，此字段为 0 */
     SshConnectionId: number
+    /** 自愈/开机恢复按此升序，值越小越优先 */
+    SortOrder: number
     /** 以内存实际运行状态为准 */
     Status: boolean
     LastError: string

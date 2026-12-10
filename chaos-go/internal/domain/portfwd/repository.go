@@ -77,7 +77,7 @@ func FindEnabledPortForwardings() ([]PortForwarding, error) {
 	}
 	var rules []PortForwarding
 	if err := db.Where("status = ?", true).
-		Order("id ASC").Find(&rules).Error; err != nil {
+		Order("sort_order ASC, id ASC").Find(&rules).Error; err != nil {
 		return nil, err
 	}
 	return rules, nil

@@ -1,0 +1,68 @@
+package svcregistry
+
+import (
+	"errors"
+	"fmt"
+)
+
+var (
+	ErrDBUnavailable = errors.New("svcregistry: database unavailable")
+	ErrNotFound      = errors.New("svcregistry: service not found")
+)
+
+// OnServiceChanged 是 service 发生变更后触发的回调。
+// 参数 action 为 "create" / "update" / "delete"，row 为变更后的最新状态（delete 时为删除前记录的快照）。
+// 该回调默认空实现，由 platform 层注入（如 svcpush）。
+var OnServiceChanged func(row *ServiceRegistry, action string)
+
+func ValidateForCreate(row *ServiceRegistry) error {
+	if err := row.ValidateFields(); err != nil {
+		return err
+	}
+	exists, err := KeyExists(row.ServiceKey, 0)
+	if err != nil {
+		return fmt.Errorf("校验 service_key 失败: %v", err)
+	}
+	if exists {
+		return ErrServiceKeyExists
+	}
+	return nil
+}
+
+func ValidateForUpdate(row *ServiceRegistry) error {
+	if err := row.ValidateFields(); err != nil {
+		return err
+	}
+	exists, err := KeyExists(row.ServiceKey, row.ID)
+	if err != nil {
+		return fmt.Errorf("校验 service_key 失败: %v", err)
+	}
+	if exists {
+		return ErrServiceKeyExists
+	}
+	return nil
+}
+
+func AfterCreate(row *ServiceRegistry) error {
+	if OnServiceChanged != nil {
+		OnServiceChanged(row, "create")
+	}
+	return nil
+}
+
+func AfterUpdate(row *ServiceRegistry) error {
+	if OnServiceChanged != nil {
+		OnServiceChanged(row, "update")
+	}
+	return nil
+}
+
+func AfterDelete(row *ServiceRegistry) error {
+	if OnServiceChanged != nil {
+		// 用一个 status=0 的快照表示已删除
+		snapshot := *row
+		snapshot.Status = 0
+		OnServiceChanged(&snapshot, "delete")
+	}
+	return nil
+}

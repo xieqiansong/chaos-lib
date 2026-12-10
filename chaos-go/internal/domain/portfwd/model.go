@@ -49,6 +49,7 @@ type PortForwarding struct {
 	TargetHost      string
 	TargetPort      int
 	SshConnectionId int
+	SortOrder       int
 	Status          bool
 	LastError       string
 	Remark          string

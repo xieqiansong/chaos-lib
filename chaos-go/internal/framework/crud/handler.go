@@ -132,7 +132,11 @@ func (h *handler[T]) listAction(c *web.Context) {
 		}
 		base = base.Order(sf + " " + dir)
 	} else {
-		base = base.Order("id DESC")
+		if h.opts.DefaultOrder != "" {
+			base = base.Order(h.opts.DefaultOrder)
+		} else {
+			base = base.Order("id DESC")
+		}
 	}
 
 	var list []*T

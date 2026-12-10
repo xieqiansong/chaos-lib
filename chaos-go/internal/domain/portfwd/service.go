@@ -127,7 +127,7 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 			}
 			conn = loaded
 		}
-		if err := GlobalPortForwarder.AddForward(rule, conn); err != nil {
+		if err := GlobalPortForwarder.AddForward(nil, rule, conn, nil); err != nil {
 			return nil, fmt.Errorf("启动端口转发失败: %w", err)
 		}
 		rule.Status = true

@@ -73,7 +73,14 @@ func NewPortForwarder() *PortForwarder {
 	return &PortForwarder{forwards: make(map[int]*ForwardTask), ctx: ctx, cancel: cancel}
 }
 
-func (pf *PortForwarder) AddForward(rule *PortForwarding, sshConn *SshConnection) error {
+// AddForward 启动一条端口转发规则。
+// ctx 用于控制 SSH 连接阶段的超时与取消；ctx 为 nil 时使用 context.Background()。
+// preClient 可选，若调用方已持有与 sshConn 对应的活跃 SSH client，传入可避免重复 dial；
+// 为 nil 时内部会调用 sshConn.dialContext(ctx) 新建连接。
+func (pf *PortForwarder) AddForward(ctx context.Context, rule *PortForwarding, sshConn *SshConnection, preClient *ssh.Client) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if err := rule.normalize(); err != nil {
 		return err
 	}
@@ -101,10 +108,14 @@ func (pf *PortForwarder) AddForward(rule *PortForwarding, sshConn *SshConnection
 		if sshConn == nil {
 			return fmt.Errorf("请选择 SSH 连接")
 		}
-		var err error
-		client, err = sshConn.dial()
-		if err != nil {
-			return fmt.Errorf("SSH 连接失败: %v", err)
+		if preClient != nil {
+			client = preClient
+		} else {
+			var err error
+			client, err = sshConn.dialContext(ctx)
+			if err != nil {
+				return fmt.Errorf("SSH 连接失败: %v", err)
+			}
 		}
 	}
 
@@ -122,7 +133,7 @@ func (pf *PortForwarder) AddForward(rule *PortForwarding, sshConn *SshConnection
 		listener, err := client.Listen("tcp", task.listenAddr)
 		if err != nil {
 			taskCancel()
-			if client != nil {
+			if client != nil && preClient == nil {
 				client.Close()
 			}
 			return fmt.Errorf("在 SSH 服务器侧监听 %s 失败: %v", task.listenAddr, err)
@@ -133,7 +144,7 @@ func (pf *PortForwarder) AddForward(rule *PortForwarding, sshConn *SshConnection
 		listener, err := net.Listen("tcp", task.listenAddr)
 		if err != nil {
 			taskCancel()
-			if client != nil {
+			if client != nil && preClient == nil {
 				client.Close()
 			}
 			return fmt.Errorf("监听本机端口 %d 失败: %v", rule.Port, err)
@@ -146,7 +157,7 @@ func (pf *PortForwarder) AddForward(rule *PortForwarding, sshConn *SshConnection
 		pf.mu.Unlock()
 		taskCancel()
 		task.closeListener()
-		if client != nil {
+		if client != nil && preClient == nil {
 			client.Close()
 		}
 		return fmt.Errorf("该端口转发已启动")
@@ -257,7 +268,9 @@ func (pf *PortForwarder) StopAll() {
 	}
 }
 
-func RecoverForwardsOnBoot() {
+// RecoverForwardsOnBoot 在插件启动阶段恢复所有启用的端口转发规则。
+// 对同一 SSH 连接只 dial 一次，多条 rule 共享，避免启动阶段 dial 风暴。
+func RecoverForwardsOnBoot(ctx context.Context) {
 	rules, err := FindEnabledPortForwardings()
 	if err != nil {
 		slog.Warn("读取待恢复端口转发失败", "err", err)
@@ -266,11 +279,21 @@ func RecoverForwardsOnBoot() {
 	if len(rules) == 0 {
 		return
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	slog.Info("启动恢复端口转发", "count", len(rules))
+
+	// sshConnId → 预建立的 client，同一 SSH 连接只 dial 一次
+	sshClientCache := make(map[int]*ssh.Client)
+	// 记录已尝试 dial 但失败的 SSH 连接，避免重复阻塞
+	failedConns := make(map[int]bool)
+
 	for i := range rules {
 		rule := &rules[i]
 		_ = rule.normalize()
 		var conn *SshConnection
+		var preClient *ssh.Client
 		if rule.Direction != DirectionDirect {
 			loaded, lerr := FindSshConnByID(rule.SshConnectionId)
 			if lerr != nil {
@@ -279,8 +302,29 @@ func RecoverForwardsOnBoot() {
 				continue
 			}
 			conn = loaded
+
+			// 先从缓存取，再决定是否需要 dial
+			if cached, ok := sshClientCache[loaded.ID]; ok {
+				preClient = cached
+			} else if failedConns[loaded.ID] {
+				// 同 SSH 连接之前 dial 过失败了，不再重复阻塞
+				slog.Debug("端口转发恢复跳过：同一 SSH 连接已确认不可用",
+					"ruleId", rule.ID, "name", rule.Name, "sshConnId", loaded.ID)
+				continue
+			} else {
+				client, derr := loaded.dialContext(ctx)
+				if derr != nil {
+					failedConns[loaded.ID] = true
+					slog.Warn("端口转发恢复跳过：SSH 连接不可用",
+						"ruleId", rule.ID, "name", rule.Name,
+						"sshAddr", loaded.sshAddr(), "err", derr)
+					continue
+				}
+				sshClientCache[loaded.ID] = client
+				preClient = client
+			}
 		}
-		if err := GlobalPortForwarder.AddForward(rule, conn); err != nil {
+		if err := GlobalPortForwarder.AddForward(ctx, rule, conn, preClient); err != nil {
 			slog.Warn("端口转发恢复失败（后续自愈任务会重试）",
 				"ruleId", rule.ID, "name", rule.Name, "err", err)
 		} else {
@@ -289,12 +333,21 @@ func RecoverForwardsOnBoot() {
 	}
 }
 
-func SelfHealForwards() {
+// SelfHealForwards 被 scheduler cron 周期性调用，检测并拉起掉掉的转发规则。
+// 同一 SSH 连接只 dial 一次，缩短单轮自愈的总耗时。
+func SelfHealForwards(ctx context.Context) {
 	rules, err := FindEnabledPortForwardings()
 	if err != nil {
 		slog.Warn("端口转发自愈扫描失败", "err", err)
 		return
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	sshClientCache := make(map[int]*ssh.Client)
+	failedConns := make(map[int]bool)
+
 	for i := range rules {
 		rule := &rules[i]
 		if running, _ := GlobalPortForwarder.Status(rule.ID); running {
@@ -302,14 +355,35 @@ func SelfHealForwards() {
 		}
 		_ = rule.normalize()
 		var conn *SshConnection
+		var preClient *ssh.Client
 		if rule.Direction != DirectionDirect {
 			loaded, lerr := FindSshConnByID(rule.SshConnectionId)
 			if lerr != nil {
 				continue
 			}
 			conn = loaded
+
+			if cached, ok := sshClientCache[loaded.ID]; ok {
+				preClient = cached
+			} else if failedConns[loaded.ID] {
+				slog.Debug("自愈跳过：同一 SSH 连接已确认不可用",
+					"ruleId", rule.ID, "name", rule.Name, "sshConnId", loaded.ID)
+				continue
+			} else {
+				// 单条 SSH 探测也用 ctx 控制，scheduler 超时能真正打断
+				client, derr := loaded.dialContext(ctx)
+				if derr != nil {
+					failedConns[loaded.ID] = true
+					slog.Debug("自愈跳过：SSH 连接不可用",
+						"ruleId", rule.ID, "name", rule.Name,
+						"sshAddr", loaded.sshAddr(), "err", derr)
+					continue
+				}
+				sshClientCache[loaded.ID] = client
+				preClient = client
+			}
 		}
-		if err := GlobalPortForwarder.AddForward(rule, conn); err != nil {
+		if err := GlobalPortForwarder.AddForward(ctx, rule, conn, preClient); err != nil {
 			slog.Debug("端口转发自愈重连失败",
 				"ruleId", rule.ID, "name", rule.Name, "err", err)
 		} else {
