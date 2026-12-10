@@ -29,11 +29,9 @@ type AppConfig struct {
 }
 
 // PortfwdConfig 端口转发模块的全局配置。
-// DefaultGatewaySshId 指定自动创建的 SSH local 转发默认走哪条 SSH 连接，
-// 值对应 ssh_connections 表的 id；0 表示不自动创建（需手动配）。
+// svc_pull_interval_sec 控制 svcpull 轮询间隔；gateway SSH 连接自动从 ssh_connections 推断，无需配置。
 type PortfwdConfig struct {
-	DefaultGatewaySshId int `yaml:"default_gateway_ssh_id"`
-	SvcPullIntervalSec  int `yaml:"svc_pull_interval_sec"`
+	SvcPullIntervalSec int `yaml:"svc_pull_interval_sec"`
 }
 
 func (c PortfwdConfig) EffectiveSvcPullInterval() int {

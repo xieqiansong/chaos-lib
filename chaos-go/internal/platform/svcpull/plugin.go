@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/plugin"
 	"chaos-go/internal/framework/scheduler"
 )
@@ -34,10 +33,8 @@ func init() {
 			// 启动时给 shareddata 一个初始化窗口
 			time.Sleep(3 * time.Second)
 			RunSync()
-			// 权威端额外跑一次本地 registry 的自检
-			if cfg := config.GetConfig(); cfg.Portfwd.DefaultGatewaySshId > 0 {
-				EnsureFollowsRegistry()
-			}
+			// 再跑一次本地 registry 的自检（权威端场景：直接查 DB 而非 shareddata）
+			EnsureFollowsRegistry()
 			return nil
 		},
 	})

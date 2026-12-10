@@ -56,6 +56,12 @@ lucky:
 stun:
   port_forward_sync_interval_sec: 30
 
+# 端口转发 & 服务注册自动建转发
+portfwd:
+  # svcpull 拉取间隔（秒），默认 30
+  # 跳板 SSH 连接自动从 ssh_connections 推断（唯一连接或 Host 匹配），无需配置
+  svc_pull_interval_sec: 30
+
 # MQTT broker 连接（公共 broker 即可）
 # 注意：node_id / encrypt / encrypt_key 已迁移到 shareddata，
 # MqttConfig 只保留 broker 连接相关的字段。

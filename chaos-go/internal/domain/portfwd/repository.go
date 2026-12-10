@@ -41,6 +41,18 @@ func FindSshConnByID(id int) (*SshConnection, error) {
 	return &conn, nil
 }
 
+func FindAllSshConns() ([]SshConnection, error) {
+	db := config.GetDB()
+	if db == nil {
+		return nil, ErrDBUnavailable
+	}
+	var conns []SshConnection
+	if err := db.Order("id ASC").Find(&conns).Error; err != nil {
+		return nil, err
+	}
+	return conns, nil
+}
+
 func CountPortForwardingsByConn(connID int) (int64, error) {
 	db := config.GetDB()
 	if db == nil {

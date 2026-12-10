@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"chaos-go/internal/domain/portfwd"
 	"chaos-go/internal/domain/svcregistry"
@@ -26,16 +27,70 @@ type svcPayload struct {
 }
 
 // RunSync 是 svcpull 的主入口，被 scheduler 周期性调用。
+// shareddata 可用就会跑。gateway SSH 连接自动推断，无需手动配 config。
 func RunSync() {
-	if !enabled() {
-		slog.Debug("svcpull: 未启用（需 shareddata + portfwd 可用，且配置 default_gateway_ssh_id）")
+	if shareddata.Default() == nil {
+		slog.Debug("svcpull: shareddata 未启动，跳过")
 		return
 	}
 	run()
 }
 
-func enabled() bool {
-	return shareddata.Default() != nil && config.GetConfig().Portfwd.DefaultGatewaySshId > 0
+// resolveGatewaySshId 推断应该用哪条 SSH 连接做跳板。
+// 优先级：
+//  1. 本机只有一条 SSH 连接 → 自动用它（客户端典型场景）
+//  2. 本机多条 SSH 连接，但有一条 Host 能匹配 provider_node → 用它
+//  3. 以上都不满足 → 返回 0, false（需用户明确区分多跳板场景）
+func resolveGatewaySshId(providerNode string) (int, bool) {
+	conns, err := portfwd.FindAllSshConns()
+	if err != nil {
+		slog.Warn("svcpull: 查询 SSH 连接列表失败", "err", err)
+		return 0, false
+	}
+	if len(conns) == 0 {
+		slog.Debug("svcpull: 本机无 SSH 连接，无法自动建转发")
+		return 0, false
+	}
+	if len(conns) == 1 {
+		slog.Info("svcpull: 自动推断跳板 SSH（本机唯一连接）",
+			"sshId", conns[0].ID, "host", conns[0].Host)
+		return conns[0].ID, true
+	}
+
+	// 多条：按 provider_node 后缀匹配 Host
+	if providerNode != "" {
+		for i := range conns {
+			if hostnameMatchesProvider(conns[i].Host, providerNode) {
+				slog.Info("svcpull: 自动推断跳板 SSH（按 Host 匹配）",
+					"sshId", conns[i].ID, "host", conns[i].Host, "providerNode", providerNode)
+				return conns[i].ID, true
+			}
+		}
+	}
+
+	slog.Warn("svcpull: 本机有 %d 条 SSH 连接，无法自动选择跳板", len(conns))
+	return 0, false
+}
+
+// hostnameMatchesProvider 判断 SSH 连接的 Host 是否能通到 provider_node。
+// provider_node 可能是 win11_hp.lan / ubuntu.lan / win11_redmi.lan 这类短名。
+// 匹配逻辑：Host 包含 provider_node 的 hostname 部分（去 .lan / 去 IP 段）。
+func hostnameMatchesProvider(sshHost, providerNode string) bool {
+	// 直接子串包含（"192.168.1.10" 包含 "192.168" 的情况虽存在但极端，这里 hostname 场景够用）
+	if strings.Contains(strings.ToLower(sshHost), strings.ToLower(providerNode)) {
+		return true
+	}
+	// provider_node 去 .lan 后缀后再匹配（ubuntu.lan → ubuntu，SSH Host 可能是 192.168.x.x 或 ubuntu）
+	short := strings.TrimSuffix(strings.ToLower(providerNode), ".lan")
+	if strings.Contains(strings.ToLower(sshHost), short) {
+		return true
+	}
+	// 反过来：SSH Host 去 .lan 后匹配 provider_node 的 hostname
+	sshShort := strings.TrimSuffix(strings.ToLower(sshHost), ".lan")
+	if strings.Contains(strings.ToLower(providerNode), sshShort) {
+		return true
+	}
+	return false
 }
 
 func run() {
@@ -44,14 +99,7 @@ func run() {
 		return
 	}
 	cfg := config.GetConfig()
-	gatewaySshId := cfg.Portfwd.DefaultGatewaySshId
 	localNodeId := cfg.Shareddata.NodeID
-
-	// 验证跳板 SSH 连接存在
-	if exists, _ := portfwd.SshConnExists(gatewaySshId); !exists {
-		slog.Warn("svcpull: 配置的 default_gateway_ssh_id 不存在", "sshId", gatewaySshId)
-		return
-	}
 
 	svc := shareddata.Default()
 	msgs, err := svc.ListLatestPerChannel(svcTopicPrefix)
@@ -75,9 +123,15 @@ func run() {
 
 		if payload.Status == 0 {
 			handleDisabled(&payload)
-		} else {
-			handleActive(&payload, gatewaySshId)
+			continue
 		}
+
+		// 自动推断这条服务需要的跳板
+		gatewaySshId, ok := resolveGatewaySshId(payload.ProviderNode)
+		if !ok {
+			continue
+		}
+		handleActive(&payload, gatewaySshId)
 	}
 }
 
@@ -218,7 +272,6 @@ func handleActive(p *svcPayload, gatewaySshId int) {
 // 再看 registry 里哪些 status=0 → 禁用。
 // 这是对 RunSync 的补充，用于权威端（win11-hp）的启动后自检。
 func EnsureFollowsRegistry() {
-	// 权威端自身就是 provider_node 的那些服务不需要本地转发
 	localNodeId := config.GetConfig().Shareddata.NodeID
 
 	rows, err := svcregistry.FindActive()
@@ -230,6 +283,10 @@ func EnsureFollowsRegistry() {
 		if localNodeId != "" && rows[i].ProviderNode == localNodeId {
 			continue
 		}
+		gatewayId, ok := resolveGatewaySshId(rows[i].ProviderNode)
+		if !ok {
+			continue
+		}
 		handleActive(&svcPayload{
 			ServiceKey:   rows[i].ServiceKey,
 			ServiceName:  rows[i].ServiceName,
@@ -237,6 +294,6 @@ func EnsureFollowsRegistry() {
 			ProviderNode: rows[i].ProviderNode,
 			InternalPort: rows[i].InternalPort,
 			Status:       1,
-		}, config.GetConfig().Portfwd.DefaultGatewaySshId)
+		}, gatewayId)
 	}
 }
