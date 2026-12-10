@@ -16,7 +16,8 @@ import (
 
 const svcTopicPrefix = "svcreg/"
 
-type svcPayload struct {
+// svcEntry 单条服务（bundle 里的元素）。
+type svcEntry struct {
 	ServiceKey   string `json:"service_key"`
 	ServiceName  string `json:"service_name"`
 	UnifiedPort  int    `json:"unified_port"`
@@ -24,8 +25,14 @@ type svcPayload struct {
 	InternalPort int    `json:"internal_port"`
 	ForwardHost  string `json:"forward_host"`
 	Status       int    `json:"status"`
-	GatewayHint  string `json:"gateway_hint"`
-	TTLSeconds   int    `json:"ttl_seconds"`
+}
+
+// svcBundle 单节点的完整服务列表（一条消息）。
+type svcBundle struct {
+	NodeID      string     `json:"node_id"`
+	GeneratedAt int64      `json:"generated_at"`
+	TTLSeconds  int        `json:"ttl_seconds"`
+	Services    []svcEntry `json:"services"`
 }
 
 // ResolveTargetHost 推断 SSH 转发的 TargetHost（跳板机视角下的访问地址）。
@@ -198,33 +205,40 @@ func run() {
 	slog.Debug("svcpull: 开始同步服务注册", "topics", len(msgs))
 
 	for _, msg := range msgs {
-		var payload svcPayload
-		if err := json.Unmarshal([]byte(msg.Payload), &payload); err != nil {
-			slog.Warn("svcpull: 解析消息失败", "topic", msg.Topic, "err", err)
+		var bundle svcBundle
+		if err := json.Unmarshal([]byte(msg.Payload), &bundle); err != nil {
+			slog.Warn("svcpull: 解析 bundle 失败", "topic", msg.Topic, "err", err)
+			continue
+		}
+		if len(bundle.Services) == 0 {
 			continue
 		}
 
-		// 自己就是提供者 → 跳过（本机直接访问 localhost:port）
-		if localNodeId != "" && payload.ProviderNode == localNodeId {
-			continue
-		}
+		for i := range bundle.Services {
+			e := &bundle.Services[i]
 
-		if payload.Status == 0 {
-			handleDisabled(&payload)
-			continue
-		}
+			// 自己就是提供者 → 跳过（本机直接访问 localhost:port）
+			if localNodeId != "" && e.ProviderNode == localNodeId {
+				continue
+			}
 
-		// 自动推断这条服务需要的跳板
-		gatewaySshId, ok := resolveGatewaySshId(payload.ProviderNode)
-		if !ok {
-			continue
+			if e.Status == 0 {
+				handleDisabled(e)
+				continue
+			}
+
+			// 自动推断这条服务需要的跳板
+			gatewaySshId, ok := resolveGatewaySshId(e.ProviderNode)
+			if !ok {
+				continue
+			}
+			handleActive(e, gatewaySshId)
 		}
-		handleActive(&payload, gatewaySshId)
 	}
 }
 
 // handleDisabled 处理 status=0 的服务：本地有对应 portfwd 则标记禁用。
-func handleDisabled(p *svcPayload) {
+func handleDisabled(p *svcEntry) {
 	db := config.GetDB()
 	var rule portfwd.PortForwarding
 	if err := db.Where("name = ?", p.ServiceKey).First(&rule).Error; err != nil {
@@ -248,7 +262,7 @@ func handleDisabled(p *svcPayload) {
 }
 
 // handleActive 处理 status=1 的服务：自动 upsert 本地 portfwd 规则。
-func handleActive(p *svcPayload, gatewaySshId int) {
+func handleActive(p *svcEntry, gatewaySshId int) {
 	db := config.GetDB()
 	localNodeId := config.GetConfig().Shareddata.NodeID
 	targetHost := ResolveTargetHost(p.ProviderNode, p.ForwardHost, localNodeId)
@@ -361,12 +375,13 @@ func EnsureFollowsRegistry() {
 		if !ok {
 			continue
 		}
-		handleActive(&svcPayload{
+		handleActive(&svcEntry{
 			ServiceKey:   rows[i].ServiceKey,
 			ServiceName:  rows[i].ServiceName,
 			UnifiedPort:  rows[i].UnifiedPort,
 			ProviderNode: rows[i].ProviderNode,
 			InternalPort: rows[i].InternalPort,
+			ForwardHost:  rows[i].ForwardHost,
 			Status:       1,
 		}, gatewayId)
 	}
