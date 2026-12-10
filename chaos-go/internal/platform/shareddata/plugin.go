@@ -26,12 +26,18 @@ func Default() *Service {
 
 // StartAll 初始化全局 Service，注册所有 enabled 的 provider，然后启动。
 // 内部只注册 provider 的条件：对应 config 已 enabled。
+// 如果 shareddata.node_id 未配置，直接不注册任何 provider，避免各 provider 各自报错。
 func StartAll() error {
 	svcOnce.Do(func() {
+		cfg := config.GetConfig()
+		if cfg.Shareddata.NodeID == "" {
+			slog.Error("shareddata: shareddata.node_id 未配置，所有 provider 已跳过启动")
+			return
+		}
+
 		repo := NewRepository()
 		defaultSvc = NewService(repo)
 
-		cfg := config.GetConfig()
 		if cfg.Mqtt.Enabled {
 			mqttP := NewMqttProvider(cfg.Mqtt)
 			defaultSvc.Register(mqttP)

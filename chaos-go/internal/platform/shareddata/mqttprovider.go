@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"chaos-go/internal/framework/config"
-	"chaos-go/pkg/tools"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 )
@@ -69,8 +68,7 @@ func NewMqttProvider(cfg config.MqttConfig) *MqttProvider {
 	if nodeID != "" {
 		p.nodeID = nodeID
 	} else {
-		p.nodeID = tools.UUID()
-		slog.Warn("MQTT provider: node_id 未配置（shareddata.node_id），已生成随机值（重启会变）", "nodeID", p.nodeID)
+		slog.Error("MQTT provider: shareddata.node_id 未配置，Start 时将返回 ErrNodeIDEmpty")
 	}
 	p.initCrypto()
 	return p
@@ -145,6 +143,10 @@ func normalizePrefix(p string) string {
 func (p *MqttProvider) Start(ctx context.Context) error {
 	if !p.cfg.Enabled {
 		return ErrDisabled
+	}
+	if p.nodeID == "" {
+		slog.Error("MQTT provider: 无法启动，shareddata.node_id 未配置", "broker", p.cfg.Broker)
+		return ErrNodeIDEmpty
 	}
 	slog.Info("MQTT provider 正在连接 broker（失败会在后台重试）", "broker", p.cfg.Broker)
 

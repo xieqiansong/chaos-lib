@@ -17,8 +17,8 @@ func init() {
 			Dependencies: []string{"shareddata", "svcregistry"},
 		},
 		Start: func() error {
+			// 只注册变更回调，不主动 PushAll——定时任务每分钟重推完全覆盖。
 			svcregistry.OnServiceChanged = OnRegistryChange
-			PushAll()
 			return nil
 		},
 		Tasks: []scheduler.TaskSpec{

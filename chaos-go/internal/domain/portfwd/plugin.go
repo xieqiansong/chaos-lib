@@ -34,7 +34,8 @@ func init() {
 			},
 		},
 		Start: func() error {
-			RecoverForwardsOnBoot(nil)
+			// 异步恢复，不阻塞启动。自愈任务（每 15s）也会兜底拉起掉的转发。
+			go RecoverForwardsOnBoot(nil)
 			return nil
 		},
 	})

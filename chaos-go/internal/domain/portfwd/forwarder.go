@@ -268,6 +268,34 @@ func (pf *PortForwarder) StopAll() {
 	}
 }
 
+// EvictReconnectOffs 找出所有 reconnectOff=true 的僵尸任务（SSH 认证失败后永远放弃重连），
+// 从 forwards map 移除并释放资源。这些任务仍然持有 listener / 可能还有 SSH client，
+// 但 keepAliveLoop 已经退出，dialOtherSide 触发重连也会因为 reconnectOff 被跳过。
+// 移除后 SelfHealForwards 的主循环能检测到 Status=false，重新 AddForward，reconnectOff 被重置为 false。
+// 返回被清理的 ruleId 列表，供调用方打日志。
+func (pf *PortForwarder) EvictReconnectOffs() []int {
+	pf.mu.RLock()
+	var zombies []int
+	for id, task := range pf.forwards {
+		task.clientMu.Lock()
+		off := task.reconnectOff
+		task.clientMu.Unlock()
+		if off {
+			zombies = append(zombies, id)
+		}
+	}
+	pf.mu.RUnlock()
+
+	for _, id := range zombies {
+		if err := pf.RemoveForward(id); err != nil {
+			slog.Warn("EvictReconnectOffs: RemoveForward 失败", "ruleId", id, "err", err)
+		} else {
+			slog.Info("已清理僵尸转发（SSH 认证曾失败，自愈将重连）", "ruleId", id)
+		}
+	}
+	return zombies
+}
+
 // RecoverForwardsOnBoot 在插件启动阶段恢复所有启用的端口转发规则。
 // 对同一 SSH 连接只 dial 一次，多条 rule 共享，避免启动阶段 dial 风暴。
 func RecoverForwardsOnBoot(ctx context.Context) {
@@ -335,7 +363,16 @@ func RecoverForwardsOnBoot(ctx context.Context) {
 
 // SelfHealForwards 被 scheduler cron 周期性调用，检测并拉起掉掉的转发规则。
 // 同一 SSH 连接只 dial 一次，缩短单轮自愈的总耗时。
+//
+// 自愈分两阶段：
+//  1. EvictReconnectOffs：清理 SSH 认证失败后陷入 reconnectOff=true 的僵尸任务
+//  2. 主循环：检测 DB 里 Status=true 但 GlobalPortForwarder 里不存在的 rule → 重新 AddForward
 func SelfHealForwards(ctx context.Context) {
+	// 阶段 1：先清僵尸，让它们从 forwards map 移除，Status() 随后返回 false
+	if zombies := GlobalPortForwarder.EvictReconnectOffs(); len(zombies) > 0 {
+		slog.Info("自愈：已清理僵尸转发", "count", len(zombies))
+	}
+
 	rules, err := FindEnabledPortForwardings()
 	if err != nil {
 		slog.Warn("端口转发自愈扫描失败", "err", err)

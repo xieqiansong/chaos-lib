@@ -60,6 +60,9 @@ var (
 
 	// ErrSendingTooFast 触发速率限制，调用者应退避。
 	ErrSendingTooFast = errors.New("shareddata: rate limited")
+
+	// ErrNodeIDEmpty shareddata.node_id 未配置，provider 无法运行（重启会生成不同随机值导致全网 node_id 漂移）。
+	ErrNodeIDEmpty = errors.New("shareddata: node_id 未配置（shareddata.node_id），请在 config 中设置一个稳定的节点标识")
 )
 
 // BaseProvider 可选的基类，为实现者提供 handler 注册与互斥保护的通用骨架。

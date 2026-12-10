@@ -30,11 +30,7 @@ func init() {
 			},
 		},
 		Start: func() error {
-			// 启动时给 shareddata 一个初始化窗口
-			time.Sleep(3 * time.Second)
-			RunSync()
-			// 再跑一次本地 registry 的自检（权威端场景：直接查 DB 而非 shareddata）
-			EnsureFollowsRegistry()
+			// 启动时不主动 RunSync / EnsureFollowsRegistry，定时任务每 30s 完全覆盖。
 			return nil
 		},
 	})

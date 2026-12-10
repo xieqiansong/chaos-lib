@@ -104,6 +104,11 @@ func (p *SupabaseProvider) Start(ctx context.Context) error {
 		slog.Warn("Supabase provider: supabase 未配置，已禁用")
 		return ErrDisabled
 	}
+	nodeID := config.GetConfig().Shareddata.NodeID
+	if nodeID == "" {
+		slog.Error("Supabase provider: 无法启动，shareddata.node_id 未配置")
+		return ErrNodeIDEmpty
+	}
 	var rows []supabaseRow
 	if err := cli.Select(p.table, url.Values{"order": {"id.desc"}, "limit": {"1"}}, &rows); err != nil {
 		slog.Warn("Supabase provider: 初始探测失败（表不存在或不在 allowlist）", "err", err)
