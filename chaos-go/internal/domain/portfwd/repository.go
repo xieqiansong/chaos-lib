@@ -95,6 +95,26 @@ func FindEnabledPortForwardings() ([]PortForwarding, error) {
 	return rules, nil
 }
 
+func FindPortForwardingsBySource(source string) ([]PortForwarding, error) {
+	db := config.GetDB()
+	if db == nil {
+		return nil, ErrDBUnavailable
+	}
+	var rules []PortForwarding
+	if err := db.Where("source = ?", source).Order("id ASC").Find(&rules).Error; err != nil {
+		return nil, err
+	}
+	return rules, nil
+}
+
+func DeletePortForwarding(rule *PortForwarding) error {
+	db := config.GetDB()
+	if db == nil {
+		return ErrDBUnavailable
+	}
+	return db.Delete(rule).Error
+}
+
 func SavePortForwarding(rule *PortForwarding) error {
 	db := config.GetDB()
 	if db == nil {

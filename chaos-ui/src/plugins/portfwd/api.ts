@@ -23,6 +23,8 @@ export interface PortForward {
     SortOrder: number
     /** 以内存实际运行状态为准 */
     Status: boolean
+    /** 创建来源：manual=手动；svcreg:<节点>=服务注册自动；stun=STUN 自动 */
+    Source: string
     LastError: string
     Remark: string
 }

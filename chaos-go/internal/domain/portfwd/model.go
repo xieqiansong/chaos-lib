@@ -36,6 +36,18 @@ const (
 	AuthTypeKey      = "key"
 )
 
+// 转发规则来源：manual = 用户手动创建；svcreg:<节点> = 服务注册自动创建；stun = STUN 同步自动创建。
+const (
+	SourceManual                = "manual"
+	SourceServiceRegistryPrefix = "svcreg:"
+	SourceStun                  = "stun"
+)
+
+// ServiceRegistrySource 构造服务注册自动规则的来源标识，按发布节点区分，避免多节点互相清理。
+func ServiceRegistrySource(nodeID string) string {
+	return SourceServiceRegistryPrefix + nodeID
+}
+
 func isLocalSideListen(direction string) bool {
 	return direction == DirectionLocal || direction == DirectionDirect
 }
@@ -51,6 +63,7 @@ type PortForwarding struct {
 	SshConnectionId int
 	SortOrder       int
 	Status          bool
+	Source          string `gorm:"size:64;default:manual"`
 	LastError       string
 	Remark          string
 }

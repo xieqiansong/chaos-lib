@@ -86,6 +86,7 @@ func ValidatePortForward(pf *PortForwarding) error {
 
 func PreparePortForwardForCreate(pf *PortForwarding) error {
 	pf.Status = false
+	pf.Source = SourceManual
 	return ValidatePortForward(pf)
 }
 
@@ -157,4 +158,42 @@ func PortForwardingsToResponse(rows []*PortForwarding) any {
 		out = append(out, toPortForwardingResponse(r, running, lastErr))
 	}
 	return out
+}
+
+// PruneAutoForwards 清理指定来源下已不在注册表快照中的自动转发规则。
+// keepNames 为快照里仍存在的 service_key；不在其中的规则会先停隧道再删除。
+// 只处理 svcreg: 前缀的来源，手动规则不受影响。
+func PruneAutoForwards(source string, keepNames []string) (int, error) {
+	if !strings.HasPrefix(source, SourceServiceRegistryPrefix) {
+		return 0, nil
+	}
+	rules, err := FindPortForwardingsBySource(source)
+	if err != nil {
+		return 0, err
+	}
+	keep := make(map[string]struct{}, len(keepNames))
+	for _, name := range keepNames {
+		keep[name] = struct{}{}
+	}
+
+	removed := 0
+	for i := range rules {
+		if _, ok := keep[rules[i].Name]; ok {
+			continue
+		}
+		if running, _ := GlobalPortForwarder.Status(rules[i].ID); running {
+			if err := GlobalPortForwarder.RemoveForward(rules[i].ID); err != nil {
+				slog.Warn("portfwd: 停止待清理的自动转发失败",
+					"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
+				continue
+			}
+		}
+		if err := DeletePortForwarding(&rules[i]); err != nil {
+			slog.Error("portfwd: 删除自动转发失败",
+				"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
+			continue
+		}
+		removed++
+	}
+	return removed, nil
 }

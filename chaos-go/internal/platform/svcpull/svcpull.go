@@ -37,8 +37,9 @@ type svcBundle struct {
 
 // ResolveTargetHost 推断 SSH 转发的 TargetHost（跳板机视角下的访问地址）。
 // forward_host 显式值优先；空值时按 provider_node 推断：
-//   provider_node == 本机 node_id → localhost（跳板机就是 provider 自己）
-//   否则用 provider_node（跳板机能直连 provider）
+//
+//	provider_node == 本机 node_id → localhost（跳板机就是 provider 自己）
+//	否则用 provider_node（跳板机能直连 provider）
 func ResolveTargetHost(providerNode, forwardHost, localNodeId string) string {
 	if forwardHost != "" {
 		return forwardHost
@@ -120,7 +121,7 @@ func resolveGatewaySshId(providerNode string) (int, bool) {
 		return jumper[0].ID, true
 	}
 
-	slog.Warn("svcpull: 本机有 %d 条 SSH 连接，无法自动选择跳板", len(conns))
+	slog.Warn("svcpull: 无法自动选择跳板", "sshConns", len(conns))
 	return 0, false
 }
 
@@ -210,12 +211,22 @@ func run() {
 			slog.Warn("svcpull: 解析 bundle 失败", "topic", msg.Topic, "err", err)
 			continue
 		}
-		if len(bundle.Services) == 0 {
+
+		// 发布者：payload 里的 node_id 优先，缺失时回退到 topic 后缀。
+		publisher := bundle.NodeID
+		if publisher == "" {
+			publisher = strings.TrimPrefix(msg.Topic, svcTopicPrefix)
+		}
+		// 空报文（无生成时间且无数据）跳过，避免误触发清理。
+		if publisher == "" || (bundle.GeneratedAt == 0 && len(bundle.Services) == 0) {
 			continue
 		}
 
+		source := portfwd.ServiceRegistrySource(publisher)
+		keep := make([]string, 0, len(bundle.Services))
 		for i := range bundle.Services {
 			e := &bundle.Services[i]
+			keep = append(keep, e.ServiceKey)
 
 			// 自己就是提供者 → 跳过（本机直接访问 localhost:port）
 			if localNodeId != "" && e.ProviderNode == localNodeId {
@@ -232,7 +243,17 @@ func run() {
 			if !ok {
 				continue
 			}
-			handleActive(e, gatewaySshId)
+			handleActive(e, gatewaySshId, source)
+		}
+
+		// 注册表中已删除的条目 → 清理该发布者来源的自动转发
+		removed, err := portfwd.PruneAutoForwards(source, keep)
+		if err != nil {
+			slog.Warn("svcpull: 清理过期自动转发失败", "source", source, "err", err)
+			continue
+		}
+		if removed > 0 {
+			slog.Info("svcpull: 已清理注册表删除的自动转发", "source", source, "count", removed)
 		}
 	}
 }
@@ -262,7 +283,7 @@ func handleDisabled(p *svcEntry) {
 }
 
 // handleActive 处理 status=1 的服务：自动 upsert 本地 portfwd 规则。
-func handleActive(p *svcEntry, gatewaySshId int) {
+func handleActive(p *svcEntry, gatewaySshId int, source string) {
 	db := config.GetDB()
 	localNodeId := config.GetConfig().Shareddata.NodeID
 	targetHost := ResolveTargetHost(p.ProviderNode, p.ForwardHost, localNodeId)
@@ -284,6 +305,7 @@ func handleActive(p *svcEntry, gatewaySshId int) {
 			TargetPort:      p.InternalPort,
 			SshConnectionId: gatewaySshId,
 			Status:          false,
+			Source:          source,
 			Remark:          fmt.Sprintf("[自动] %s → %s:%d", p.ServiceName, targetHost, p.InternalPort),
 		}
 		if err := db.Create(&rule).Error; err != nil {
@@ -296,7 +318,13 @@ func handleActive(p *svcEntry, gatewaySshId int) {
 		return
 	}
 
-	// 已存在，检查是否需要更新（不动 Status，保持用户原样）
+	// 已存在，认领来源标记（手动规则保持 manual，避免注册表删除时误删）；不动 Status，保持用户原样
+	sourceChanged := false
+	if rule.Source != source && shouldAdoptRegistrySource(&rule) {
+		rule.Source = source
+		sourceChanged = true
+	}
+
 	needUpdate := false
 	if rule.Port != p.UnifiedPort {
 		rule.Port = p.UnifiedPort
@@ -320,6 +348,11 @@ func handleActive(p *svcEntry, gatewaySshId int) {
 	}
 
 	if !needUpdate {
+		if sourceChanged {
+			if err := db.Model(&rule).Update("source", rule.Source).Error; err != nil {
+				slog.Warn("svcpull: 更新规则来源失败", "service_key", p.ServiceKey, "err", err)
+			}
+		}
 		return
 	}
 
@@ -355,12 +388,22 @@ func handleActive(p *svcEntry, gatewaySshId int) {
 	}
 }
 
+// shouldAdoptRegistrySource 判断已有规则是否可被注册表同步认领来源。
+// 手动创建（source=manual 且不带自动备注）的规则不认领，避免注册表删除时误删用户数据。
+func shouldAdoptRegistrySource(rule *portfwd.PortForwarding) bool {
+	if rule.Source == "" || strings.HasPrefix(rule.Source, portfwd.SourceServiceRegistryPrefix) {
+		return true
+	}
+	return strings.HasPrefix(strings.TrimSpace(rule.Remark), "[自动]")
+}
+
 // EnsureFollowsRegistry 确保本地的 portfwd 规则与权威 registry 一致。
 // 在 svcpush.Start 的全量推送之后调用：先看 registry 里有哪些本机还没建 → 建；
 // 再看 registry 里哪些 status=0 → 禁用。
 // 这是对 RunSync 的补充，用于权威端（win11-hp）的启动后自检。
 func EnsureFollowsRegistry() {
 	localNodeId := config.GetConfig().Shareddata.NodeID
+	source := portfwd.ServiceRegistrySource(localNodeId)
 
 	rows, err := svcregistry.FindActive()
 	if err != nil {
@@ -383,6 +426,6 @@ func EnsureFollowsRegistry() {
 			InternalPort: rows[i].InternalPort,
 			ForwardHost:  rows[i].ForwardHost,
 			Status:       1,
-		}, gatewayId)
+		}, gatewayId, source)
 	}
 }

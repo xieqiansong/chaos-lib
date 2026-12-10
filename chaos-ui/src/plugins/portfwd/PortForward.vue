@@ -39,6 +39,13 @@ const directionMeta: Record<PortForwardDirection, {label: string; tag: string}> 
 
 const columns: DataTableColumn[] = [
   {field: 'Name', title: '名称', minWidth: 150, searchable: true},
+  {field: 'Source', title: '来源', width: 100,
+    formatter: (row: any) => {
+      const source = String(row.Source || '')
+      if (source.startsWith('svcreg:')) return '自动·注册表'
+      if (source === 'stun') return '自动·STUN'
+      return '手动'
+    }},
   {field: 'Direction', title: '方向', width: 110, searchable: true,
     search: {type: 'select', options: [
       {label: '本地 -L', value: 'local'},

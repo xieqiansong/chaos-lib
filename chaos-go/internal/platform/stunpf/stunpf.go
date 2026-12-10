@@ -117,15 +117,16 @@ func handleEntry(e *stunEntry) {
 	if !found {
 		// 自动创建 direct 转发（监听内网 TargetPort，转发到公网 PublicHost:PublicPort）
 		rule = portfwd.PortForwarding{
-			Name:           e.Name,
-			Direction:      portfwd.DirectionDirect,
-			Port:           targetPort,
-			BindAddress:    portfwd.DefaultDirectBindAddress,
-			TargetHost:     e.PublicHost,
-			TargetPort:     publicPort,
+			Name:            e.Name,
+			Direction:       portfwd.DirectionDirect,
+			Port:            targetPort,
+			BindAddress:     portfwd.DefaultDirectBindAddress,
+			TargetHost:      e.PublicHost,
+			TargetPort:      publicPort,
 			SshConnectionId: 0,
-			Status:         false,
-			Remark:         fmt.Sprintf("[STUN] %s → %s:%d (public)", e.Name, e.PublicHost, publicPort),
+			Status:          false,
+			Source:          portfwd.SourceStun,
+			Remark:          fmt.Sprintf("[STUN] %s → %s:%d (public)", e.Name, e.PublicHost, publicPort),
 		}
 		if err := db.Create(&rule).Error; err != nil {
 			slog.Error("stunpf: 创建 direct 转发失败", "name", e.Name, "err", err)

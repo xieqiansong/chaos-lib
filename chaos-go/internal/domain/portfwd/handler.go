@@ -35,7 +35,7 @@ var pfOpts = crud.Opts[PortForwarding]{
 	Searchable:   []string{"name", "direction", "target_host", "remark"},
 	Sortable:     []string{"id", "name", "direction", "port", "target_port", "sort_order"},
 	DefaultOrder: "sort_order ASC, id ASC",
-	Protected:    []string{"Status"},
+	Protected:    []string{"Status", "Source"},
 	ToResponse:   PortForwardingsToResponse,
 	BeforeCreate: PreparePortForwardForCreate,
 	BeforeUpdate: GuardPortForwardUpdate,

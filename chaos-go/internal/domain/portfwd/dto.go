@@ -11,6 +11,7 @@ type PortForwardingResponse struct {
 	SshConnectionId int
 	SortOrder       int
 	Status          bool
+	Source          string
 	LastError       string
 	Remark          string
 }
@@ -46,6 +47,7 @@ func toPortForwardingResponse(pf *PortForwarding, running bool, lastErr string) 
 		SshConnectionId: pf.SshConnectionId,
 		SortOrder:       pf.SortOrder,
 		Status:          running,
+		Source:          pf.Source,
 		LastError:       lastErr,
 		Remark:          pf.Remark,
 	}
