@@ -51,13 +51,13 @@ function formatTime(iso: string): string {
   return `${rel} · ${abs}`
 }
 
-// 从验证码 payload 里提取 6 位数字
+// 从验证码 payload 里提取 4-8 位数字
 function extractCode(payload: string): string | null {
-  // 优先匹配 "验证码为：xxx" 或 "验证码为xxx" 这种明确语义
-  const semantic = payload.match(/验证码[为是:：]\s*(\d{4,8})/)
+  // 优先匹配 "验证码xxx" / "验证码为xxx" / "验证码：xxx" 等明确语义
+  const semantic = payload.match(/验证码(?:[为是:：]|[\s，,])*(\d{4,8})/)
   if (semantic) return semantic[1]
-  // 兜底：提取第一个 6 位连续数字
-  const fallback = payload.match(/\b(\d{6})\b/)
+  // 兜底：提取第一个 4-8 位连续数字（避免长串手机号被截，用边界限定）
+  const fallback = payload.match(/(?<!\d)(\d{4,8})(?!\d)/)
   return fallback ? fallback[1] : null
 }
 

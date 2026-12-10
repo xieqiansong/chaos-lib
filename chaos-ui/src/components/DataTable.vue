@@ -203,7 +203,9 @@ function openView(row: any) {
 async function save() {
   if (!crudApi.value) return
   for (const field of props.fields ?? []) {
-    if (field.required && !form[field.field]) {
+    const value = form[field.field]
+    // 仅空字符串 / null / undefined 视为未填，0 是合法值（如状态停用）
+    if (field.required && (value === '' || value === null || value === undefined)) {
       showError(`${field.title}不能为空`)
       return
     }

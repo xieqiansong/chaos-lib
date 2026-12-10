@@ -58,8 +58,8 @@ function downloadBinary(f: FormField) {
 </script>
 
 <template>
-  <el-dialog v-model="visible" :title="title" width="800px">
-    <el-form :model="form" label-width="100px">
+  <el-dialog v-model="visible" :title="title" width="var(--dialog-form)" class="form-dialog">
+    <el-form :model="form" label-width="var(--form-label-w)">
       <el-row :gutter="16">
         <el-col v-for="f in fields" v-show="fieldVisible(f)" :key="f.field" :span="f.span ?? 24">
           <el-form-item

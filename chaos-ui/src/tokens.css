@@ -25,9 +25,10 @@
   --font-lg:   23.04px; /* 大标题：页面级标题 */
 
   /* ===== 组件尺寸（对话框 / 表单 / 卡片）—— 单一来源，视图只引用变量 ===== */
-  --form-label-w: 100px;   /* 100px 表单 label 统一宽度（视图用 label-width="var(--form-label-w)"） */
+  --form-label-w: 140px;   /* 140px 表单 label 统一宽度（含必填星号，容纳 8 个汉字不换行） */
   --dialog-sm: 420px;     /* 420px 小弹窗（确认 / 评分 / 延期） */
   --dialog-md: 600px;      /* 600px 标准弹窗（表单 / 详情） */
   --dialog-lg: 720px;        /* 720px 大弹窗（宽表单 / 预览 / 大表格） */
+  --dialog-form: 880px;      /* 880px 配置驱动表单弹窗（DataFormDialog 双列布局） */
   --card-padding: var(--space-lg); /* 数据卡片内边距（替代散写的 8px/12px） */
 }

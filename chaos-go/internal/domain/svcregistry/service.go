@@ -26,6 +26,10 @@ func ValidateForCreate(row *ServiceRegistry) error {
 	if exists {
 		return ErrServiceKeyExists
 	}
+	// 软删除行仍占用 service_key 唯一索引，同名重建前先清除回收站旧记录
+	if err := PurgeDeletedByKey(row.ServiceKey, 0); err != nil {
+		return fmt.Errorf("清理同名软删除记录失败: %v", err)
+	}
 	return nil
 }
 
@@ -39,6 +43,10 @@ func ValidateForUpdate(row *ServiceRegistry) error {
 	}
 	if exists {
 		return ErrServiceKeyExists
+	}
+	// 改名命中软删除记录的 service_key 时同样先清理，避免唯一约束冲突
+	if err := PurgeDeletedByKey(row.ServiceKey, row.ID); err != nil {
+		return fmt.Errorf("清理同名软删除记录失败: %v", err)
 	}
 	return nil
 }

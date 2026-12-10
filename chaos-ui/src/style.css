@@ -321,6 +321,44 @@ html.dark .el-message-box {
   border: 1px solid var(--term-border);
 }
 
+/* ===== 配置驱动表单弹窗（DataFormDialog）：统一头/底分隔线与留白 ===== */
+.form-dialog {
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-border-radius-base);
+}
+
+.form-dialog .el-dialog__header {
+  margin-right: 0;
+  padding: var(--space-lg) var(--space-xl);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.form-dialog .el-dialog__title {
+  font-size: var(--font-base);
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.form-dialog .el-dialog__headerbtn {
+  top: var(--space-md);
+  right: var(--space-md);
+}
+
+.form-dialog .el-dialog__body {
+  padding: var(--space-xl) var(--space-xl) var(--space-sm);
+}
+
+.form-dialog .el-dialog__footer {
+  padding: var(--space-md) var(--space-xl) var(--space-lg);
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+/* 数字输入统一占满栅格列，避免宽度参差导致列不对齐 */
+.form-dialog .el-input-number {
+  width: 100%;
+}
+
 /* ===== 字体尺寸 ===== */
 .text-xs   { font-size: var(--el-font-size-extra-small); }
 .text-sm   { font-size: var(--el-font-size-small); }

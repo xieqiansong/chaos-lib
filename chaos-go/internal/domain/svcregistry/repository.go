@@ -102,3 +102,18 @@ func KeyExists(key string, excludeID int) (bool, error) {
 	}
 	return count > 0, nil
 }
+
+// PurgeDeletedByKey 物理清除指定 service_key 的软删除记录。
+// service_key 带唯一索引，软删除行仍占用键值，同名重建或改名会命中唯一约束；
+// 复用同一标识时用新记录覆盖回收站里的旧记录，避免冲突。
+func PurgeDeletedByKey(key string, excludeID int) error {
+	db := config.GetDB()
+	if db == nil {
+		return ErrDBUnavailable
+	}
+	q := db.Unscoped().Where("service_key = ? AND is_deleted = 1", key)
+	if excludeID > 0 {
+		q = q.Where("id != ?", excludeID)
+	}
+	return q.Delete(&ServiceRegistry{}).Error
+}
