@@ -40,9 +40,11 @@ const columns: DataTableColumn[] = [
     {field: 'Provider', title: '渠道', width: 90, searchable: true},
     {field: 'NodeID', title: '节点', width: 140, searchable: true},
     {field: 'IsSelf', title: '来源', width: 70, formatter: (row: any) => (row.IsSelf ? '本机' : '对端')},
-    {field: 'Payload', title: '内容摘要', minWidth: 200},
+    {field: 'Payload', title: '内容摘要', minWidth: 200,
+      formatter: (row: any) => truncate(row.Payload)},
     {field: 'Count', title: '次数', width: 70, align: 'center'},
     {field: 'UpdatedAt', title: '最近更新', width: 160, type: 'datetime'},
+    {field: '__actions', title: '操作', width: 140, type: 'actions', fixed: 'right'},
 ]
 
 // ---- 详情弹窗 ----
@@ -211,7 +213,7 @@ function providerTagText(p: ProviderStatus): string {
         :api="shareddataApi"
         title="消息（每渠道最新一条）"
         row-key="ID"
-        :enabled-actions="[CRUD_ACTION.VIEW]"
+        :enabled-actions="[]"
         :default-sort="{field: 'UpdatedAt', order: 'descending'}"
     >
       <!-- 平铺广播表单 -->
@@ -237,18 +239,13 @@ function providerTagText(p: ProviderStatus): string {
         </div>
       </template>
 
-      <template #Payload="{ row }">
-        <div class="payload-cell">
-          <span class="payload-summary" :title="row.Payload">{{ truncate(row.Payload) }}</span>
-          <div class="payload-actions">
-            <el-button size="small" text @click="openDetail(row)">详情</el-button>
-            <el-button size="small" text @click="copyText(row.Payload)">复制</el-button>
-          </div>
-        </div>
-      </template>
-
       <template #Provider="{ row }">
         <el-tag size="small" effect="light">{{ row.Provider || '-' }}</el-tag>
+      </template>
+
+      <template #actions="{ row }">
+        <el-button size="small" text @click="openDetail(row)">详情</el-button>
+        <el-button size="small" text @click="copyText(row.Payload, row.Topic)">复制</el-button>
       </template>
     </DataTable>
 
@@ -305,24 +302,6 @@ code {
 }
 .broadcast-channel { width: 200px; flex: 0 0 auto; }
 .broadcast-payload { flex: 1 1 auto; min-width: 200px; }
-.payload-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.payload-summary {
-  font-family: 'Consolas', 'Courier New', monospace;
-  font-size: var(--el-font-size-small);
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.payload-actions {
-  display: flex;
-  gap: 2px;
-}
 .detail-content {
   background: var(--el-fill-color-light);
   padding: var(--space-md);
