@@ -285,6 +285,11 @@ func run() {
 			direction := directionForMode(e.ExposeMode)
 			isProvider := localNodeId != "" && e.ProviderNode == localNodeId
 			isExposure := localNodeId != "" && e.ExposureNode == localNodeId
+			if direction == portfwd.DirectionRemote && strings.TrimSpace(e.ExposureNode) == "" {
+				slog.Warn("svcpull: remote 条目缺少 exposure_node，跳过",
+					"service_key", e.ServiceKey, "publisher", publisher)
+				continue
+			}
 			if (direction == portfwd.DirectionLocal && isProvider) ||
 				(direction == portfwd.DirectionRemote && !isExposure) {
 				continue

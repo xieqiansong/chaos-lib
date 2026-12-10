@@ -79,13 +79,19 @@ func (s *ServiceRegistry) ValidateFields() error {
 		return fmt.Errorf("expose_mode 只能为 %s 或 %s", ExposeModeLocal, ExposeModeRemote)
 	}
 	s.ExposureNode = strings.TrimSpace(s.ExposureNode)
-	if s.ExposeMode == ExposeModeRemote && s.ExposureNode == "" {
-		return fmt.Errorf("remote 模式必须填写 exposure_node")
-	}
 	if s.Status == 0 {
 		s.Status = 1
 	}
 	s.GatewayHint = strings.TrimSpace(s.GatewayHint)
+	return nil
+}
+
+// ValidateExposeMode 校验与暴露方式相关的组合约束。
+// 只用于新建：crud 的 BeforeUpdate 只能拿到 patch 之前的旧行，不能据此判断更新后的状态。
+func (s *ServiceRegistry) ValidateExposeMode() error {
+	if s.ExposeMode == ExposeModeRemote && s.ExposureNode == "" {
+		return fmt.Errorf("remote 模式必须填写 exposure_node")
+	}
 	return nil
 }
 

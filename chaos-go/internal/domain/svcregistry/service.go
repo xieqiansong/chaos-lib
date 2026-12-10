@@ -19,6 +19,9 @@ func ValidateForCreate(row *ServiceRegistry) error {
 	if err := row.ValidateFields(); err != nil {
 		return err
 	}
+	if err := row.ValidateExposeMode(); err != nil {
+		return err
+	}
 	exists, err := KeyExists(row.ServiceKey, 0)
 	if err != nil {
 		return fmt.Errorf("校验 service_key 失败: %v", err)
@@ -34,6 +37,9 @@ func ValidateForCreate(row *ServiceRegistry) error {
 }
 
 func ValidateForUpdate(row *ServiceRegistry) error {
+	// crud 的 BeforeUpdate 在应用 patch 之前执行，拿到的是旧行。
+	// 因此这里只做字段格式校验，不做 remote/exposure_node 这类“更新后状态”的约束，
+	// 否则存量数据在补全新字段前会永远无法保存。
 	if err := row.ValidateFields(); err != nil {
 		return err
 	}
