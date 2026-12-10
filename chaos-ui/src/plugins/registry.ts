@@ -11,6 +11,7 @@ const MENU_PLUGIN_ORDER: string[] = [
   'taskplan',
   'project',
   'dashboard',
+  'svcregistry',
   'portfwd',
   'sshconn',
   'filelink',
