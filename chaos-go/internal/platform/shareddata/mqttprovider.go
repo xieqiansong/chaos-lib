@@ -19,7 +19,8 @@ import (
 type MqttProvider struct {
 	*BaseProvider
 
-	cfg config.MqttConfig
+	name string
+	cfg  config.MqttConfig
 
 	nodeIDMu  sync.RWMutex
 	nodeID    string
@@ -54,12 +55,18 @@ type MqttProvider struct {
 	lastError  string
 }
 
-// NewMqttProvider 从配置构造 provider，不启动连接。
+// NewMqttProvider 从配置构造主 broker provider（Name 固定为 "mqtt"），不启动连接。
 // Enable=false 时 Start() 会立即返回 ErrDisabled。
 // NodeID / Encrypt / EncryptKey 统一从 config.shareddata 读（mqtt 旧配置兜底）。
 func NewMqttProvider(cfg config.MqttConfig) *MqttProvider {
+	return NewNamedMqttProvider("mqtt", cfg)
+}
+
+// NewNamedMqttProvider 构造指定 provider 名称的实例，供 mqtt.additional 多 broker 并行使用。
+func NewNamedMqttProvider(name string, cfg config.MqttConfig) *MqttProvider {
 	p := &MqttProvider{
 		BaseProvider: &BaseProvider{},
+		name:         name,
 		cfg:          cfg,
 		done:         make(chan struct{}),
 	}
@@ -75,7 +82,7 @@ func NewMqttProvider(cfg config.MqttConfig) *MqttProvider {
 }
 
 // Name 实现 SyncProvider。
-func (p *MqttProvider) Name() string { return "mqtt" }
+func (p *MqttProvider) Name() string { return p.name }
 
 func (p *MqttProvider) getNodeID() string {
 	p.nodeIDMu.RLock()
@@ -148,7 +155,7 @@ func (p *MqttProvider) Start(ctx context.Context) error {
 		slog.Error("MQTT provider: 无法启动，shareddata.node_id 未配置", "broker", p.cfg.Broker)
 		return ErrNodeIDEmpty
 	}
-	slog.Info("MQTT provider 正在连接 broker（失败会在后台重试）", "broker", p.cfg.Broker)
+	slog.Info("MQTT provider 正在连接 broker（失败会在后台重试）", "provider", p.name, "broker", p.cfg.Broker)
 
 	p.runOnce.Do(func() {
 		go p.watchdog(ctx)
@@ -329,7 +336,7 @@ func (p *MqttProvider) ensureSubscribed(c mqtt.Client) {
 		case err != nil:
 			slog.Warn("MQTT provider: 订阅失败，稍后重试", "err", err)
 		default:
-			slog.Info("MQTT provider: 已订阅")
+			slog.Info("MQTT provider: 已订阅", "provider", p.name)
 		}
 	}()
 }
@@ -370,7 +377,7 @@ func (p *MqttProvider) buildClientOptions(gen uint64) *mqtt.ClientOptions {
 			return
 		}
 		p.resetSubscription()
-		slog.Info("MQTT provider: 已连接")
+		slog.Info("MQTT provider: 已连接", "provider", p.name)
 		p.ensureSubscribed(c)
 	})
 	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
@@ -388,7 +395,11 @@ func (p *MqttProvider) clientID() string {
 	if p.cfg.ClientID != "" {
 		return p.cfg.ClientID
 	}
-	return "chaos-share-" + p.getNodeID()
+	if p.name == "mqtt" {
+		return "chaos-share-" + p.getNodeID()
+	}
+	// 额外 broker 带名称后缀，避免多个 provider 连接同一 broker 时互踢
+	return "chaos-share-" + p.getNodeID() + "-" + p.name
 }
 
 // watchdog 是连接保活循环。ctx 取消或 p.done 关闭时退出。
@@ -500,14 +511,14 @@ func (p *MqttProvider) handleMessage(_ mqtt.Client, msg mqtt.Message) {
 		NodeID:   wm.NodeID,
 		Topic:    channel,
 		Payload:  wm.Payload,
-		Provider: "mqtt",
+		Provider: p.Name(),
 	}
 
 	if err := p.Dispatch(context.Background(), sm); err != nil {
 		slog.Error("MQTT provider: 入站消息分发失败", "err", err)
 		return
 	}
-	slog.Info("MQTT provider: 收到对端消息", "channel", channel, "node", wm.NodeID)
+	slog.Info("MQTT provider: 收到对端消息", "provider", p.name, "channel", channel, "node", wm.NodeID)
 }
 
 func (p *MqttProvider) recordError(msg string) {

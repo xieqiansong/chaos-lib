@@ -116,6 +116,20 @@ type MqttConfig struct {
 	ClientID string `yaml:"client_id"`
 	Username string `yaml:"username"`
 	Password string `yaml:"password"`
+
+	// Additional 额外 broker 列表，与主 broker 并行收发（每个条目注册为独立 provider）。
+	Additional []MqttBrokerConfig `yaml:"additional"`
+}
+
+// MqttBrokerConfig 描述一个额外 broker。
+// 条目存在即启用；Prefix 留空时复用主 broker 的 prefix。
+type MqttBrokerConfig struct {
+	Name     string `yaml:"name"` // provider 名称，留空自动取 mqtt-2、mqtt-3...
+	Broker   string `yaml:"broker"`
+	Prefix   string `yaml:"prefix"`
+	ClientID string `yaml:"client_id"`
+	Username string `yaml:"username"`
+	Password string `yaml:"password"`
 }
 
 // ProviderThrottle 控制某个 Provider 的出站节流频率。

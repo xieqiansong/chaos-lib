@@ -136,8 +136,11 @@ if cfg.Feature.FileLink {
 | `mqtt.password` | broker 密码 | - |
 | `mqtt.encrypt` | 是否启用 AES-256-GCM 载荷加密（true/false） | `false` |
 | `mqtt.encrypt_key` | 32 字节共享密钥（hex 或 base64 均可），**所有节点必须相同**；缺失或无效时 `mqtt.encrypt=true` 仍按明文运行并记错误日志 | - |
+| `mqtt.additional` | 额外 broker 列表，与主 broker 并行收发；每项字段为 `name` / `broker` / `prefix` / `client_id` / `username` / `password`，`name` 留空自动取 `mqtt-2`、`mqtt-3`…，`prefix` 留空复用主 broker | - |
 
 **可用性判定**：`mqtt.enabled=true` 且 `mqtt.broker` 非空，启动时才连接 broker；否则该通道不启用、不发起任何连接，且不影响其余功能启动与运行。
+
+**多 broker 并行**：`mqtt.additional` 中的每个条目都会注册成独立 provider（如 `mqtt-local`），出站广播对每条通道各发一次，入站按 `node_id + topic + payload` 去重；某条通道不可用不影响其他通道。
 
 ### 行为要点
 

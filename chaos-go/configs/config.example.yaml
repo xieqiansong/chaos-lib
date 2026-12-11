@@ -73,6 +73,17 @@ mqtt:
   username: ""                           # 公共 broker 多为匿名，留空
   password: ""
 
+  # 额外 broker：与主 broker 并行收发（每个条目独立注册为 provider）。
+  # name 留空自动取 mqtt-2、mqtt-3...；prefix 留空复用上面的 prefix。
+  # 凭据只写在 configs/config.yaml（已忽略），不要提交真实账号密码。
+  # additional:
+  #   - name: "mqtt-local"
+  #     broker: "tcp://127.0.0.1:30112"
+  #     prefix: ""                       # 留空复用主 broker 的 prefix
+  #     client_id: ""                    # 留空缺省 chaos-share-<nodeID>-<name>
+  #     username: "your_username"
+  #     password: "your_password"
+
 # 数据共享中心（shareddata）—— 多渠道统一的消息收发与存储。
 # Provider 至少配一个即可：MQTT（即时）、Supabase（持久化 + 互传）
 shareddata:

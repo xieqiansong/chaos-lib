@@ -1,6 +1,7 @@
 package shareddata
 
 import (
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -39,8 +40,26 @@ func StartAll() error {
 		defaultSvc = NewService(repo)
 
 		if cfg.Mqtt.Enabled {
-			mqttP := NewMqttProvider(cfg.Mqtt)
-			defaultSvc.Register(mqttP)
+			defaultSvc.Register(NewMqttProvider(cfg.Mqtt))
+			for i, extra := range cfg.Mqtt.Additional {
+				if extra.Broker == "" {
+					slog.Warn("shareddata: mqtt.additional 条目缺少 broker，已跳过", "index", i)
+					continue
+				}
+				name := extra.Name
+				if name == "" {
+					name = fmt.Sprintf("mqtt-%d", i+2)
+				}
+				sub := cfg.Mqtt
+				sub.Broker = extra.Broker
+				sub.ClientID = extra.ClientID
+				sub.Username = extra.Username
+				sub.Password = extra.Password
+				if extra.Prefix != "" {
+					sub.Prefix = extra.Prefix
+				}
+				defaultSvc.Register(NewNamedMqttProvider(name, sub))
+			}
 		} else {
 			slog.Info("shareddata: MQTT provider 已禁用")
 		}
