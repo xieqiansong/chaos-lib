@@ -34,38 +34,39 @@ func DoStatus() {
 	doStatus(ctx)
 }
 
-// SyncAndCheck fires a reconcile and returns whether ruleID ended up running.
+// SyncAndCheck fires a reconcile and returns the daemon's final observed status
+// for ruleID (running, lastErr, reconnects, startedAt).
 // Used by SetForwardStatus to surface daemon-side failures (SSH dial etc.)
 // without the caller needing BuildSyncRequest.
-func SyncAndCheck(ctx context.Context, ruleID int) (running bool, lastErr string) {
+func SyncAndCheck(ctx context.Context, ruleID int) (bool, string, int, int64) {
 	if GlobalClient == nil {
-		return false, ""
+		return false, "", 0, 0
 	}
 	req, err := BuildSyncRequest()
 	if err != nil {
 		slog.Warn("SyncAndCheck: BuildSyncRequest failed", "err", err)
-		return false, ""
+		return false, "", 0, 0
 	}
 	resp, err := GlobalClient.Sync(ctx, req)
 	if err != nil {
 		slog.Warn("SyncAndCheck: daemon sync failed", "err", err)
-		return false, ""
+		return false, "", 0, 0
 	}
 	for _, s := range resp.Skipped {
 		if s.RuleID == ruleID {
-			return false, s.Reason
+			return false, s.Reason, 0, 0
 		}
 	}
 	status, err := GlobalClient.Status(ctx)
 	if err != nil {
-		return false, ""
+		return false, "", 0, 0
 	}
 	for _, s := range status.Rules {
 		if s.RuleID == ruleID {
-			return s.Running, s.LastError
+			return s.Running, s.LastError, s.SSHReconnectCount, s.StartedAt
 		}
 	}
-	return false, ""
+	return false, "", 0, 0
 }
 
 func doSync(ctx context.Context) {
@@ -99,17 +100,21 @@ func doStatus(ctx context.Context) {
 	if db == nil {
 		return
 	}
+	// Build rule_id → last_error map for rules daemon knows about.
+	// Rules absent from daemon snapshot should have last_error cleared.
+	rules := make(map[int]string, len(resp.Rules))
 	for _, s := range resp.Rules {
-		if s.LastError == "" {
-			continue
-		}
-		// Raw SQL — avoid importing portfwd package (prevents import cycle).
+		rules[s.RuleID] = s.LastError
+	}
+	// Always write the observed last_error (including empty = cleared).
+	// Raw SQL — avoid importing portfwd package (prevents import cycle).
+	for ruleID, lastErr := range rules {
 		res := db.Table("port_forwarding").
-			Where("id = ?", s.RuleID).
-			Update("last_error", s.LastError)
+			Where("id = ?", ruleID).
+			Update("last_error", lastErr)
 		if res.Error != nil {
 			slog.Warn("daemon plugin: status writeback failed",
-				"ruleId", s.RuleID, "err", res.Error)
+				"ruleId", ruleID, "err", res.Error)
 		}
 	}
 }

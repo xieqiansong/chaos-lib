@@ -173,7 +173,10 @@ func (pf *PortForwarder) AddForward(ctx context.Context, rule protocol.SyncRule,
 	if dir == protocol.DirectionRemote {
 		listener, err = client.Listen("tcp", listenAddr)
 	} else {
-		listener, err = net.Listen("tcp", listenAddr)
+		// Use ListenConfig with SO_REUSEADDR to avoid Windows TIME_WAIT
+		// on rapid teardown/rebind cycles (e.g. user toggles switch fast).
+		lc := net.ListenConfig{Control: setReuseAddr}
+		listener, err = lc.Listen(pf.ctx, "tcp", listenAddr)
 	}
 	if err != nil {
 		task.cancel()

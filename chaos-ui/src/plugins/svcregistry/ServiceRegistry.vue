@@ -29,8 +29,7 @@ const exposeModeMeta: Record<string, {label: string; tag: string}> = {
 const columns: DataTableColumn[] = [
   {field: 'ServiceKey', title: '服务标识', width: 140, searchable: true},
   {field: 'ServiceName', title: '服务名', width: 170, searchable: true},
-  {field: 'UnifiedPort', title: '统一端口', width: 160, sortable: true,
-    formatter: (row: any) => `${row.ExposeMode === 'remote' ? '0.0.0.0' : '127.0.0.1'}:${row.UnifiedPort}`},
+  {field: 'UnifiedPort', title: '统一端口', width: 100, sortable: true, align: 'center'},
   {field: 'ProviderNode', title: '服务节点（地址）', width: 150, searchable: true},
   {field: 'ExposureNode', title: '暴露节点', width: 140,
     formatter: (row: any) => row.ExposeMode === 'remote' ? (row.ExposureNode || '未填') : '-'},

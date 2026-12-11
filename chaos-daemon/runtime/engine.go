@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"strconv"
+	"sync"
 
 	"chaos-daemon/protocol"
 )
@@ -14,6 +15,7 @@ import (
 // endpoints called by chaos-go over HTTP.
 type Engine struct {
 	Forwarder *PortForwarder
+	mu        sync.Mutex   // serializes Reconcile (not CollectStatuses — read-only)
 }
 
 func NewEngine() *Engine {
@@ -31,6 +33,9 @@ func NewEngine() *Engine {
 // All decisions are made by comparing full rule descriptors — no reliance on
 // prior state (idempotent, safe to call repeatedly).
 func (e *Engine) Reconcile(req protocol.SyncRequest) protocol.SyncResponse {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
 	resp := protocol.SyncResponse{}
 
 	incoming := make(map[int]protocol.SyncRule, len(req.Rules))

@@ -24,22 +24,23 @@ func useDaemon() bool {
 	return daemon.GlobalClient != nil
 }
 
-// runningStatus returns (running, lastError) for a rule.
+// runningStatus returns (running, lastError, reconnects, startedAt) for a rule.
 // Routes to daemon or GlobalPortForwarder based on configuration.
-func runningStatus(ruleID int) (bool, string) {
+func runningStatus(ruleID int) (bool, string, int, int64) {
 	if useDaemon() {
 		resp, err := daemon.GlobalClient.Status(context.Background())
 		if err != nil {
-			return false, ""
+			return false, "", 0, 0
 		}
 		for _, s := range resp.Rules {
 			if s.RuleID == ruleID {
-				return s.Running, s.LastError
+				return s.Running, s.LastError, s.SSHReconnectCount, s.StartedAt
 			}
 		}
-		return false, ""
+		return false, "", 0, 0
 	}
-	return GlobalPortForwarder.Status(ruleID)
+	running, lastErr := GlobalPortForwarder.Status(ruleID)
+	return running, lastErr, 0, 0
 }
 
 func ValidateSshConnForCreate(conn *SshConnection) error {
@@ -174,15 +175,15 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 		if err := SavePortForwarding(rule); err != nil {
 			return nil, fmt.Errorf("更新状态失败: %w", err)
 		}
-		running, reason := daemon.SyncAndCheck(context.Background(), rule.ID)
+		running, reason, reconnects, startedAt := daemon.SyncAndCheck(context.Background(), rule.ID)
 		if enable && !running && reason != "" {
 			// daemon refused to start → rollback DB
 			rule.Status = false
 			SavePortForwarding(rule)
-			out := toPortForwardingResponse(rule, false, reason)
+			out := toPortForwardingResponse(rule, false, reason, 0, 0)
 			return &out, fmt.Errorf("daemon 启动失败: %s", reason)
 		}
-		out := toPortForwardingResponse(rule, running, reason)
+		out := toPortForwardingResponse(rule, running, reason, reconnects, startedAt)
 		return &out, nil
 	}
 
@@ -218,7 +219,7 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 		return nil, fmt.Errorf("更新状态失败: %w", err)
 	}
 	running, lastErr := GlobalPortForwarder.Status(rule.ID)
-	resp := toPortForwardingResponse(rule, running, lastErr)
+	resp := toPortForwardingResponse(rule, running, lastErr, 0, 0)
 	return &resp, nil
 }
 
@@ -243,15 +244,22 @@ func PortForwardingsToResponse(rows []*PortForwarding) any {
 
 		var running bool
 		var lastErr string
+		var reconnects int
+		var startedAt int64
 		if daemonStatuses != nil {
 			if s, ok := daemonStatuses[r.ID]; ok {
 				running = s.Running
 				lastErr = s.LastError
+				reconnects = s.SSHReconnectCount
+				startedAt = s.StartedAt
 			}
+			// daemonStatuses 里没有这条 rule → daemon 认为它没在跑
+			// （可能 daemon 刚启动还没 sync 到，或者 rule status=false 被过滤掉了）
+			// 这种情况 running=false，其他都是零值
 		} else {
 			running, lastErr = GlobalPortForwarder.Status(r.ID)
 		}
-		out = append(out, toPortForwardingResponse(r, running, lastErr))
+		out = append(out, toPortForwardingResponse(r, running, lastErr, reconnects, startedAt))
 	}
 	return out
 }

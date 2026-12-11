@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // 端口转发规则管理界面：配置驱动表格 + 内置 CRUD（参考 StandardData 基线）。
 // 两张表拆为两个界面，本页只管「转发规则」；SSH 连接另见 SshConn.vue。
-// 状态启停走自定义 setStatus 接口（标准 CRUD 之外），经 switch-handler 注入 DataTable。
+// 状态分两段：Status=用户期望（DB，开关控制），Running=实际运行（daemon/runtime 观察）。
 import {computed, onMounted, ref} from 'vue'
 import DataTable from '@/components/DataTable.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {portForwardApi, type PortForward, type PortForwardDirection} from './api'
 import {sshConnApi, type SshConnection} from '@/plugins/sshconn/api'
+
+const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
 
 // 关联 SSH 连接列表：用于表单下拉与列表展示
 const sshConns = ref<SshConnection[]>([])
@@ -61,7 +63,8 @@ const columns: DataTableColumn[] = [
   {field: 'SshConnectionId', title: 'SSH 连接', width: 150,
     formatter: (row: any) =>
       row.Direction === 'direct' ? '—' : (connNameById.value[row.SshConnectionId] || `#${row.SshConnectionId}`)},
-  {field: 'Status', title: '状态', width: 90, type: 'switch'},
+  // 状态列：用 #Status 插槽同时渲染「期望开关」+「实际运行徽标」
+  {field: 'Status', title: '状态', width: 110},
   {field: 'LastError', title: '最近错误', minWidth: 160,
     formatter: (row: any) => row.LastError || '-'},
 ]
@@ -87,21 +90,72 @@ const fields = computed<FormField[]>(() => [
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, placeholder: '可选'},
 ])
 
-// 状态启停：回调返回 Promise，成功后 DataTable 自动刷新并提示
-function onStatusChange(row: PortForward, next: boolean) {
-  return portForwardApi.setStatus(row.ID, next)
+// 状态启停：后端会同步 daemon 的实际运行结果；完成后刷新表格拿到新的 Running 状态
+async function onStatusChange(row: PortForward, next: boolean) {
+  await portForwardApi.setStatus(row.ID, next)
+  tableRef.value?.refresh()
 }
 </script>
 
 <template>
   <div>
     <DataTable
+        ref="tableRef"
         :columns="columns"
         :api="portForwardApi"
         :fields="fields"
         title="端口转发"
         row-key="ID"
-        :switch-handler="onStatusChange"
-    />
+    >
+      <!-- 状态列：期望开关 + 实际运行徽标 -->
+      <template #Status="{ row }">
+        <div class="pf-status-cell">
+          <el-switch
+            :model-value="row.Status"
+            size="small"
+            inline-prompt
+            active-text="开"
+            inactive-text="关"
+            @update:model-value="(v: boolean) => onStatusChange(row, v)"
+          />
+          <el-tag
+            v-if="row.Running"
+            size="small"
+            type="success"
+            effect="light"
+            class="pf-running-tag"
+          >运行中</el-tag>
+          <el-tag
+            v-else-if="row.Status"
+            size="small"
+            type="warning"
+            effect="plain"
+            class="pf-running-tag"
+          >待启动</el-tag>
+          <el-tag
+            v-else
+            size="small"
+            type="info"
+            effect="plain"
+            class="pf-running-tag"
+          >未启动</el-tag>
+        </div>
+      </template>
+    </DataTable>
   </div>
 </template>
+
+<style scoped>
+.pf-status-cell {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pf-running-tag {
+  font-size: 11px;
+  height: 20px;
+  padding: 0 6px;
+}
+</style>
