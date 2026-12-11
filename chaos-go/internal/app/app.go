@@ -23,7 +23,6 @@ import (
 	"chaos-go/internal/framework/config"
 	_ "chaos-go/internal/framework/datacache"
 	_ "chaos-go/internal/framework/dbmonitor"
-	_ "chaos-go/internal/framework/sysconfig"
 	"chaos-go/internal/framework/plugin"
 	"chaos-go/internal/framework/router"
 	"chaos-go/internal/framework/scheduler"

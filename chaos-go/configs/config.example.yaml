@@ -28,15 +28,14 @@ pprof:
 
 # 日志（按天自动轮转，文件名形如 logs/app-2026-12-09.log）
 log:
-  level: "info"           # debug / info / warn / error
+  level: "info"              # debug / info / warn / error
   file_path: "logs/app.log"  # 轮转以该路径为基础，实际写入文件名自动追加 -YYYY-MM-DD
-  to_file: true           # 写入日志文件
-  to_console: true        # 写入控制台
-  retention_days: 15      # 保留最近 N 天的日志，0 或负数 = 不清理
+  to_file: true              # 写入日志文件
+  to_console: true           # 写入控制台
+  retention_days: 15         # 保留最近 N 天的日志，0 或负数 = 不清理
 
 # 功能开关
 feature:
-  file_link: true         # 文件连接功能
   cron_shell: false       # 定时任务「执行命令/脚本」动作总开关（危险能力，按需开启）
 
 # DeepSeek API（可选，用于余额查询 / AI 评分）
@@ -50,23 +49,14 @@ baidu:
 # Lucky STUN 规则同步（仅当 shareddata 可用 + 配置 open_token 时生效）
 lucky:
   open_token: ""
-  sync_interval_sec: 60   # 同步间隔（秒）
-
-# STUN 公网地址同步到端口转发（仅当 shareddata 可用时生效）
-stun:
-  port_forward_sync_interval_sec: 30
 
 # 端口转发 & 服务注册自动建转发
 portfwd:
-  # svcpull 拉取间隔（秒），默认 30
   # 跳板 SSH 连接自动从 ssh_connections 推断（唯一连接或 Host 匹配），无需配置
-  svc_pull_interval_sec: 30
   # chaos-daemon 进程的本地 HTTP 地址；留空 = daemon 集成禁用，fallback 到 GlobalPortForwarder 单体内置
   daemon_addr: ""
 
 # MQTT broker 连接（公共 broker 即可）
-# 注意：node_id / encrypt / encrypt_key 已迁移到 shareddata，
-# MqttConfig 只保留 broker 连接相关的字段。
 mqtt:
   enabled: false
   broker: "tcp://broker.emqx.io:1883"   # 公共 broker：broker.emqx.io / test.mosquitto.org
@@ -76,8 +66,6 @@ mqtt:
   password: ""
 
   # 额外 broker：与主 broker 并行收发（每个条目独立注册为 provider）。
-  # name 留空自动取 mqtt-2、mqtt-3...；prefix 留空复用上面的 prefix。
-  # 凭据只写在 configs/config.yaml（已忽略），不要提交真实账号密码。
   # additional:
   #   - name: "mqtt-local"
   #     broker: "tcp://127.0.0.1:30112"
@@ -87,14 +75,11 @@ mqtt:
   #     password: "your_password"
 
 # 数据共享中心（shareddata）—— 多渠道统一的消息收发与存储。
-# Provider 至少配一个即可：MQTT（即时）、Supabase（持久化 + 互传）
 shareddata:
-  # 模块级共享配置（所有 Provider 共用，迁移自 mqtt.node_id / encrypt / encrypt_key）
-  # 都为空/false 时自动回退到 mqtt.* 旧配置（向后兼容，旧 config 不用改就能跑）
-  node_id: ""                            # 本机唯一标识；留空则用 mqtt.node_id 兜底；还留空则随机生成
+  # 模块级共享配置（所有 Provider 共用）
+  node_id: ""                            # 本机唯一标识，必填；留空则所有 Provider 跳过启动
   encrypt: false                         # 载荷加密开关（AES-256-GCM）；false 表示所有 Provider 明文传输
-  encrypt_key: ""                        # 32 字节 hex 或 base64，所有节点必须相同；留空则回退 mqtt.encrypt_key
-
+  encrypt_key: ""                        # 32 字节 hex 或 base64，所有节点必须相同
   # Per-Provider 出站节流：key 是 provider.Name()
   # min_interval_sec=0 或不配 → 每次 Broadcast 都发（高频，如 MQTT）
   # min_interval_sec>0 → 两次发送间隔不足时跳过该 Provider（丢弃该次，不累积）
@@ -109,11 +94,14 @@ shareddata:
 # 凭据只通过 apikey 请求头传递；新式 key 不是 JWT，放进 Authorization 会被判 Invalid JWT。
 supabase:
   url: "https://your-project-ref.supabase.co"
-  # 后端专用：绕过 RLS，只放本文件，禁止提交
   secret_key: ""
-  # 受 RLS 约束，保留给将来的前端只读场景，后端不使用
   publishable_key: ""
   schema: "public"
   timeout_sec: 15
   # 允许访问的表名清单（逗号分隔字符串或 YAML 列表均可）；留空表示该通道不可用
   tables: []
+
+# 验证码识别服务（Python ddddocr），供 /hello 验证码识别使用
+captcha:
+  ocr_service_url: "http://127.0.0.1:31000"  # OCR 服务根地址；留空默认 http://127.0.0.1:31000
+  timeout_sec: 10                            # 单次识别超时秒数；留空默认 10
