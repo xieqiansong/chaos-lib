@@ -124,7 +124,7 @@ if ($extCopyExit -ge 8) {
 
 # ── 重启服务 ──────────────────────────────────────────────────────────
 $restartSw = [System.Diagnostics.Stopwatch]::StartNew()
-pm2 restart chaos-go
+D:\opt\nvm\v24.21.0\pm2.cmd restart chaos-go
 $restartSeconds = [math]::Round($restartSw.Elapsed.TotalSeconds, 1)
 
 $totalSeconds = [math]::Round($totalSw.Elapsed.TotalSeconds, 1)

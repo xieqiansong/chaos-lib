@@ -9,6 +9,7 @@ import (
 
 	"chaos-go/internal/domain/portfwd"
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/platform/daemon"
 	"chaos-go/internal/platform/shareddata"
 )
 
@@ -112,17 +113,26 @@ func removeSelfStunForward(name string) {
 	if err != nil {
 		return
 	}
-	if running, _ := portfwd.GlobalPortForwarder.Status(rule.ID); running {
-		if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
-			slog.Warn("stunpf: 停止本机 STUN 转发失败", "name", name, "err", err)
-			return
+
+	// legacy: stop in-process; daemon enabled: reconcile picks up deleted row
+	if daemon.GlobalClient == nil {
+		if running, _ := portfwd.GlobalPortForwarder.Status(rule.ID); running {
+			if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
+				slog.Warn("stunpf: 停止本机 STUN 转发失败", "name", name, "err", err)
+				return
+			}
 		}
 	}
+
 	if err := db.Delete(&rule).Error; err != nil {
 		slog.Error("stunpf: 删除本机 STUN 转发失败", "name", name, "err", err)
 		return
 	}
 	slog.Info("stunpf: 已移除本机发布的 STUN 规则对应的转发", "name", name)
+
+	if daemon.GlobalClient != nil {
+		daemon.DoSync()
+	}
 }
 
 func handleEntry(e *stunEntry) {
@@ -210,7 +220,20 @@ func handleEntry(e *stunEntry) {
 		return
 	}
 
-	// 先停旧转发（如果正在跑）
+	if err := db.Save(&rule).Error; err != nil {
+		slog.Error("stunpf: 更新 direct 转发失败", "name", e.Name, "err", err)
+		return
+	}
+	slog.Info("stunpf: direct 转发目标已更新",
+		"name", e.Name, "target", e.PublicHost+":"+strconv.Itoa(publicPort))
+
+	// daemon enabled: reconcile handles teardown + restart; legacy: directly mutate
+	if daemon.GlobalClient != nil {
+		daemon.DoSync()
+		return
+	}
+
+	// legacy path: stop old → save → restart if enabled
 	running, _ := portfwd.GlobalPortForwarder.Status(rule.ID)
 	configuredEnabled := rule.Status
 	if running {
@@ -219,14 +242,6 @@ func handleEntry(e *stunEntry) {
 			return
 		}
 	}
-
-	if err := db.Save(&rule).Error; err != nil {
-		slog.Error("stunpf: 更新 direct 转发失败", "name", e.Name, "err", err)
-		return
-	}
-	slog.Info("stunpf: direct 转发目标已更新",
-		"name", e.Name, "target", e.PublicHost+":"+strconv.Itoa(publicPort), "wasRunning", running)
-
 	if configuredEnabled {
 		if err := portfwd.GlobalPortForwarder.AddForward(nil, &rule, nil, nil); err != nil {
 			slog.Error("stunpf: 重启转发失败", "name", e.Name, "err", err)

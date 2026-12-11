@@ -23,6 +23,7 @@ import (
 	"chaos-go/internal/framework/config"
 	_ "chaos-go/internal/framework/datacache"
 	_ "chaos-go/internal/framework/dbmonitor"
+	_ "chaos-go/internal/framework/sysconfig"
 	"chaos-go/internal/framework/plugin"
 	"chaos-go/internal/framework/router"
 	"chaos-go/internal/framework/scheduler"
@@ -31,6 +32,7 @@ import (
 	_ "chaos-go/internal/platform/stunsync"
 	_ "chaos-go/internal/platform/svcpull"
 	_ "chaos-go/internal/platform/svcpush"
+	_ "chaos-go/internal/platform/daemon"
 	"context"
 	"errors"
 	"io/fs"
@@ -77,6 +79,8 @@ func Run(webFS fs.FS) error {
 
 	quickedit.EnvReadContent = envvar.ReadVirtualContent
 	quickedit.EnvWriteContent = envvar.WriteVirtualContent
+
+	// daemon plugin goroutines will run until process exit; no explicit ctx needed
 
 	if err := plugin.StartAll(regs); err != nil {
 		slog.Error("部分插件启动失败，继续以降级模式运行", "err", err)

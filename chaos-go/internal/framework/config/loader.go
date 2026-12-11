@@ -29,9 +29,10 @@ type AppConfig struct {
 }
 
 // PortfwdConfig 端口转发模块的全局配置。
-// svc_pull_interval_sec 控制 svcpull 轮询间隔；gateway SSH 连接自动从 ssh_connections 推断，无需配置。
+// daemon_addr 留空 = 禁用 daemon 集成，fallback 到 GlobalPortForwarder 单体内置。
 type PortfwdConfig struct {
-	SvcPullIntervalSec int `yaml:"svc_pull_interval_sec"`
+	SvcPullIntervalSec int    `yaml:"svc_pull_interval_sec"`
+	DaemonAddr         string `yaml:"daemon_addr"`
 }
 
 func (c PortfwdConfig) EffectiveSvcPullInterval() int {

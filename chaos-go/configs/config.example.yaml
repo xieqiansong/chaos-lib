@@ -61,6 +61,8 @@ portfwd:
   # svcpull 拉取间隔（秒），默认 30
   # 跳板 SSH 连接自动从 ssh_connections 推断（唯一连接或 Host 匹配），无需配置
   svc_pull_interval_sec: 30
+  # chaos-daemon 进程的本地 HTTP 地址；留空 = daemon 集成禁用，fallback 到 GlobalPortForwarder 单体内置
+  daemon_addr: ""
 
 # MQTT broker 连接（公共 broker 即可）
 # 注意：node_id / encrypt / encrypt_key 已迁移到 shareddata，

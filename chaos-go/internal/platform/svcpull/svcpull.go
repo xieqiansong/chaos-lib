@@ -11,6 +11,7 @@ import (
 	"chaos-go/internal/domain/portfwd"
 	"chaos-go/internal/domain/svcregistry"
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/platform/daemon"
 	"chaos-go/internal/platform/shareddata"
 )
 
@@ -330,20 +331,23 @@ func handleDisabled(p *svcEntry) {
 	if err := db.Where("name = ?", p.ServiceKey).First(&rule).Error; err != nil {
 		return // 本地没有这条，直接跳过
 	}
-	if rule.Status {
-		running, _ := portfwd.GlobalPortForwarder.Status(rule.ID)
-		if running {
-			if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
-				slog.Warn("svcpull: 停止旧转发失败", "service_key", p.ServiceKey, "err", err)
-				return
-			}
+	if !rule.Status {
+		return
+	}
+	rule.Status = false
+	if err := db.Save(&rule).Error; err != nil {
+		slog.Error("svcpull: 禁用转发规则失败", "service_key", p.ServiceKey, "err", err)
+		return
+	}
+	slog.Info("svcpull: 已禁用过期转发", "service_key", p.ServiceKey)
+
+	// daemon enabled: reconcile picks up disabled rule from DB; legacy: stop in-process forwarder
+	if daemon.GlobalClient != nil {
+		daemon.DoSync()
+	} else if running, _ := portfwd.GlobalPortForwarder.Status(rule.ID); running {
+		if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
+			slog.Warn("svcpull: 停止旧转发失败", "service_key", p.ServiceKey, "err", err)
 		}
-		rule.Status = false
-		if err := db.Save(&rule).Error; err != nil {
-			slog.Error("svcpull: 禁用转发规则失败", "service_key", p.ServiceKey, "err", err)
-			return
-		}
-		slog.Info("svcpull: 已禁用过期转发", "service_key", p.ServiceKey)
 	}
 }
 
@@ -429,15 +433,6 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 		return
 	}
 
-	// 有运行中的转发 → 先停
-	running, _ := portfwd.GlobalPortForwarder.Status(rule.ID)
-	if running {
-		if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
-			slog.Warn("svcpull: 停止旧转发失败", "service_key", p.ServiceKey, "err", err)
-			return
-		}
-	}
-
 	if err := db.Save(&rule).Error; err != nil {
 		slog.Error("svcpull: 更新转发规则失败", "service_key", p.ServiceKey, "err", err)
 		return
@@ -446,7 +441,20 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 		"service_key", p.ServiceKey, "listen", fmt.Sprintf("%s:%d", rule.BindAddress, rule.Port),
 		"target", fmt.Sprintf("%s:%d", rule.TargetHost, rule.TargetPort))
 
-	// 重启
+	// daemon enabled: reconcile handles teardown + restart; legacy: directly mutate
+	if daemon.GlobalClient != nil {
+		daemon.DoSync()
+		return
+	}
+
+	// legacy path: stop old → restart
+	running, _ := portfwd.GlobalPortForwarder.Status(rule.ID)
+	if running {
+		if err := portfwd.GlobalPortForwarder.RemoveForward(rule.ID); err != nil {
+			slog.Warn("svcpull: 停止旧转发失败", "service_key", p.ServiceKey, "err", err)
+			return
+		}
+	}
 	if rule.Status {
 		conn, lerr := portfwd.FindSshConnByID(rule.SshConnectionId)
 		if lerr != nil {

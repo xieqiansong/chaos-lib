@@ -1,10 +1,13 @@
 package portfwd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+
+	"chaos-go/internal/platform/daemon"
 )
 
 var (
@@ -13,6 +16,31 @@ var (
 	ErrConnRequired   = errors.New("portfwd: SSH 连接不存在，无法启动")
 	ErrInvalidRule    = errors.New("portfwd: 转发规则不合法")
 )
+
+// useDaemon reports whether chaos-daemon is enabled and reachable.
+// When true, chaos-go delegates runtime decisions to the daemon and only
+// touches the DB; when false, the legacy GlobalPortForwarder path is used.
+func useDaemon() bool {
+	return daemon.GlobalClient != nil
+}
+
+// runningStatus returns (running, lastError) for a rule.
+// Routes to daemon or GlobalPortForwarder based on configuration.
+func runningStatus(ruleID int) (bool, string) {
+	if useDaemon() {
+		resp, err := daemon.GlobalClient.Status(context.Background())
+		if err != nil {
+			return false, ""
+		}
+		for _, s := range resp.Rules {
+			if s.RuleID == ruleID {
+				return s.Running, s.LastError
+			}
+		}
+		return false, ""
+	}
+	return GlobalPortForwarder.Status(ruleID)
+}
 
 func ValidateSshConnForCreate(conn *SshConnection) error {
 	return conn.validateForSave(true)
@@ -90,14 +118,31 @@ func PreparePortForwardForCreate(pf *PortForwarding) error {
 	return ValidatePortForward(pf)
 }
 
+// GuardPortForwardUpdate blocks edits to a running rule when using the legacy
+// single-process GlobalPortForwarder. When daemon is enabled this check is
+// skipped because runtime ownership has moved to daemon.
 func GuardPortForwardUpdate(pf *PortForwarding) error {
+	if useDaemon() {
+		return ValidatePortForward(pf)
+	}
 	if running, _ := GlobalPortForwarder.Status(pf.ID); running {
 		return fmt.Errorf("该转发正在运行，请先停止后再修改")
 	}
 	return ValidatePortForward(pf)
 }
 
+// StopPortForwardOnDelete tears down a rule before deleting it.
+// daemon mode: mark DB as disabled → trigger reconcile → caller finishes DB delete
+// legacy mode: GlobalPortForwarder.RemoveForward → caller finishes DB delete
 func StopPortForwardOnDelete(pf *PortForwarding) error {
+	if useDaemon() {
+		pf.Status = false
+		if err := SavePortForwarding(pf); err != nil {
+			return fmt.Errorf("更新转发状态失败: %v", err)
+		}
+		daemon.DoSync()
+		return nil
+	}
 	if running, _ := GlobalPortForwarder.Status(pf.ID); running {
 		if err := GlobalPortForwarder.RemoveForward(pf.ID); err != nil {
 			return fmt.Errorf("停止端口转发失败: %v", err)
@@ -106,6 +151,10 @@ func StopPortForwardOnDelete(pf *PortForwarding) error {
 	return nil
 }
 
+// SetForwardStatus toggles one rule's enabled state.
+//
+// daemon mode: write DB + trigger reconcile + check result.
+// legacy mode: directly AddForward / RemoveForward on GlobalPortForwarder.
 func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 	rule, err := FindPortForwardingByID(id)
 	if err != nil {
@@ -114,6 +163,30 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 	if err := rule.normalize(); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidRule, err)
 	}
+
+	if useDaemon() {
+		if enable && rule.Direction != DirectionDirect {
+			if _, err := FindSshConnByID(rule.SshConnectionId); err != nil {
+				return nil, ErrConnRequired
+			}
+		}
+		rule.Status = enable
+		if err := SavePortForwarding(rule); err != nil {
+			return nil, fmt.Errorf("更新状态失败: %w", err)
+		}
+		running, reason := daemon.SyncAndCheck(context.Background(), rule.ID)
+		if enable && !running && reason != "" {
+			// daemon refused to start → rollback DB
+			rule.Status = false
+			SavePortForwarding(rule)
+			out := toPortForwardingResponse(rule, false, reason)
+			return &out, fmt.Errorf("daemon 启动失败: %s", reason)
+		}
+		out := toPortForwardingResponse(rule, running, reason)
+		return &out, nil
+	}
+
+	// --- legacy path ---
 	running, _ := GlobalPortForwarder.Status(rule.ID)
 	if enable {
 		if running {
@@ -149,20 +222,42 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 	return &resp, nil
 }
 
+// PortForwardingsToResponse converts DB rows → API response.
+// daemon mode: queries daemon for runtime state.
 func PortForwardingsToResponse(rows []*PortForwarding) any {
 	out := make([]PortForwardingResponse, 0, len(rows))
-	for _, r := range rows {
 
+	var daemonStatuses map[int]daemon.RuleStatus
+	if useDaemon() {
+		resp, err := daemon.GlobalClient.Status(context.Background())
+		if err == nil {
+			daemonStatuses = make(map[int]daemon.RuleStatus, len(resp.Rules))
+			for _, s := range resp.Rules {
+				daemonStatuses[s.RuleID] = s
+			}
+		}
+	}
+
+	for _, r := range rows {
 		_ = r.normalize()
-		running, lastErr := GlobalPortForwarder.Status(r.ID)
+
+		var running bool
+		var lastErr string
+		if daemonStatuses != nil {
+			if s, ok := daemonStatuses[r.ID]; ok {
+				running = s.Running
+				lastErr = s.LastError
+			}
+		} else {
+			running, lastErr = GlobalPortForwarder.Status(r.ID)
+		}
 		out = append(out, toPortForwardingResponse(r, running, lastErr))
 	}
 	return out
 }
 
-// PruneAutoForwards 清理指定来源下已不在注册表快照中的自动转发规则。
-// keepNames 为快照里仍存在的 service_key；不在其中的规则会先停隧道再删除。
-// 只处理 svcreg: 前缀的来源，手动规则不受影响。
+// PruneAutoForwards cleans up auto-generated forwarding rules whose source
+// is no longer in the authoritative registry snapshot.
 func PruneAutoForwards(source string, keepNames []string) (int, error) {
 	if !strings.HasPrefix(source, SourceServiceRegistryPrefix) {
 		return 0, nil
@@ -181,6 +276,22 @@ func PruneAutoForwards(source string, keepNames []string) (int, error) {
 		if _, ok := keep[rules[i].Name]; ok {
 			continue
 		}
+		if useDaemon() {
+			rules[i].Status = false
+			if err := SavePortForwarding(&rules[i]); err != nil {
+				slog.Error("portfwd: 标记自动转发禁用失败",
+					"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
+				continue
+			}
+			if err := DeletePortForwarding(&rules[i]); err != nil {
+				slog.Error("portfwd: 删除自动转发失败",
+					"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
+				continue
+			}
+			removed++
+			continue
+		}
+		// legacy
 		if running, _ := GlobalPortForwarder.Status(rules[i].ID); running {
 			if err := GlobalPortForwarder.RemoveForward(rules[i].ID); err != nil {
 				slog.Warn("portfwd: 停止待清理的自动转发失败",
@@ -194,6 +305,10 @@ func PruneAutoForwards(source string, keepNames []string) (int, error) {
 			continue
 		}
 		removed++
+	}
+
+	if removed > 0 && useDaemon() {
+		daemon.DoSync()
 	}
 	return removed, nil
 }
