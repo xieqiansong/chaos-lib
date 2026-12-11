@@ -132,15 +132,14 @@ func GuardPortForwardUpdate(pf *PortForwarding) error {
 	return ValidatePortForward(pf)
 }
 
-// StopPortForwardOnDelete tears down a rule before deleting it.
-// daemon mode: mark DB as disabled → trigger reconcile → caller finishes DB delete
-// legacy mode: GlobalPortForwarder.RemoveForward → caller finishes DB delete
+// StopPortForwardOnDelete tears down a rule after it has been (soft-)deleted from DB.
+//
+// 注意：crud delete 现在会先 Commit 再调 AfterDelete，这里已经不在事务内了。
+// daemon 模式：DB 已删 → DoSync 感知不到这条 rule → daemon 自动从 runtime 移除转发
+// legacy 模式：直接停进程内转发
 func StopPortForwardOnDelete(pf *PortForwarding) error {
 	if useDaemon() {
-		pf.Status = false
-		if err := SavePortForwarding(pf); err != nil {
-			return fmt.Errorf("更新转发状态失败: %v", err)
-		}
+		// 软删已落库，daemon 下次全量同步时这条 rule 就会消失；立即触发一次 DoSync 加速生效
 		daemon.DoSync()
 		return nil
 	}

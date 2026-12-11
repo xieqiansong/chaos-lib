@@ -3,9 +3,10 @@ package config
 import (
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
+	"strings"
 	"time"
 
 	"github.com/glebarez/sqlite"
@@ -23,13 +24,13 @@ func privateConnectDB() (*gorm.DB, error) {
 	var dialector gorm.Dialector
 	switch cfg.Database.Type {
 	case "sqlite":
-
 		if dir := filepath.Dir(dsn); dir != "" && dir != "." {
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				return nil, fmt.Errorf("failed to create sqlite dir: %v", err)
 			}
 		}
-		dialector = sqlite.Open(dsn)
+		// 把 PRAGMA 注入 DSN，每个新连接建立时自动执行（所有 MaxOpenConns 产生的连接都生效）
+		dialector = sqlite.Open(buildSQLiteDSN(dsn, sqlitePragmas()))
 	default:
 		dialector = postgres.Open(dsn)
 	}
@@ -47,35 +48,9 @@ func privateConnectDB() (*gorm.DB, error) {
 	}
 
 	if cfg.Database.Type == "sqlite" {
-
-		sqlDB.SetMaxOpenConns(2) // WAL 下单连接写 + 第二连接读/兜底，避免 HTTP handler 被后台任务长持锁
+		// WAL 下支持多读 + 单写，2 个连接足够；DELETE 模式下单写者也只需要 2
+		sqlDB.SetMaxOpenConns(2)
 		sqlDB.SetMaxIdleConns(2)
-
-		// journal_mode：Windows 保持 DELETE（pm2/fork 场景 WAL 临时文件锁不稳），
-		// 其余 OS（Linux / macOS / Termux Android）启用 WAL，读写并发、持锁更短
-		journalMode := "DELETE"
-		synchronous := "FULL"
-		if runtime.GOOS != "windows" {
-			journalMode = "WAL"
-			synchronous = "NORMAL" // WAL 下 NORMAL 已足够安全，写性能更好
-		}
-		if _, err := sqlDB.Exec(fmt.Sprintf("PRAGMA journal_mode=%s", journalMode)); err != nil {
-			slog.Warn("设置 SQLite journal_mode 失败", "mode", journalMode, "err", err)
-		}
-		if _, err := sqlDB.Exec(fmt.Sprintf("PRAGMA synchronous=%s", synchronous)); err != nil {
-			slog.Warn("设置 SQLite synchronous 失败", "mode", synchronous, "err", err)
-		}
-		// busy_timeout：锁冲突时等待 5 秒再返回 SQLITE_BUSY，避免 Termux/慢 IO 下瞬时锁导致请求卡死
-		if _, err := sqlDB.Exec("PRAGMA busy_timeout=5000"); err != nil {
-			slog.Warn("设置 SQLite busy_timeout 失败", "err", err)
-		}
-		// 临时表放内存，避免在受限环境下打开临时目录失败
-		if _, err := sqlDB.Exec("PRAGMA temp_store=MEMORY"); err != nil {
-			slog.Warn("设置 SQLite temp_store 失败", "err", err)
-		}
-		if _, err := sqlDB.Exec("PRAGMA foreign_keys=ON"); err != nil {
-			slog.Warn("开启 SQLite 外键失败", "err", err)
-		}
 	} else {
 		sqlDB.SetMaxOpenConns(32)
 		sqlDB.SetMaxIdleConns(8)
@@ -83,6 +58,41 @@ func privateConnectDB() (*gorm.DB, error) {
 	}
 
 	return db, nil
+}
+
+// sqlitePragmas 返回要施加到所有 SQLite 连接的 PRAGMA 列表。
+// 通过 DSN _pragma= 参数注入（而非 sqlDB.Exec），确保 MaxOpenConns 产生的每个新连接都自动执行。
+func sqlitePragmas() []string {
+	return []string{
+		"journal_mode=WAL",   // WAL 支持多读 + 单写，比 DELETE 模式锁冲突少得多（daemon 已是独立进程，无 fork 问题）
+		"synchronous=NORMAL", // WAL 下 NORMAL 足够安全，写性能更好
+		"busy_timeout=10000", // 锁冲突时等待 10 秒再返回 SQLITE_BUSY
+		"temp_store=MEMORY",  // 临时表放内存，避免受限环境临时目录问题
+		"foreign_keys=ON",    // 启用外键约束
+	}
+}
+
+// buildSQLiteDSN 在原始 DSN 上追加 _pragma 参数，每个 PRAGMA 对应一个 _pragma=key(value) 查询参数。
+// glebarez/sqlite 驱动识别此格式，连接建立时逐条执行。
+func buildSQLiteDSN(path string, pragmas []string) string {
+	if len(pragmas) == 0 {
+		return path
+	}
+	sep := "?"
+	if strings.ContainsRune(path, '?') {
+		sep = "&"
+	}
+	var b strings.Builder
+	b.WriteString(path)
+	b.WriteString(sep)
+	for i, p := range pragmas {
+		if i > 0 {
+			b.WriteByte('&')
+		}
+		b.WriteString("_pragma=")
+		b.WriteString(url.QueryEscape(p))
+	}
+	return b.String()
 }
 
 func AutoMigrate(db *gorm.DB, dst ...interface{}) error {

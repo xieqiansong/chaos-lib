@@ -301,15 +301,15 @@ func (h *handler[T]) deleteAction(c *web.Context) {
 		fail(c, http.StatusInternalServerError, "删除失败: "+err.Error())
 		return
 	}
-	if err := h.runHook(h.opts.AfterDelete, &ptr); err != nil {
-		tx.Rollback()
-		fail(c, http.StatusBadRequest, err)
-		return
-	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
 		fail(c, http.StatusInternalServerError, "删除失败: "+err.Error())
 		return
+	}
+	// AfterDelete 放到 Commit 之后：hook 是副作用（停 daemon 转发 / 清理关联资源），
+	// 不应该在持锁的事务内独立写 DB，否则 SQLite 单写锁下极易 SQLITE_BUSY。
+	if err := h.runHook(h.opts.AfterDelete, &ptr); err != nil {
+		slog.Warn("crud delete: AfterDelete hook failed (post-commit, cannot rollback)", "err", err)
 	}
 	renv.Success(c, nil)
 }
