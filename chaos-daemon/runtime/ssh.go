@@ -8,13 +8,17 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/crypto/ssh"
 	"chaos-daemon/protocol"
+	"golang.org/x/crypto/ssh"
 )
 
-// dialTimeout is the upper bound of a single TCP connect + SSH handshake.
-// Local LAN SSH should complete well within this.
-const dialTimeout = 3 * time.Second
+const (
+	// dialTimeout 是 TCP 建连的上界。
+	dialTimeout = 3 * time.Second
+	// handshakeTimeout 是 SSH 握手（等待对端 banner / 密钥交换）的上界。
+	// 目标端口可能只接受 TCP 却永远不发 banner，没有该超时会永久阻塞。
+	handshakeTimeout = 5 * time.Second
+)
 
 // dialSSH opens a new SSH client from a pure credential snapshot.
 // No dependency on chaos-go's framework, DB, or config — only stdlib
@@ -41,7 +45,7 @@ func dialSSH(ctx context.Context, cred *protocol.SSHCredential) (*ssh.Client, er
 	addr := net.JoinHostPort(cred.Host, strconv.Itoa(cred.Port))
 
 	// net.Dialer.DialContext lets us cancel the TCP phase
-	dialer := &net.Dialer{}
+	dialer := &net.Dialer{Timeout: dialTimeout}
 	netConn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("tcp connect %s: %v", addr, err)
@@ -52,6 +56,10 @@ func dialSSH(ctx context.Context, cred *protocol.SSHCredential) (*ssh.Client, er
 		Auth:            auths,
 		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 	}
+
+	// 握手阶段同样需要上界：仅靠 ctx 只能覆盖“调用方显式取消”的情况，
+	// 而 Reconcile / reconnect 传的是不会过期的 context。
+	_ = netConn.SetDeadline(time.Now().Add(handshakeTimeout))
 
 	// ssh.NewClientConn does not accept ctx — wrap in goroutine + select
 	type result struct {
@@ -75,7 +83,12 @@ func dialSSH(ctx context.Context, cred *protocol.SSHCredential) (*ssh.Client, er
 		netConn.Close()
 		return nil, ctx.Err()
 	case r := <-done:
-		return r.client, r.err
+		if r.err != nil {
+			return nil, r.err
+		}
+		// 握手成功后必须清掉 deadline，否则会中断后续隧道数据转发。
+		_ = netConn.SetDeadline(time.Time{})
+		return r.client, nil
 	}
 }
 
@@ -115,7 +128,3 @@ func sshAddr(cred *protocol.SSHCredential) string {
 	}
 	return net.JoinHostPort(cred.Host, strconv.Itoa(port))
 }
-
-// Ensure unused import is kept (time is referenced via dialTimeout comment, but
-// we also use time indirectly through context-based timeouts — keep for clarity).
-var _ = time.Second

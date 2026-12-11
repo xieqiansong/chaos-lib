@@ -2,20 +2,27 @@ package runtime
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"chaos-daemon/protocol"
 )
+
+// reconcileDialTimeout 是单条规则在 reconcile 期间建立 SSH 连接的上界。
+// 没有它时，一条卡死的握手会一直持有 Engine.mu，导致 /sync 永久无响应。
+const reconcileDialTimeout = 5 * time.Second
 
 // Engine is the daemon's top-level coordinator.
 // It owns the GlobalPortForwarder and handles the full-reconcile / status
 // endpoints called by chaos-go over HTTP.
 type Engine struct {
 	Forwarder *PortForwarder
-	mu        sync.Mutex   // serializes Reconcile (not CollectStatuses — read-only)
+	mu        sync.Mutex // serializes Reconcile (not CollectStatuses — read-only)
 }
 
 func NewEngine() *Engine {
@@ -54,13 +61,14 @@ func (e *Engine) Reconcile(req protocol.SyncRequest) protocol.SyncResponse {
 	}
 
 	// Phase 2: add or update incoming rules
+	failedSSH := make(map[string]bool) // 同一批 reconcile 内已确认不可用的 SSH 连接
 	for id, rule := range incoming {
 		resp.Accepted++
 
 		running, _ := e.Forwarder.Status(id)
 		if !running {
 			// Fresh add
-			if err := e.Forwarder.AddForward(context.Background(), rule, nil); err != nil {
+			if err := e.addRule(rule, failedSSH); err != nil {
 				resp.Skipped = append(resp.Skipped, protocol.SkippedRule{RuleID: id, Reason: err.Error()})
 				slog.Warn("reconcile: add failed", "ruleId", id, "err", err)
 				continue
@@ -73,7 +81,7 @@ func (e *Engine) Reconcile(req protocol.SyncRequest) protocol.SyncResponse {
 		task := current[id]
 		if task == nil {
 			// Status() reported true but snapshot lookup missed — defensive restart
-			if err := e.Forwarder.AddForward(context.Background(), rule, nil); err != nil {
+			if err := e.addRule(rule, failedSSH); err != nil {
 				resp.Skipped = append(resp.Skipped, protocol.SkippedRule{RuleID: id, Reason: err.Error()})
 			} else {
 				resp.Added++
@@ -86,7 +94,7 @@ func (e *Engine) Reconcile(req protocol.SyncRequest) protocol.SyncResponse {
 				"ruleId", id, "dir", task.direction,
 				"was", summarizeTask(task), "now", summarizeRule(rule))
 			e.Forwarder.RemoveForward(id)
-			if err := e.Forwarder.AddForward(context.Background(), rule, nil); err != nil {
+			if err := e.addRule(rule, failedSSH); err != nil {
 				resp.Skipped = append(resp.Skipped, protocol.SkippedRule{RuleID: id, Reason: err.Error()})
 				slog.Warn("reconcile: restart failed", "ruleId", id, "err", err)
 			} else {
@@ -96,6 +104,35 @@ func (e *Engine) Reconcile(req protocol.SyncRequest) protocol.SyncResponse {
 	}
 
 	return resp
+}
+
+// addRule starts one rule with a bounded dial window.
+// 同一批中一旦某条 SSH 连接握手失败，后续共用该连接的规则直接跳过，
+// 避免 N 条规则各等一个超时、把 /sync 拖到客户端超时之外。
+func (e *Engine) addRule(rule protocol.SyncRule, failedSSH map[string]bool) error {
+	key := ""
+	if rule.SSH != nil {
+		key = sshKey(rule.SSH)
+		if failedSSH[key] {
+			return fmt.Errorf("同批 SSH 连接不可用（%s），跳过", sshAddr(rule.SSH))
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), reconcileDialTimeout)
+	defer cancel()
+
+	if err := e.Forwarder.AddForward(ctx, rule, nil); err != nil {
+		if key != "" && strings.Contains(err.Error(), "SSH dial") {
+			failedSSH[key] = true
+		}
+		return err
+	}
+	return nil
+}
+
+// sshKey identifies one SSH credential so rules sharing it share the failure state.
+func sshKey(cred *protocol.SSHCredential) string {
+	return sshAddr(cred) + "|" + cred.Username + "|" + cred.AuthType
 }
 
 // CollectStatuses snapshots every running rule's observed state.

@@ -175,11 +175,15 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 			return nil, fmt.Errorf("更新状态失败: %w", err)
 		}
 		running, reason, reconnects, startedAt := daemon.SyncAndCheck(context.Background(), rule.ID)
-		if enable && !running && reason != "" {
-			// daemon refused to start → rollback DB
+		if enable && !running {
+			// daemon 没有把规则跑起来：reason != "" 是明确拒绝（端口占用 / SSH 失败等），
+			// reason == "" 说明 sync 或 status 请求本身失败（daemon 卡死 / 不可达）。
 			rule.Status = false
 			SavePortForwarding(rule)
 			out := toPortForwardingResponse(rule, false, reason, 0, 0)
+			if reason == "" {
+				return &out, fmt.Errorf("daemon 未响应，端口转发未启动（请检查 chaos-daemon 是否正常）")
+			}
 			return &out, fmt.Errorf("daemon 启动失败: %s", reason)
 		}
 		out := toPortForwardingResponse(rule, running, reason, reconnects, startedAt)
@@ -228,6 +232,7 @@ func PortForwardingsToResponse(rows []*PortForwarding) any {
 	out := make([]PortForwardingResponse, 0, len(rows))
 
 	var daemonStatuses map[int]daemon.RuleStatus
+	var daemonStatusErr error
 	if useDaemon() {
 		resp, err := daemon.GlobalClient.Status(context.Background())
 		if err == nil {
@@ -235,6 +240,8 @@ func PortForwardingsToResponse(rows []*PortForwarding) any {
 			for _, s := range resp.Rules {
 				daemonStatuses[s.RuleID] = s
 			}
+		} else {
+			daemonStatusErr = err
 		}
 	}
 
@@ -255,6 +262,10 @@ func PortForwardingsToResponse(rows []*PortForwarding) any {
 			// daemonStatuses 里没有这条 rule → daemon 认为它没在跑
 			// （可能 daemon 刚启动还没 sync 到，或者 rule status=false 被过滤掉了）
 			// 这种情况 running=false，其他都是零值
+		} else if daemonStatusErr != nil {
+			// daemon 不可达时必须显式回写错误，不能静默回退到 legacy。
+			// 否则 UI 只会看到 Running=false + 空错误，完全无法定位问题。
+			lastErr = fmt.Sprintf("daemon 状态获取失败: %v", daemonStatusErr)
 		} else {
 			running, lastErr = GlobalPortForwarder.Status(r.ID)
 		}
