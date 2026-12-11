@@ -73,10 +73,14 @@ func directionForMode(mode string) string {
 
 // bindAddressForMode 自动规则的监听地址：本地转发只听 loopback；远程转发暴露到 SSH 服务器所有网卡。
 func bindAddressForMode(direction string) string {
-	if direction == portfwd.DirectionRemote {
-		return "0.0.0.0"
+	switch direction {
+	case portfwd.DirectionRemote:
+		return portfwd.DefaultRemoteBindAddress
+	case portfwd.DirectionDirect:
+		return portfwd.DefaultDirectBindAddress
+	default:
+		return portfwd.DefaultLocalBindAddress
 	}
-	return "127.0.0.1"
 }
 
 // resolveGatewaySshIdFor 选择隧道使用的 SSH 连接。
@@ -418,8 +422,8 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 		rule.Direction = direction
 		rule.BindAddress = bindAddress
 		needUpdate = true
-	} else if direction == portfwd.DirectionRemote && strings.TrimSpace(rule.BindAddress) != bindAddress {
-		// 远程转发固定暴露到 SSH 服务器所有网卡
+	} else if strings.TrimSpace(rule.BindAddress) != bindAddress {
+		// 自动来源规则强制对齐监听地址（local/direct=0.0.0.0 全网卡；remote=127.0.0.1 仅本机）
 		rule.BindAddress = bindAddress
 		needUpdate = true
 	}
