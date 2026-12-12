@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"chaos-go/internal/domain/svcregistry"
@@ -90,18 +91,49 @@ func PushBundleForLocalNode() error {
 }
 
 // PushAll 全量推送：本机权威存储的全部服务 → 一条 bundle。
+// 串行化执行：定时任务与变更触发的推送共用同一把锁，避免并发写 shared_messages。
 func PushAll() {
+	pushMu.Lock()
+	defer pushMu.Unlock()
 	if err := PushBundleForLocalNode(); err != nil {
 		slog.Warn("svcpush: 全量推送失败", "err", err)
 	}
 }
 
-// OnRegistryChange registry 任意变更后，重推整条 bundle。
+// OnRegistryChange registry 任意变更后，异步重推整条 bundle。
+// 不能同步推送：推送链路会写 shared_messages，而变更请求可能仍在事务上下文里，
+// SQLite 单写锁下会互等；网络 IO 也不应该阻塞接口响应。
+// 用单协程 + 1 容量信号合并短时间内的多次变更，避免并发推送乱序或堆积 goroutine。
 func OnRegistryChange(changed *svcregistry.ServiceRegistry, action string) {
-	slog.Debug("svcpush: registry 变更，重推整条 bundle",
+	slog.Debug("svcpush: registry 变更，排队重推整条 bundle",
 		"action", action, "service_key", changed.ServiceKey)
-	if err := PushBundleForLocalNode(); err != nil {
-		slog.Warn("svcpush: 推送变更失败", "err", err)
+	triggerPush()
+}
+
+var (
+	pushOnce   sync.Once
+	pushSignal = make(chan struct{}, 1)
+	pushMu     sync.Mutex
+)
+
+func triggerPush() {
+	pushOnce.Do(func() { go pushLoop() })
+	select {
+	case pushSignal <- struct{}{}:
+	default: // 已有待处理信号，本次变更合并进那一轮推送
+	}
+}
+
+func pushLoop() {
+	for range pushSignal {
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("svcpush: 推送 panic", "panic", r)
+				}
+			}()
+			PushAll()
+		}()
 	}
 }
 

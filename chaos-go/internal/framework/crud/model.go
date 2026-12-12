@@ -37,6 +37,8 @@ type Opts[T any] struct {
 	// BeforeUpdate 在事务外执行，可自由做 DB 查询 / 校验（GORM 事务内不能用主连接开隐式事务）
 	BeforeUpdate func(row *T) error
 
+	// AfterCreate / AfterUpdate / AfterDelete 均在事务 Commit 之后执行，只能做副作用操作
+	// （写库、发消息等），不能用于回滚；hook 出错只记录日志。
 	AfterCreate func(row *T) error
 	AfterUpdate func(row *T) error
 	AfterDelete func(row *T) error

@@ -191,17 +191,19 @@ func (h *handler[T]) createAction(c *web.Context) {
 		fail(c, http.StatusInternalServerError, "创建失败: "+err.Error())
 		return
 	}
-	if err := h.runHook(h.opts.AfterCreate, ptr); err != nil {
-		tx.Rollback()
-		fail(c, http.StatusBadRequest, err)
-		return
-	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
 		fail(c, http.StatusInternalServerError, "创建失败: "+err.Error())
 		return
 	}
 	slog.Debug("crud create: tx finished", "begin_ms", txBeginMs, "total_ms", time.Since(txStart).Milliseconds())
+
+	// 3. AfterCreate 放到 Commit 之后，只能做副作用操作。
+	// hook 内可能独立写 DB（如 shareddata 落库）或做网络 IO，留在事务内会与 SQLite 单写锁互等，
+	// 且连接池很小时会因嵌套取连接直接挂起。
+	if err := h.runHook(h.opts.AfterCreate, ptr); err != nil {
+		slog.Warn("crud create: AfterCreate hook failed (post-commit, cannot rollback)", "err", err)
+	}
 	renv.Success(c, h.viewOne(ptr))
 }
 
@@ -326,14 +328,14 @@ func (h *handler[T]) batchCreateAction(c *web.Context) {
 		fail(c, http.StatusBadRequest, "items 为空")
 		return
 	}
-	tx := config.GetDB().Begin()
+	// BeforeCreate 按契约在事务外执行，可自由查 DB；放进事务会与 SQLite 单写锁互等
 	for i := range req.Items {
 		if err := h.runHook(h.opts.BeforeCreate, &req.Items[i]); err != nil {
-			tx.Rollback()
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
 	}
+	tx := config.GetDB().Begin()
 	if err := tx.Create(&req.Items).Error; err != nil {
 		tx.Rollback()
 		fail(c, http.StatusInternalServerError, "批量创建失败: "+err.Error())
