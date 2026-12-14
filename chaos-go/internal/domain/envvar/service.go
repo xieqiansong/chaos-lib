@@ -368,5 +368,8 @@ func WriteAllEnvToSystem(snap *EnvSnapshot) (warnings []string, err error) {
 	if w := applyScope(EnvScopeUser, cloneMap(snap.User), originalUser); len(w) > 0 {
 		warnings = append(warnings, fmt.Sprintf("用户级变量写入失败: %v", w))
 	}
+	if bcErr := tools.BroadcastEnvironmentChange(); bcErr != nil {
+		warnings = append(warnings, fmt.Sprintf("广播环境变更失败: %v", bcErr))
+	}
 	return warnings, nil
 }
