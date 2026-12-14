@@ -5,10 +5,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 )
 
@@ -56,15 +54,13 @@ func clearReadOnly(root string) {
 }
 
 func rmdirWindows(path string) error {
-
-	_, _ = exec.Command("cmd", "/c", "attrib", "-R", "-H", "-S", "/S", "/D", path).CombinedOutput()
-
-	out, err := exec.Command("cmd", "/c", "rmdir", "/s", "/q", path).CombinedOutput()
-	if err != nil {
-		if _, err := os.Stat(path); err != nil {
+	// 清属性后直接用标准库的原生删除，替代两次 cmd 子进程调用。
+	clearReadOnly(path)
+	if err := os.RemoveAll(path); err != nil {
+		if _, statErr := os.Stat(path); statErr != nil {
 			return nil
 		}
-		return fmt.Errorf("rmdir 失败: %v, 输出: %s", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("删除目录失败: %w", err)
 	}
 	return nil
 }
@@ -93,47 +89,6 @@ func MoveProjectFolder(oldAbs, newAbs string) error {
 		return fmt.Errorf("复制目录失败: %v", cerr)
 	}
 	return nil
-}
-
-func MoveToRecycleBin(path string) error {
-	if _, err := os.Stat(path); err != nil {
-		return nil
-	}
-
-	if runtime.GOOS == "windows" {
-		info, err := os.Stat(path)
-		if err != nil {
-			return fmt.Errorf("读取路径信息失败: %v", err)
-		}
-
-		if info.IsDir() {
-			clearReadOnly(path)
-		} else {
-			_ = os.Chmod(path, 0o700)
-		}
-
-		escaped := strings.ReplaceAll(path, "'", "''")
-		verb := "DeleteFile"
-		if info.IsDir() {
-			verb = "DeleteDirectory"
-		}
-		ps := fmt.Sprintf(
-			"Add-Type -AssemblyName Microsoft.VisualBasic; "+
-				"[Microsoft.VisualBasic.FileIO.FileSystem]::%s('%s', 'OnlyErrorDialogs', 'SendToRecycleBin')",
-			verb, escaped,
-		)
-		cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("送入回收站失败: %v (%s)", err, string(out))
-		}
-
-		if _, err := os.Stat(path); err == nil {
-			return fmt.Errorf("送回收站后原目录仍残留（可能 .git 被进程占用）: %s", path)
-		}
-		return nil
-	}
-
-	return RemoveDirSafe(path)
 }
 
 func copyDir(src, dst string) error {

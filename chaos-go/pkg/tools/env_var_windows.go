@@ -3,14 +3,19 @@
 package tools
 
 import (
-	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
-	"strings"
-	"time"
+	"os"
+	"sort"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+)
+
+const (
+	userEnvPath    = "Environment"
+	machineEnvPath = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
 )
 
 func validScope(scope EnvScope) error {
@@ -22,85 +27,126 @@ func validScope(scope EnvScope) error {
 	}
 }
 
+// openEnvKey 打开指定作用域对应的注册表键。Process 作用域不走注册表。
+func openEnvKey(scope EnvScope, access uint32) (registry.Key, error) {
+	switch scope {
+	case EnvScopeUser:
+		return registry.OpenKey(registry.CURRENT_USER, userEnvPath, access)
+	case EnvScopeMachine:
+		return registry.OpenKey(registry.LOCAL_MACHINE, machineEnvPath, access)
+	default:
+		return 0, fmt.Errorf("作用域 %q 不走注册表", scope)
+	}
+}
+
+// SetEnvVar 写入环境变量。Process 作用域直接调用 Win32 API；User/Machine 写注册表，
+// 更新已存在的 REG_EXPAND_SZ 值时保留其类型，避免把 %VAR% 固化为字面量。
 func SetEnvVar(name, value string, scope EnvScope) error {
 	if err := validScope(scope); err != nil {
 		return err
 	}
-	const script = `
-[Environment]::SetEnvironmentVariable($env:CHAOS_ENV_NAME, $env:CHAOS_ENV_VALUE, $env:CHAOS_ENV_SCOPE)
-`
-	t0 := time.Now()
-	res, err := RunPowershell(context.Background(), script, ShellOpt{
-		Env: []string{
-			"CHAOS_ENV_NAME=" + name,
-			"CHAOS_ENV_VALUE=" + value,
-			"CHAOS_ENV_SCOPE=" + string(scope),
-		},
-	})
-	fmt.Printf("[env_var_windows] SetEnvVar RunPowershell 耗时: %v\n", time.Since(t0))
+	if scope == EnvScopeProcess {
+		nameW, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			return err
+		}
+		valueW, err := windows.UTF16PtrFromString(value)
+		if err != nil {
+			return err
+		}
+		return windows.SetEnvironmentVariable(nameW, valueW)
+	}
+
+	key, err := openEnvKey(scope, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
-		return err
+		return fmt.Errorf("打开环境变量注册表键失败: %w", err)
 	}
-	if res.ExitCode != 0 {
-		return fmt.Errorf("写入环境变量失败: %s", strings.TrimSpace(res.Stderr))
+	defer key.Close()
+
+	expand := false
+	if _, valType, e := key.GetValue(name, nil); e == nil {
+		expand = valType == registry.EXPAND_SZ
 	}
-	return nil
+	if expand {
+		return key.SetExpandStringValue(name, value)
+	}
+	return key.SetStringValue(name, value)
 }
 
+// RemoveEnvVar 删除环境变量。不存在的变量视为删除成功（幂等）。
 func RemoveEnvVar(name string, scope EnvScope) error {
 	if err := validScope(scope); err != nil {
 		return err
 	}
-	const script = `
-[Environment]::SetEnvironmentVariable($env:CHAOS_ENV_NAME, $null, $env:CHAOS_ENV_SCOPE)
-`
-	t0 := time.Now()
-	res, err := RunPowershell(context.Background(), script, ShellOpt{
-		Env: []string{"CHAOS_ENV_NAME=" + name, "CHAOS_ENV_SCOPE=" + string(scope)},
-	})
-	fmt.Printf("[env_var_windows] RemoveEnvVar RunPowershell 耗时: %v\n", time.Since(t0))
-	if err != nil {
-		return err
+	if scope == EnvScopeProcess {
+		nameW, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			return err
+		}
+		return windows.SetEnvironmentVariable(nameW, nil)
 	}
-	if res.ExitCode != 0 {
-		return fmt.Errorf("删除环境变量失败: %s", strings.TrimSpace(res.Stderr))
+
+	key, err := openEnvKey(scope, registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("打开环境变量注册表键失败: %w", err)
+	}
+	defer key.Close()
+
+	if err := key.DeleteValue(name); err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return fmt.Errorf("删除环境变量 %s 失败: %w", name, err)
 	}
 	return nil
 }
 
+// ListEnvVars 列出指定作用域下的所有字符串环境变量，按变量名排序。
+// 注册表中的非字符串值（如 REG_DWORD）会被跳过，与 [Environment]::GetEnvironmentVariables 行为一致。
 func ListEnvVars(scope EnvScope) ([]EnvVar, error) {
 	if err := validScope(scope); err != nil {
 		return nil, err
 	}
-	const script = `
-$d = [Environment]::GetEnvironmentVariables($env:CHAOS_ENV_SCOPE)
-$list = $d.Keys | Sort-Object | ForEach-Object {
-    [PSCustomObject]@{ Name = $_; Value = $d[$_] }
-}
-[PSCustomObject]@{ Vars = $list } | ConvertTo-Json -Compress
-`
-	t0 := time.Now()
-	res, err := RunPowershell(context.Background(), script, ShellOpt{
-		Env: []string{"CHAOS_ENV_SCOPE=" + string(scope)},
-	})
-	fmt.Printf("[env_var_windows] ListEnvVars RunPowershell 耗时: %v\n", time.Since(t0))
+	if scope == EnvScopeProcess {
+		env := os.Environ()
+		vars := make([]EnvVar, 0, len(env))
+		for _, kv := range env {
+			for i := 0; i < len(kv); i++ {
+				if kv[i] == '=' {
+					vars = append(vars, EnvVar{Name: kv[:i], Value: kv[i+1:], Scope: scope, Exists: true})
+					break
+				}
+			}
+		}
+		sort.Slice(vars, func(i, j int) bool { return vars[i].Name < vars[j].Name })
+		return vars, nil
+	}
+
+	key, err := openEnvKey(scope, registry.QUERY_VALUE)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("打开环境变量注册表键失败: %w", err)
 	}
-	if res.ExitCode != 0 {
-		return nil, fmt.Errorf("列出环境变量失败: %s", strings.TrimSpace(res.Stderr))
+	defer key.Close()
+
+	info, err := key.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("读取环境变量注册表键信息失败: %w", err)
 	}
-	var out EnvVarList
-	t1 := time.Now()
-	if err := json.Unmarshal([]byte(res.Stdout), &out); err != nil {
-		return nil, fmt.Errorf("解析 PowerShell 输出失败: %w", err)
+	names, err := key.ReadValueNames(int(info.ValueCount))
+	if err != nil {
+		return nil, fmt.Errorf("枚举环境变量失败: %w", err)
 	}
-	fmt.Printf("[env_var_windows] ListEnvVars json.Unmarshal 耗时: %v\n", time.Since(t1))
-	for i := range out.Vars {
-		out.Vars[i].Scope = scope
-		out.Vars[i].Exists = true
+
+	vars := make([]EnvVar, 0, len(names))
+	for _, name := range names {
+		value, _, e := key.GetStringValue(name)
+		if e != nil {
+			if errors.Is(e, registry.ErrUnexpectedType) {
+				continue
+			}
+			return nil, fmt.Errorf("读取环境变量 %s 失败: %w", name, e)
+		}
+		vars = append(vars, EnvVar{Name: name, Value: value, Scope: scope, Exists: true})
 	}
-	return out.Vars, nil
+	sort.Slice(vars, func(i, j int) bool { return vars[i].Name < vars[j].Name })
+	return vars, nil
 }
 
 // ── 系统级 Windows 原语（供 envvar 领域层调用）────────────────────
