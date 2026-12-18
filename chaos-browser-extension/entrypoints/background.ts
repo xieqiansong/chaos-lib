@@ -154,6 +154,12 @@ async function handleCommand(cmd: any): Promise<any> {
                 result = {...result, type: "bookmarks:moved", echo: node};
                 break;
             }
+            case "bookmarks:sync": {
+                // 即时把改动后的书签树写回后端，避免等 1 分钟 alarm 导致列表不刷新。
+                await saveBookmarks();
+                result = {...result, type: "bookmarks:synced", echo: {synced: true}};
+                break;
+            }
             default:
                 result = {id: cmd.id, type: cmd.type, ok: false, error: "未知指令: " + cmd.type};
         }

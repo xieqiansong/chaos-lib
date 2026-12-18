@@ -22,6 +22,7 @@ const MENU_PLUGIN_ORDER: string[] = [
   'cronjob',
   'shareddata',
   'proxy',
+  'bookmark-cleanup',
   'polyform',
   'standarddata',
   'dbmonitor',

@@ -25,6 +25,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	bm := g.Group("/bookmarks")
 	bm.POST("/getTree", GetBookmarkTree)
 	bm.POST("/frequent", func(c *web.Context) { metaToQuery(c); GetFrequentBookmarks(c) })
+	bm.POST("/stale", func(c *web.Context) { metaToQuery(c); GetStaleBookmarks(c) })
 	bm.POST("/save", SaveBookmarks)
 
 	g.POST("/balance/deepseek", GetDeepSeekBalance)
