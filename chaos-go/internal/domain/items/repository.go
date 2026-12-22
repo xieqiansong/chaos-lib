@@ -94,11 +94,11 @@ func HostConfig(hostID int) ([]ComponentView, error) {
 		return nil, err
 	}
 	var rows []ComponentView
-	if err := d.Model(&ItemAssembly{}).
-		Select("item_assembly.component_id, i.name, i.brand, i.model, i.spec, i.serial_no, item_assembly.slot, item_assembly.quantity, item_assembly.installed_at").
-		Joins("JOIN item i ON i.id = item_assembly.component_id").
-		Where("item_assembly.host_id = ? AND item_assembly.removed_at IS NULL AND i.is_deleted = 0", hostID).
-		Order("item_assembly.slot").
+	if err := d.Table("item_assemblies a").
+		Select("a.component_id, i.name, i.brand, i.model, i.spec, i.serial_no, a.slot, a.quantity, a.installed_at").
+		Joins("JOIN items i ON i.id = a.component_id").
+		Where("a.host_id = ? AND a.removed_at IS NULL AND i.is_deleted = 0", hostID).
+		Order("a.slot").
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func ComponentHistory(componentID int) ([]AssemblyHistory, error) {
 	var rows []AssemblyHistory
 	sql := `SELECT a.host_id, h.name AS host_name, a.slot, a.installed_at, a.removed_at,
 		CASE WHEN a.removed_at IS NULL THEN '在位' ELSE '已拆' END AS state
-		FROM item_assembly a JOIN item h ON h.id = a.host_id
+		FROM item_assemblies a JOIN items h ON h.id = a.host_id
 		WHERE a.component_id = ? AND h.is_deleted = 0
 		ORDER BY a.installed_at DESC`
 	if err := d.Raw(sql, componentID).Scan(&rows).Error; err != nil {
@@ -144,7 +144,7 @@ func CategoryStats() ([]CategoryStat, error) {
 		return nil, err
 	}
 	var rows []CategoryStat
-	if err := d.Model(&Item{}).
+	if err := d.Table("items i").
 		Select("i.category_id, d.label AS category_name, COUNT(*) AS count, COALESCE(SUM(i.purchase_price * i.quantity), 0) AS total_value").
 		Joins("LEFT JOIN dict_data d ON d.id = i.category_id AND d.type_code = ? AND d.is_deleted = 0", "item_category").
 		Where("i.is_deleted = 0 AND i.status <> ?", StatusDisposed).

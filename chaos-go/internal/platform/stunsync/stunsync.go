@@ -98,8 +98,31 @@ func run() {
 
 	localNodeId := cfg.Shareddata.NodeID
 
-	entries := make([]stunEntry, 0, len(resp.List))
-	for _, raw := range resp.List {
+	entries := parseStunEntries(resp.List)
+
+	body2, err := json.Marshal(stunBundle{
+		NodeID:      localNodeId,
+		GeneratedAt: time.Now().Unix(),
+		TTLSeconds:  3600,
+		Rules:       entries,
+	})
+	if err != nil {
+		slog.Error("STUN bundle 序列化失败", "err", err)
+		return
+	}
+
+	channel := stunPrefix + localNodeId
+	if _, err := svc.Broadcast(context.Background(), channel, string(body2)); err != nil {
+		slog.Error("STUN bundle 广播失败", "channel", channel, "err", err)
+		return
+	}
+	slog.Info("stun bundle 已推送", "channel", channel, "rules", len(entries))
+}
+
+// parseStunEntries 从 Lucky 返回的原始规则列表中筛出启用且公网地址完整的规则。
+func parseStunEntries(rawList []json.RawMessage) []stunEntry {
+	entries := make([]stunEntry, 0, len(rawList))
+	for _, raw := range rawList {
 		var rule stunRule
 		if e := json.Unmarshal(raw, &rule); e != nil || rule.Name == "" {
 			slog.Warn("stun 规则缺少 Name，跳过", "err", e)
@@ -127,22 +150,5 @@ func run() {
 			PublicPort: publicPort,
 		})
 	}
-
-	body2, err := json.Marshal(stunBundle{
-		NodeID:      localNodeId,
-		GeneratedAt: time.Now().Unix(),
-		TTLSeconds:  3600,
-		Rules:       entries,
-	})
-	if err != nil {
-		slog.Error("STUN bundle 序列化失败", "err", err)
-		return
-	}
-
-	channel := stunPrefix + localNodeId
-	if _, err := svc.Broadcast(context.Background(), channel, string(body2)); err != nil {
-		slog.Error("STUN bundle 广播失败", "channel", channel, "err", err)
-		return
-	}
-	slog.Info("stun bundle 已推送", "channel", channel, "rules", len(entries))
+	return entries
 }
