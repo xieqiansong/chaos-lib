@@ -7,17 +7,25 @@ import (
 	"gorm.io/gorm"
 )
 
+func db() (*gorm.DB, error) {
+	g, err := config.DB()
+	if err != nil {
+		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
+
 func isNotFound(err error) bool {
 	return errors.Is(err, gorm.ErrRecordNotFound)
 }
 
 func SshConnExists(id int) (bool, error) {
-	db := config.GetDB()
-	if db == nil {
-		return false, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return false, err
 	}
 	var conn SshConnection
-	if err := db.First(&conn, "id = ?", id).Error; err != nil {
+	if err := g.First(&conn, "id = ?", id).Error; err != nil {
 		if isNotFound(err) {
 			return false, nil
 		}
@@ -27,12 +35,12 @@ func SshConnExists(id int) (bool, error) {
 }
 
 func FindSshConnByID(id int) (*SshConnection, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var conn SshConnection
-	if err := db.First(&conn, "id = ?", id).Error; err != nil {
+	if err := g.First(&conn, "id = ?", id).Error; err != nil {
 		if isNotFound(err) {
 			return nil, ErrConnNotFound
 		}
@@ -42,24 +50,24 @@ func FindSshConnByID(id int) (*SshConnection, error) {
 }
 
 func FindAllSshConns() ([]SshConnection, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var conns []SshConnection
-	if err := db.Order("id ASC").Find(&conns).Error; err != nil {
+	if err := g.Order("id ASC").Find(&conns).Error; err != nil {
 		return nil, err
 	}
 	return conns, nil
 }
 
 func CountPortForwardingsByConn(connID int) (int64, error) {
-	db := config.GetDB()
-	if db == nil {
-		return 0, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return 0, err
 	}
 	var count int64
-	if err := db.Model(&PortForwarding{}).
+	if err := g.Model(&PortForwarding{}).
 		Where("ssh_connection_id = ?", connID).
 		Count(&count).Error; err != nil {
 		return 0, err
@@ -68,12 +76,12 @@ func CountPortForwardingsByConn(connID int) (int64, error) {
 }
 
 func FindPortForwardingByID(id int) (*PortForwarding, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rule PortForwarding
-	if err := db.First(&rule, "id = ?", id).Error; err != nil {
+	if err := g.First(&rule, "id = ?", id).Error; err != nil {
 		if isNotFound(err) {
 			return nil, ErrRuleNotFound
 		}
@@ -83,12 +91,12 @@ func FindPortForwardingByID(id int) (*PortForwarding, error) {
 }
 
 func FindEnabledPortForwardings() ([]PortForwarding, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rules []PortForwarding
-	if err := db.Where("status = ?", true).
+	if err := g.Where("status = ?", true).
 		Order("sort_order ASC, id ASC").Find(&rules).Error; err != nil {
 		return nil, err
 	}
@@ -96,29 +104,29 @@ func FindEnabledPortForwardings() ([]PortForwarding, error) {
 }
 
 func FindPortForwardingsBySource(source string) ([]PortForwarding, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
 	var rules []PortForwarding
-	if err := db.Where("source = ?", source).Order("id ASC").Find(&rules).Error; err != nil {
+	if err := g.Where("source = ?", source).Order("id ASC").Find(&rules).Error; err != nil {
 		return nil, err
 	}
 	return rules, nil
 }
 
 func DeletePortForwarding(rule *PortForwarding) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Delete(rule).Error
+	return g.Delete(rule).Error
 }
 
 func SavePortForwarding(rule *PortForwarding) error {
-	db := config.GetDB()
-	if db == nil {
-		return ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return err
 	}
-	return db.Save(rule).Error
+	return g.Save(rule).Error
 }

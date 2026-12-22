@@ -52,14 +52,6 @@ func RegisterV1(rg *web.RouterGroup) {
 	crud.RegisterActions[PortForwarding](rg, "port-forwards", pfOpts, pfToggle)
 }
 
-func testSshConnection(c *web.Context) {
-	id, ok := httpx.ParseID(c)
-	if !ok {
-		return
-	}
-	doTestSsh(c, id)
-}
-
 func testSshV1(c *web.Context) {
 	var req struct {
 		ID int `json:"id"`

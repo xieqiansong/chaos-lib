@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
-	"strings"
 	"sync"
 	"time"
 
@@ -25,6 +23,15 @@ const (
 )
 
 var errTunnelClosed = errors.New("隧道已停止")
+
+// sshClientAPI 抽象转发过程中对 SSH client 的最小能力集合，便于状态机测试注入假实现。
+// *ssh.Client 满足该接口。
+type sshClientAPI interface {
+	Dial(network, addr string) (net.Conn, error)
+	Listen(network, addr string) (net.Listener, error)
+	Close() error
+	SendRequest(name string, wantReply bool, payload []byte) (bool, []byte, error)
+}
 
 type PortForwarder struct {
 	forwards map[int]*ForwardTask
@@ -50,7 +57,7 @@ type ForwardTask struct {
 	listener   net.Listener
 
 	clientMu     sync.Mutex
-	client       *ssh.Client
+	client       sshClientAPI
 	lastErr      string
 	reconnectOff bool
 
@@ -81,6 +88,40 @@ func (pf *PortForwarder) AddForward(ctx context.Context, rule *PortForwarding, s
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := pf.canAdd(rule); err != nil {
+		return err
+	}
+
+	var client sshClientAPI
+	ownsClient := false
+	if rule.Direction != DirectionDirect {
+		if sshConn == nil {
+			return fmt.Errorf("请选择 SSH 连接")
+		}
+		if preClient != nil {
+			client = preClient
+		} else {
+			c, err := sshConn.dialContext(ctx)
+			if err != nil {
+				return fmt.Errorf("SSH 连接失败: %v", err)
+			}
+			client = c
+			ownsClient = true
+		}
+	}
+	return pf.startTask(rule, sshConn, client, ownsClient)
+}
+
+// addForwardWithClient 供测试注入假 sshClientAPI（不经过真实 dial）。
+func (pf *PortForwarder) addForwardWithClient(rule *PortForwarding, sshConn *SshConnection, client sshClientAPI) error {
+	if err := pf.canAdd(rule); err != nil {
+		return err
+	}
+	return pf.startTask(rule, sshConn, client, false)
+}
+
+// canAdd 做入表前校验：归一化规则、拒绝重复 ruleId、拒绝本机监听端口冲突。
+func (pf *PortForwarder) canAdd(rule *PortForwarding) error {
 	if err := rule.normalize(); err != nil {
 		return err
 	}
@@ -102,23 +143,12 @@ func (pf *PortForwarder) AddForward(ctx context.Context, rule *PortForwarding, s
 		}
 		pf.mu.RUnlock()
 	}
+	return nil
+}
 
-	var client *ssh.Client
-	if rule.Direction != DirectionDirect {
-		if sshConn == nil {
-			return fmt.Errorf("请选择 SSH 连接")
-		}
-		if preClient != nil {
-			client = preClient
-		} else {
-			var err error
-			client, err = sshConn.dialContext(ctx)
-			if err != nil {
-				return fmt.Errorf("SSH 连接失败: %v", err)
-			}
-		}
-	}
-
+// startTask 创建任务、建立监听并启动转发循环。client 为 nil 表示 direct 模式。
+// ownsClient 表示出错时是否关闭 client（自建连接需要关闭，外部传入的 preClient 由调用方负责）。
+func (pf *PortForwarder) startTask(rule *PortForwarding, sshConn *SshConnection, client sshClientAPI, ownsClient bool) error {
 	taskCtx, taskCancel := context.WithCancel(pf.ctx)
 	task := &ForwardTask{
 		ruleId: rule.ID, direction: rule.Direction, port: rule.Port,
@@ -129,36 +159,38 @@ func (pf *PortForwarder) AddForward(ctx context.Context, rule *PortForwarding, s
 		connections: make(map[net.Conn]struct{}),
 	}
 
+	var (
+		listener net.Listener
+		err      error
+	)
 	if rule.Direction == DirectionRemote {
-		listener, err := client.Listen("tcp", task.listenAddr)
+		listener, err = client.Listen("tcp", task.listenAddr)
 		if err != nil {
 			taskCancel()
-			if client != nil && preClient == nil {
-				client.Close()
+			if client != nil && ownsClient {
+				_ = client.Close()
 			}
 			return fmt.Errorf("在 SSH 服务器侧监听 %s 失败: %v", task.listenAddr, err)
 		}
-		task.setListener(listener)
 	} else {
-
-		listener, err := net.Listen("tcp", task.listenAddr)
+		listener, err = net.Listen("tcp", task.listenAddr)
 		if err != nil {
 			taskCancel()
-			if client != nil && preClient == nil {
-				client.Close()
+			if client != nil && ownsClient {
+				_ = client.Close()
 			}
 			return fmt.Errorf("监听本机端口 %d 失败: %v", rule.Port, err)
 		}
-		task.setListener(listener)
 	}
+	task.setListener(listener)
 
 	pf.mu.Lock()
 	if _, dup := pf.forwards[rule.ID]; dup {
 		pf.mu.Unlock()
 		taskCancel()
 		task.closeListener()
-		if client != nil && preClient == nil {
-			client.Close()
+		if client != nil && ownsClient {
+			_ = client.Close()
 		}
 		return fmt.Errorf("该端口转发已启动")
 	}
@@ -170,7 +202,6 @@ func (pf *PortForwarder) AddForward(ctx context.Context, rule *PortForwarding, s
 	} else {
 		go pf.localAcceptLoop(task)
 	}
-
 	if rule.Direction != DirectionDirect {
 		go pf.keepAliveLoop(task)
 	}
@@ -296,74 +327,6 @@ func (pf *PortForwarder) EvictReconnectOffs() []int {
 	return zombies
 }
 
-// SelfHealForwards 被 scheduler cron 周期性调用，检测并拉起掉掉的转发规则。
-// 同一 SSH 连接只 dial 一次，缩短单轮自愈的总耗时。
-//
-// 自愈分两阶段：
-//  1. EvictReconnectOffs：清理 SSH 认证失败后陷入 reconnectOff=true 的僵尸任务
-//  2. 主循环：检测 DB 里 Status=true 但 GlobalPortForwarder 里不存在的 rule → 重新 AddForward
-func SelfHealForwards(ctx context.Context) {
-	// 阶段 1：先清僵尸，让它们从 forwards map 移除，Status() 随后返回 false
-	if zombies := GlobalPortForwarder.EvictReconnectOffs(); len(zombies) > 0 {
-		slog.Info("自愈：已清理僵尸转发", "count", len(zombies))
-	}
-
-	rules, err := FindEnabledPortForwardings()
-	if err != nil {
-		slog.Warn("端口转发自愈扫描失败", "err", err)
-		return
-	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	sshClientCache := make(map[int]*ssh.Client)
-	failedConns := make(map[int]bool)
-
-	for i := range rules {
-		rule := &rules[i]
-		if running, _ := GlobalPortForwarder.Status(rule.ID); running {
-			continue
-		}
-		_ = rule.normalize()
-		var conn *SshConnection
-		var preClient *ssh.Client
-		if rule.Direction != DirectionDirect {
-			loaded, lerr := FindSshConnByID(rule.SshConnectionId)
-			if lerr != nil {
-				continue
-			}
-			conn = loaded
-
-			if cached, ok := sshClientCache[loaded.ID]; ok {
-				preClient = cached
-			} else if failedConns[loaded.ID] {
-				slog.Debug("自愈跳过：同一 SSH 连接已确认不可用",
-					"ruleId", rule.ID, "name", rule.Name, "sshConnId", loaded.ID)
-				continue
-			} else {
-				// 单条 SSH 探测也用 ctx 控制，scheduler 超时能真正打断
-				client, derr := loaded.dialContext(ctx)
-				if derr != nil {
-					failedConns[loaded.ID] = true
-					slog.Debug("自愈跳过：SSH 连接不可用",
-						"ruleId", rule.ID, "name", rule.Name,
-						"sshAddr", loaded.sshAddr(), "err", derr)
-					continue
-				}
-				sshClientCache[loaded.ID] = client
-				preClient = client
-			}
-		}
-		if err := GlobalPortForwarder.AddForward(ctx, rule, conn, preClient); err != nil {
-			slog.Debug("端口转发自愈重连失败",
-				"ruleId", rule.ID, "name", rule.Name, "err", err)
-		} else {
-			slog.Info("端口转发自愈重连成功", "ruleId", rule.ID, "name", rule.Name)
-		}
-	}
-}
-
 func (task *ForwardTask) track(conn net.Conn) {
 	task.connsMu.Lock()
 	task.connections[conn] = struct{}{}
@@ -382,7 +345,7 @@ func (task *ForwardTask) setLastErr(msg string) {
 	task.clientMu.Unlock()
 }
 
-func (task *ForwardTask) getClient() *ssh.Client {
+func (task *ForwardTask) getClient() sshClientAPI {
 	task.clientMu.Lock()
 	defer task.clientMu.Unlock()
 	return task.client
@@ -394,7 +357,7 @@ func (task *ForwardTask) closeClient() {
 	task.client = nil
 	task.clientMu.Unlock()
 	if client != nil {
-		client.Close()
+		_ = client.Close()
 	}
 }
 
@@ -416,258 +379,12 @@ func (task *ForwardTask) closeListener() {
 	task.listener = nil
 	task.listenerMu.Unlock()
 	if listener != nil {
-		listener.Close()
+		_ = listener.Close()
 	}
 }
 
 func (task *ForwardTask) stopped() bool {
 	return task.ctx.Err() != nil
-}
-
-func (pf *PortForwarder) localAcceptLoop(task *ForwardTask) {
-	listener := task.getListener()
-	if listener == nil {
-		return
-	}
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			if task.stopped() {
-				return
-			}
-			slog.Warn("接受本机连接失败", "ruleId", task.ruleId, "listen", task.listenAddr, "err", err)
-			time.Sleep(dialRetryInterval)
-			continue
-		}
-		task.track(conn)
-		go pf.handleConnection(task, conn)
-	}
-}
-
-func (pf *PortForwarder) remoteListenLoop(task *ForwardTask) {
-	for {
-		if task.stopped() {
-			return
-		}
-		client := task.getClient()
-		if client == nil {
-			time.Sleep(dialRetryInterval)
-			continue
-		}
-		listener, err := client.Listen("tcp", task.listenAddr)
-		if err != nil {
-			task.setLastErr(fmt.Sprintf("在 SSH 服务器侧监听 %s 失败: %v", task.listenAddr, err))
-			if isAuthError(err) {
-				task.clientMu.Lock()
-				task.reconnectOff = true
-				task.clientMu.Unlock()
-				slog.Error("SSH 远程监听认证失败，已停止自动重试",
-					"ruleId", task.ruleId, "listen", task.listenAddr, "err", err)
-				return
-			}
-			slog.Warn("SSH 远程监听失败，稍后重试",
-				"ruleId", task.ruleId, "listen", task.listenAddr, "err", err)
-
-			pf.reconnect(task)
-			time.Sleep(dialRetryInterval)
-			continue
-		}
-
-		task.setListener(listener)
-		task.setLastErr("")
-		slog.Info("SSH 远程监听已建立", "ruleId", task.ruleId, "listen", task.listenAddr)
-
-		pf.serveRemoteListener(task, listener)
-		task.setListener(nil)
-
-		if task.stopped() {
-			return
-		}
-		slog.Warn("SSH 远程监听中断，准备重建", "ruleId", task.ruleId, "listen", task.listenAddr)
-		time.Sleep(dialRetryInterval)
-	}
-}
-
-func (pf *PortForwarder) serveRemoteListener(task *ForwardTask, listener net.Listener) {
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		task.track(conn)
-		go pf.handleConnection(task, conn)
-	}
-}
-
-func (pf *PortForwarder) handleConnection(task *ForwardTask, listenConn net.Conn) {
-	defer func() {
-		task.untrack(listenConn)
-		listenConn.Close()
-	}()
-
-	otherConn, err := task.dialOtherSide()
-	if err != nil {
-		task.setLastErr(err.Error())
-		slog.Warn("建立对端连接失败",
-			"ruleId", task.ruleId, "direction", task.direction, "target", task.targetAddr, "err", err)
-		return
-	}
-	defer otherConn.Close()
-
-	task.setLastErr("")
-	slog.Info("开始转发",
-		"ruleId", task.ruleId, "direction", task.direction,
-		"listen", task.listenAddr, "target", task.targetAddr)
-
-	done := make(chan struct{}, 2)
-	go func() {
-		if _, err := io.Copy(otherConn, listenConn); err != nil && err != io.EOF {
-			slog.Warn("转发中断（接入→对端）", "ruleId", task.ruleId, "err", err)
-		}
-		done <- struct{}{}
-	}()
-	go func() {
-		if _, err := io.Copy(listenConn, otherConn); err != nil && err != io.EOF {
-			slog.Warn("转发中断（对端→接入）", "ruleId", task.ruleId, "err", err)
-		}
-		done <- struct{}{}
-	}()
-	<-done
-}
-
-func (task *ForwardTask) dialOtherSide() (net.Conn, error) {
-	if task.direction == DirectionLocal {
-		return task.dialTargetViaSSH()
-	}
-	return task.dialDirectTarget()
-}
-
-func (task *ForwardTask) dialDirectTarget() (net.Conn, error) {
-	deadline := time.Now().Add(connectRetry)
-	lastErr := error(errTunnelClosed)
-	for {
-		if task.stopped() {
-			return nil, errTunnelClosed
-		}
-		conn, err := net.DialTimeout("tcp", task.targetAddr, localDialTimeout)
-		if err == nil {
-			return conn, nil
-		}
-		lastErr = err
-		if time.Now().After(deadline) {
-			return nil, lastErr
-		}
-		select {
-		case <-time.After(dialRetryInterval):
-		case <-task.ctx.Done():
-			return nil, errTunnelClosed
-		}
-	}
-}
-
-func (task *ForwardTask) dialTargetViaSSH() (net.Conn, error) {
-	deadline := time.Now().Add(connectRetry)
-	lastErr := error(errTunnelClosed)
-	for {
-		if task.stopped() {
-			return nil, errTunnelClosed
-		}
-
-		if client := task.getClient(); client != nil {
-			conn, err := client.Dial("tcp", task.targetAddr)
-			if err == nil {
-				return conn, nil
-			}
-			lastErr = err
-
-			task.owner.reconnect(task)
-		}
-
-		if time.Now().After(deadline) {
-			return nil, lastErr
-		}
-		select {
-		case <-time.After(dialRetryInterval):
-		case <-task.ctx.Done():
-			return nil, errTunnelClosed
-		}
-	}
-}
-
-func (pf *PortForwarder) keepAliveLoop(task *ForwardTask) {
-	ticker := time.NewTicker(keepAlivePeriod)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-task.ctx.Done():
-			return
-		case <-ticker.C:
-		}
-
-		task.clientMu.Lock()
-		client := task.client
-		stopped := task.reconnectOff
-		task.clientMu.Unlock()
-		if stopped {
-			return
-		}
-		if client == nil {
-			continue
-		}
-		if _, _, err := client.SendRequest("keepalive@openssh.com", true, nil); err != nil {
-			slog.Warn("SSH 隧道保活失败，尝试重连", "ruleId", task.ruleId, "err", err)
-			pf.reconnect(task)
-		}
-	}
-}
-
-func (pf *PortForwarder) reconnect(task *ForwardTask) {
-	task.clientMu.Lock()
-	if task.reconnectOff || task.client == nil {
-		task.clientMu.Unlock()
-		return
-	}
-	task.clientMu.Unlock()
-
-	client, err := task.sshConn.dial()
-	if err != nil {
-		task.setLastErr(err.Error())
-		if isAuthError(err) {
-			task.clientMu.Lock()
-			task.reconnectOff = true
-			task.clientMu.Unlock()
-			slog.Error("SSH 重新认证失败，已停止自动重连",
-				"ruleId", task.ruleId, "sshAddr", task.sshConn.sshAddr(), "err", err)
-			return
-		}
-		slog.Warn("SSH 隧道重连失败，稍后重试", "ruleId", task.ruleId, "err", err)
-		return
-	}
-
-	task.clientMu.Lock()
-	old := task.client
-	task.client = client
-	task.reconnectOff = false
-	task.clientMu.Unlock()
-
-	if task.direction == DirectionRemote {
-
-		task.closeListener()
-	}
-	if old != nil {
-		old.Close()
-	}
-	task.setLastErr("")
-	slog.Info("SSH 隧道已重连", "ruleId", task.ruleId, "direction", task.direction)
-}
-
-func isAuthError(err error) bool {
-	msg := err.Error()
-	return strings.Contains(msg, "unable to authenticate") ||
-		strings.Contains(msg, "no supported methods remain") ||
-		strings.Contains(msg, "解析私钥失败") ||
-		strings.Contains(msg, "未配置密码") ||
-		strings.Contains(msg, "未配置私钥")
 }
 
 var GlobalPortForwarder = NewPortForwarder()
