@@ -181,29 +181,32 @@
 
 用 3 个页面覆盖三种典型形态，跑通"达标清单"，形成可复制的模板与 PR 范本。
 
-- [ ] 样板 1（标准 CRUD）：`datadict`
-  - [ ] `api.ts` 完整类型化（9 处 `any` 清零）
-  - [ ] 写操作收敛到 `useCrudAction`
-  - [ ] 列表继续用 `DataTable`，三态补齐
-  - [ ] 页面拆分（若超 400 行：表单/项列表分组件）
-  - [ ] 补 API 层单测（请求参数构造 / 契约字段）
-- [ ] 样板 2（高频交互）：`taskplan`（`TaskPlan.vue` 708 行）
-  - [ ] 新建 `api.ts`，迁出 `PendingTask.vue` 对 `utils/api.ts` 的引用（`batchPostponeTasks`）
-  - [ ] 拆分子组件 / composable（任务树、筛选、表单、批量操作），主文件 ≤ 400 行
-  - [ ] 删除 3 处 `console.log`
-  - [ ] 保留现有交互与快捷操作，行为等价
-  - [ ] 补 composable 单测（展开/收起、筛选、批量延期参数）
-- [ ] 样板 3（重编辑器）：`quickedit`
-  - [ ] 新建 `api.ts`，把 `QuickEdit.vue` 里直接调用 `action('quick-edits', ...)` 的 8 处请求全部收敛并类型化
-  - [ ] 确认 Monaco 仅在本路由加载（不进入首屏）
-  - [ ] 与 `utils/api.ts` 无引用
-  - [ ] 补 API 层单测
-- [ ] 每个样板：
-  - [ ] 达标清单（§5）全项勾选
-  - [ ] 本地栈人工冒烟通过（起栈需先征得同意）
-  - [ ] 作为后续批次的范本，把模式写回本文件 §5
+- [x] 样板 1（标准 CRUD）：`datadict`
+  - [x] `api.ts` 完整类型化（9 处 `any` 清零，插件内 `any`=0）
+  - [x] 写操作收敛到 `useCrudAction`：列表增删改与状态切换均经 `DataTable` 内置 `useCrudAction`；页面仅提供类型化状态切换请求
+  - [x] 列表继续用 `DataTable`，三态自动继承（ErrorState / 加载 / 空态）
+  - [x] 页面 ≤ 400 行（177 行，无需拆分）
+  - [x] 补 API 层单测 `api.test.ts`（5 条：meta 翻译、ID 归一、CRUD/state 负载、options/tree）
+- [x] 样板 2（高频交互）：`taskplan`（`TaskPlan.vue` 原 702 行）
+  - [x] 新建 `api.ts`（树/单条/CURD/状态流转/待办/批量延期/原文），迁出 `PendingTask.vue` 对 `utils/api.ts` 的引用（`batchPostponeTasks`）
+  - [x] 拆分：`TaskPlan.vue` 178 行、`PendingTask.vue` 224 行；逻辑分别收敛到 `useTaskPlan.ts` / `usePendingTask.ts`，纯算法到 `taskPlanTree.ts` / `pendingTaskQuery.ts`
+  - [x] 删除 3 处 `console.log`（P0 已完成）
+  - [x] 保留现有交互与快捷操作（树懒加载/展开恢复/搜索自动展开、进度、弹窗、批量延期、评分）
+  - [x] 补 composable/纯函数单测：`taskPlanTree.test.ts`（7 条：懒加载树/子树/count/进度/展开解析）、`pendingTaskQuery.test.ts`（4 条：筛选/排序白名单/两层计划树）、`api.test.ts`（6 条）
+- [x] 样板 3（重编辑器）：`quickedit`
+  - [x] 新建 `api.ts`，把 `QuickEdit.vue` 里直接调用 `action('quick-edits', ...)` 的 8 处请求全部收敛并类型化（`create` 按后端 tag 发 `name/filePath/remark`）
+  - [x] 确认 Monaco 仍仅在本路由 `defineAsyncComponent` 加载（`loader.js` 全局引入留 P4 处理）
+  - [x] 与 `utils/api.ts` 无引用
+  - [x] 补 API 层单测 `api.test.ts`（5 条）
+  - [x] 拆出 `useQuickEdit.ts`（`QuickEdit.vue` 239 行，≤400）
+- [x] 每个样板：
+  - [x] 达标清单（§5）第 1–11 项全部通过，第 12 项冒烟待本地栈确认
+  - [ ] 本地栈人工冒烟通过（待确认起栈后执行）
+  - [x] 作为后续批次范本，模式写回本文件 §5「样板页范式（P2 固化）」
 
 **Exit**：3 个样板合入；`pnpm check` 全绿；本地冒烟无回归；`utils/api.ts` 引用数从 4 降到 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`）。
+
+> P2 完成情况（2026-12-22）：3 个样板静态验收完成，`pnpm check` 9.3s 全绿；单测 12 文件 63 条全过；插件内 `any`=0（全仓 158 行，预算同步下调）；`utils/api.ts` 引用 4→3。**本地人工冒烟尚未执行**（需后台本地栈，起栈前先征得同意），登记表「冒烟」列留待补勾。
 
 ### P3 插件分批迁移（预估 10–15 人日，按批独立合入）
 
@@ -280,13 +283,23 @@
 - [ ] 11. `pnpm check`（lint + typecheck + test + build）全绿
 - [ ] 12. 本地栈人工冒烟通过：列表、筛选、分页、详情、增删改、危险操作（起栈前先沟通同意）
 
+### 样板页范式（P2 固化）
+
+> 参考实现：简单标准 CRUD → `plugins/datadict/`；高频树/弹窗 → `plugins/taskplan/`；重编辑器 → `plugins/quickedit/`。
+
+1. **`api.ts`**：每个接口函数显式入参 / 返回类型；列表响应优先用 `PageResult<T>` 或显式 `RawListResult<T>`；写操作返回后端回显类型（`create/update` 返回实体，`remove` 返回 `void`）；后端字段名与前端不一致只在 api 层转换（如 quickedit `Name` → `name`）。
+2. **页面只留模板与绑定**：脚本逻辑进 `useXxx.ts`（`useTaskPlan` / `usePendingTask` / `useQuickEdit`），纯算法再拆到 `xxxTree.ts` / `xxxQuery.ts`，页面 `.vue` 保持 ≤400 行。
+3. **取数与写操作**：列表用 `DataTable`（三态继承）；写操作经 `useCrudAction`（内置 CRUD 由 `DataTable` 自动接入，自定义写操作在 composable 里 `run(...)`）；失败提示由动作控制器单点负责，页面只保留内联错误提示（`error` + `el-alert`）。
+4. **测试**：每个 `api.ts` 必配 `api.test.ts`（mock `@/utils/request` 的 `action`，断言 URL / 负载 / meta / 返回解包）；抽出的纯函数必配单测（树转换、查询拼接等）；composable 涉及弹窗/请求时由 api + 纯函数测试覆盖关键分支。
+5. **不做范例**：编辑器/树页不用 `DataTable` 时在 PR/文档登记理由（如 quickedit 为 Monaco 编辑器页、taskplan 为懒加载树）；纯本地转换页（如后续 polyform）可不建空 `api.ts`。
+
 ### 逐插件迁移登记表（执行时勾选并填日期）
 
 | 插件 | 批次 | 主要债（基线） | 达标 | 冒烟 | 完成日期 | 备注 |
 |---|---|---|---|---|---|---|
-| datadict | P2 样板 | 9 any；未用 useCrudAction | [ ] | [ ] | | |
-| taskplan | P2 样板 | 无 api.ts；708 行；3 console.log | [ ] | [ ] | | |
-| quickedit | P2 样板 | 无 api.ts；508 行；未用 DataTable | [ ] | [ ] | | |
+| datadict | P2 样板 | 9 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；写操作经 DataTable 内置 useCrudAction |
+| taskplan | P2 样板 | 无 api.ts；708 行；3 console.log | [x] | [ ] | | 静态验收完成；主页面 178/224 行；纯函数+api 单测 17 条 |
+| quickedit | P2 样板 | 无 api.ts；508 行；未用 DataTable | [x] | [ ] | | 静态验收完成；`useQuickEdit` 拆分；无 DataTable 理由：Monaco 编辑器页 |
 | datacache | P3-1 | 未用 useCrudAction（核实） | [ ] | [ ] | | |
 | standarddata | P3-1 | 3 any；未用 useCrudAction | [ ] | [ ] | | |
 | filelink | P3-1 | 1 any；未用 useCrudAction | [ ] | [ ] | | |
@@ -362,28 +375,29 @@
 
 ### 8.1 基线记录（P0 实测后填写）
 
-| 项 | 改造前 | P0 后 | P1 后 | P3 后 | P4 后 |
-|---|---|---|---|---|---|
-| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | | |
-| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | | |
-| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | | |
-| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | | |
-| `utils/api.ts` 引用数 | 4 | 4 | 4 | | |
-| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | | |
-| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | | |
-| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | | |
-| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | | |
-| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | | |
-| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | | |
+| 项 | 改造前 | P0 后 | P1 后 | P2 后 | P3 后 | P4 后 |
+|---|---|---|---|---|---|---|
+| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | 0 | | |
+| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | 0 错误 / 187 告警（any 160、mutating-props 17、unused 10） | | |
+| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | 158（预算上限 158；3 个样板插件内 0） | | |
+| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | 3（剩 `sdk`、`polyform`*、`proxy`；*polyform 待确认豁免） | | |
+| `utils/api.ts` 引用数 | 4 | 4 | 4 | 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`） | | |
+| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | 1.75（`pnpm check` 串联合计 9.3s） | | |
+| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | 17.33 | | |
+| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | 352.3（另 CSS 13.9；raw JS 1052.7） | | |
+| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | 510（ReviewDialog.vue；样板页 ≤239） | | |
+| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | 63（12 个文件） | | |
+| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | 同 P0 + any 预算下调至 158 | | |
 
 > 首屏统计口径：`dist/index.html` 中非 Monaco 的 `<script src>`、`modulepreload`、样式链接的 gzip 之和。
 > P0 基线观察（留待 P4 处理）：`echarts-*.js`（gzip 174.7 KB）被 `modulepreload` 提前加载；`index.html` body 无条件加载 `monaco/min/vs/loader.js`；`dist` 中 Monaco 静态资源约 15 MB。
-> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179）。
+> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176→158）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179→160）。
 
 ### 8.2 关键文件索引
 
 - 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`
+- 样板页拆分文件：`src/plugins/taskplan/api.ts`、`useTaskPlan.ts`、`usePendingTask.ts`、`taskPlanTree.ts`、`pendingTaskQuery.ts`；`src/plugins/quickedit/api.ts`、`useQuickEdit.ts`
 - 契约与错误：`src/api/types.ts`、`src/api/error.ts`、`src/utils/errorHandler.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
 - 插件骨架：`src/plugins/registry.ts`、`src/plugins/index.ts`、`src/plugins/types.ts`、`src/plugins/echarts/`
@@ -400,5 +414,6 @@
 | 2026-12-22 | 初版：现状基线、五阶段计划、单插件达标清单与批次划分 |
 | 2026-12-22 | P0 完成：ESLint 10 + vue-tsc + Vitest + ui-ci；类型错误 100→0、lint 错误 23→0；22 条单测；首屏 JS gzip 350.9 KB；`pnpm check` 8.5s 全绿。附带修复类型基线（target/lib→ES2020、skipLibCheck、DataTable/FormField 类型声明、env.d.ts），清理 3 处 console.log；发现 sshconn 测试连接响应读取错位（标注待 P3-1） |
 | 2026-12-22 | P1 完成：新增 `api/types.ts` + `api/error.ts`；`strict: true`（0 错误）；请求层 ApiError 归一化 + 401 单点提示 + AbortSignal，业务错误不再自动弹 toast；`useCrudAction`/`useRestApi` 类型化与单点提示；`useQuery`（缓存/失效/取消/可见性轮询）+ 3 处轮询试点迁移；`DataTable` 三态（ErrorState/加载/空态）+ `useDataTable.error`；全局错误兜底 + 路由级错误占位；any 棘轮（176 行预算）；单测 36 条；`pnpm check` 9.3s 全绿。注意：请求层不再自动弹业务错误，静默 catch 的页面在 P3 迁移时统一补错误态 |
+| 2026-12-22 | P2 完成（静态验收，冒烟待执行）：`datadict` api 类型化（0 any）+ API 单测；`taskplan` 新增 api.ts 并拆 `useTaskPlan` / `usePendingTask` / `taskPlanTree` / `pendingTaskQuery`（TaskPlan 702→178 行、PendingTask→224 行、树/查询纯函数单测）；`quickedit` 新增 api.ts 收敛 8 处 action 并拆 `useQuickEdit`（QuickEdit→239 行）；移除 `quickedit` 读取不存在 `result.error` 的旧死分支（与后端 ApiError 契约对齐）、`batchPostponeTasks` 改用类型化字段 `skipped`（提示文案不变）；any 158 行（预算 158）；单测 63 条；`utils/api.ts` 引用 4→3；`pnpm check` 9.3s 全绿 |
 
 > AI生成

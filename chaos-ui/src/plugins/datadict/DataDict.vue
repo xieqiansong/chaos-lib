@@ -31,13 +31,16 @@ const typeFields: FormField[] = [
     {field: 'Remark', title: '备注', type: 'textarea', rows: 2, placeholder: '可选说明'},
 ]
 
+// 写操作（增删改 / 状态切换）由 DataTable 内置的 useCrudAction 统一处理：确认 → 请求 → 提示 → 刷新。
+// 这里只提供类型化的状态切换请求；表格失败时自动提示一次（请求层只抛 ApiError）。
+
 function onTypeStatusChange(row: DictType, next: boolean) {
     return dictTypeApi.setStatus(row.ID, next)
 }
 
 // 类型加载后回填下拉选项，并默认选中第一个。
 const typeOptions = ref<{ label: string; value: string }[]>([])
-function onTypesLoaded(rows: any[]) {
+function onTypesLoaded(rows: unknown[]) {
     typeOptions.value = (rows as DictType[]).map(t => ({label: t.Name, value: t.Code}))
     if (!selectedCode.value && typeOptions.value.length) {
         selectedCode.value = typeOptions.value[0].value
@@ -92,9 +95,9 @@ const dataFields = computed<FormField[]>(() => [
 
 const dataApi = computed(() => createDictDataApi(selectedCode.value))
 
-function parentFormatter(_row: any, value: any): string {
+function parentFormatter(_row: unknown, value: unknown): string {
     if (!value) return '（顶级）'
-    return parentMap.value[value] ?? String(value)
+    return parentMap.value[Number(value)] ?? String(value)
 }
 
 async function reloadAllData() {
