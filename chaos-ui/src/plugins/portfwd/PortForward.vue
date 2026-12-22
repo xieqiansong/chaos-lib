@@ -4,11 +4,13 @@
 // 状态分两段：Status=用户期望（DB，开关控制），Running=实际运行（daemon/runtime 观察）。
 import {computed, onMounted, ref} from 'vue'
 import DataTable from '@/components/DataTable.vue'
+import {useCrudAction} from '@/composables/useCrudAction'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {portForwardApi, type PortForward, type PortForwardDirection} from './api'
 import {sshConnApi, type SshConnection} from '@/plugins/sshconn/api'
 
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const {run} = useCrudAction()
 
 // 关联 SSH 连接列表：用于表单下拉与列表展示
 const sshConns = ref<SshConnection[]>([])
@@ -42,7 +44,7 @@ const directionMeta: Record<PortForwardDirection, {label: string; tag: string}> 
 const columns: DataTableColumn[] = [
   {field: 'Name', title: '名称', minWidth: 150, searchable: true},
   {field: 'Source', title: '来源', width: 100,
-    formatter: (row: any) => {
+    formatter: (row: PortForward) => {
       const source = String(row.Source || '')
       if (source.startsWith('svcreg:')) return '自动·注册表'
       if (source === 'stun') return '自动·STUN'
@@ -54,19 +56,19 @@ const columns: DataTableColumn[] = [
       {label: '远程 -R', value: 'remote'},
       {label: '直接转发', value: 'direct'},
     ]},
-    formatter: (row: any) => directionMeta[row.Direction as PortForwardDirection]?.label || row.Direction},
+    formatter: (row: PortForward) => directionMeta[row.Direction]?.label || row.Direction},
   {field: 'Port', title: '监听端口', width: 130,
-    formatter: (row: any) => `${row.Port}（${row.Direction === 'remote' ? '服务器侧' : '本机'}）`},
+    formatter: (row: PortForward) => `${row.Port}（${row.Direction === 'remote' ? '服务器侧' : '本机'}）`},
   {field: 'BindAddress', title: '监听地址', width: 130},
   {field: 'TargetHost', title: '目标', minWidth: 160, searchable: true,
-    formatter: (row: any) => `${row.TargetHost}:${row.TargetPort}`},
+    formatter: (row: PortForward) => `${row.TargetHost}:${row.TargetPort}`},
   {field: 'SshConnectionId', title: 'SSH 连接', width: 150,
-    formatter: (row: any) =>
+    formatter: (row: PortForward) =>
       row.Direction === 'direct' ? '—' : (connNameById.value[row.SshConnectionId] || `#${row.SshConnectionId}`)},
   // 状态列：用 #Status 插槽同时渲染「期望开关」+「实际运行徽标」
   {field: 'Status', title: '状态', width: 110},
   {field: 'LastError', title: '最近错误', minWidth: 160,
-    formatter: (row: any) => row.LastError || '-'},
+    formatter: (row: PortForward) => row.LastError || '-'},
 ]
 
 // 表单字段：SshConnectionId 仅非 direct 时显示，选项来自关联连接列表（随加载结果更新）
@@ -90,10 +92,14 @@ const fields = computed<FormField[]>(() => [
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, placeholder: '可选'},
 ])
 
-// 状态启停：后端会同步 daemon 的实际运行结果；完成后刷新表格拿到新的 Running 状态
-async function onStatusChange(row: PortForward, next: boolean) {
-  await portForwardApi.setStatus(row.ID, next)
-  tableRef.value?.refresh()
+// 状态启停（#Status 自定义插槽不经过 DataTable 内置开关逻辑，这里显式走 useCrudAction）：
+// 确认 → 请求 → 提示 → 刷新，后端会同步 daemon 的实际运行结果，刷新后拿到新的 Running 状态。
+function onStatusChange(row: PortForward, next: boolean) {
+  return run(() => portForwardApi.setStatus(row.ID, next), {
+    success: '状态已更新',
+    error: '更新状态失败',
+    onDone: () => tableRef.value?.refresh(),
+  })
 }
 </script>
 

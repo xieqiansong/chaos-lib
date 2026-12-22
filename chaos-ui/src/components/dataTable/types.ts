@@ -70,8 +70,11 @@ export interface FormField {
   placeholder?: string
   rows?: number
   min?: number
+  max?: number
   precision?: number
   step?: number
+  /** 自定义校验：返回错误文案则阻止提交，返回 null 表示通过（DataTable 内置表单提交前调用） */
+  validate?: (value: unknown) => string | null
   /** type=select 时的选项 */
   options?: { label: string; value: any }[]
   /** type=select：是否可清空（默认 true） */

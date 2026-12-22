@@ -23,6 +23,8 @@ export interface PortForward {
     SortOrder: number
     /** 以内存实际运行状态为准 */
     Status: boolean
+    /** 实际运行中（daemon/runtime 观察值，不落库） */
+    Running: boolean
     /** 创建来源：manual=手动；svcreg:<节点>=服务注册自动；stun=STUN 自动 */
     Source: string
     LastError: string
@@ -33,6 +35,7 @@ const rest = useRestApi<PortForward>('port-forwards')
 
 export const portForwardApi = {
     ...rest,
-    // 启停单条转发：local/remote 经关联 SSH 连接建立隧道，direct 直接在本机监听并直连目标
-    setStatus: (id: number, status: boolean) => action<unknown>('port-forwards', 'status', {id, status}),
+    // 启停单条转发：local/remote 经关联 SSH 连接建立隧道，direct 直接在本机监听并直连目标。
+    // 后端 toggle 成功返回更新后的行（含 Running 等运行时字段）。
+    setStatus: (id: number, status: boolean) => action<PortForward>('port-forwards', 'status', {id, status}),
 }

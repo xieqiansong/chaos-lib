@@ -6,8 +6,7 @@
 import {action} from '@/utils/request'
 
 export interface DeepSeekBalanceResponse {
-    balance_infos?: { total_balance?: number | string }[]
-    [key: string]: any
+    balance_infos?: { total_balance?: number | string; [key: string]: unknown }[]
 }
 
 /**

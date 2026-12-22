@@ -98,6 +98,8 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import {showError} from '@/utils/message'
+import {resolveErrorMessage} from '@/api/error'
+import {toSnake} from '@/composables/useRestApi'
 import { Refresh, Warning } from '@element-plus/icons-vue'
 import DataTable from '@/components/DataTable.vue'
 import type {DataTableColumn, DataTableApiParams, DataTableApiResult} from '@/components/dataTable/types'
@@ -106,6 +108,7 @@ import {
   getTables,
   getTableDetail,
   type DbOverview,
+  type TableQueryParams,
   type TableStat,
   type TableDetail,
   type ColumnInfo,
@@ -128,29 +131,23 @@ const detailIndexes = computed<IndexInfo[]>(() => detail.value?.indexes ?? [])
 // ── 列配置：驱动 DataTable 的表头 / 搜索栏 / 排序 ──
 const columns: DataTableColumn[] = [
   {field: 'name', title: '表名', minWidth: 180, searchable: true},
-  {field: 'rows', title: '行数', width: 130, sortable: true, align: 'right', formatter: (r: any) => (r.rows ?? 0).toLocaleString()},
-  {field: 'tableBytes', title: '表大小', width: 120, sortable: true, align: 'right', formatter: (r: any) => r.sizeSupported ? formatBytes(r.tableBytes) : 'N/A'},
-  {field: 'indexBytes', title: '索引大小', width: 120, sortable: true, align: 'right', formatter: (r: any) => r.sizeSupported ? formatBytes(r.indexBytes) : 'N/A'},
-  {field: 'totalBytes', title: '总大小', width: 120, sortable: true, align: 'right', formatter: (r: any) => r.sizeSupported ? formatBytes(r.totalBytes) : 'N/A'},
+  {field: 'rows', title: '行数', width: 130, sortable: true, align: 'right', formatter: (r: TableStat) => (r.rows ?? 0).toLocaleString()},
+  {field: 'tableBytes', title: '表大小', width: 120, sortable: true, align: 'right', formatter: (r: TableStat) => r.sizeSupported ? formatBytes(r.tableBytes) : 'N/A'},
+  {field: 'indexBytes', title: '索引大小', width: 120, sortable: true, align: 'right', formatter: (r: TableStat) => r.sizeSupported ? formatBytes(r.indexBytes) : 'N/A'},
+  {field: 'totalBytes', title: '总大小', width: 120, sortable: true, align: 'right', formatter: (r: TableStat) => r.sizeSupported ? formatBytes(r.totalBytes) : 'N/A'},
   {field: 'indexCount', title: '索引数', width: 90, align: 'center'},
   {field: '__actions', title: '操作', width: 100, type: 'actions', fixed: 'right'},
 ]
 
-// 字段名 → snake_case（与标准 CRUD 基线的 toSnake 约定对齐，供 sort 参数使用）
-function toSnake(s: string): string {
-  return s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
-}
-
 // DataTable(fetch-only) 的取数函数：翻译分页 / 搜索 / 排序参数 → 后端分页接口。
 async function fetchTables(params: DataTableApiParams): Promise<DataTableApiResult> {
-  const query: Record<string, any> = {page: params.page, page_size: params.pageSize}
+  const query: TableQueryParams = {page: params.page, page_size: params.pageSize}
   if (params.sort?.field) {
     query.sort = toSnake(params.sort.field)
     query.order = params.sort.order === 'ascending' ? 'asc' : 'desc'
   }
-  for (const [k, v] of Object.entries(params.search || {})) {
-    if (v !== '' && v !== null && v !== undefined) query[k] = v
-  }
+  const name = params.search?.name
+  if (typeof name === 'string' && name) query.name = name
   const res = await getTables(query)
   return {rows: res.list ?? [], total: res.pagination?.total ?? 0}
 }
@@ -166,7 +163,7 @@ async function loadOverview() {
   try {
     overview.value = await getDbOverview()
   } catch (e) {
-    error.value = '加载数据库概览失败：' + (e instanceof Error ? e.message : String(e))
+    error.value = '加载数据库概览失败：' + resolveErrorMessage(e, '未知错误')
     console.error(e)
   }
 }
@@ -193,7 +190,7 @@ async function openDetail(row: TableStat) {
   try {
     detail.value = await getTableDetail(row.name)
   } catch (e) {
-    showError('加载表详情失败：' + (e instanceof Error ? e.message : String(e)))
+    showError('加载表详情失败：' + resolveErrorMessage(e, '未知错误'))
     console.error(e)
   } finally {
     detailLoading.value = false

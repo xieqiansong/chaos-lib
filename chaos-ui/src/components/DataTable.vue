@@ -19,7 +19,7 @@ const emit = defineEmits<{
 }>()
 import {format, parseISO} from 'date-fns'
 import {useDataTable} from '@/composables/useDataTable'
-import {defaultForm} from '@/composables/useFormDefaults'
+import {defaultForm, validateFormFields} from '@/composables/useFormDefaults'
 import {type RestApi} from '@/composables/useRestApi'
 import type {DataTableApiParams, DataTableApiResult, DataTableColumn, CrudAction, FormField} from '@/components/dataTable/types'
 import {CRUD_ACTION} from '@/components/dataTable/types'
@@ -214,13 +214,11 @@ function openView(row: any) {
 
 async function save() {
   if (!crudApi.value) return
-  for (const field of props.fields ?? []) {
-    const value = form[field.field]
-    // 仅空字符串 / null / undefined 视为未填，0 是合法值（如状态停用）
-    if (field.required && (value === '' || value === null || value === undefined)) {
-      showError(`${field.title}不能为空`)
-      return
-    }
+  // 必填（空串 / null / undefined 未填，0 合法）+ 字段自定义 validate 统一校验
+  const validateError = validateFormFields(props.fields ?? [], form)
+  if (validateError) {
+    showError(validateError)
+    return
   }
   await run(async () => {
     if (dialogMode.value === 'create') {

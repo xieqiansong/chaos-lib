@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import {computed, onMounted, ref} from 'vue'
+import {computed, defineAsyncComponent, onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
-import ContributionPanel from '@/components/ContributionPanel.vue'
-import DailyStatsChart from '@/components/DailyStatsChart.vue'
-import ActiveStatsChart from '@/components/ActiveStatsChart.vue'
-import {getDeepSeekBalance, getContributionStats} from './api'
+import {resolveErrorMessage} from '@/api/error'
+import {getDeepSeekBalance, getContributionStats, type ContributionItem} from './api'
+
+// 图表组件按需异步加载：仪表盘壳层先出，图表/echarts 模块随后加载（路由本身已是懒加载）
+const ContributionPanel = defineAsyncComponent(() => import('@/components/ContributionPanel.vue'))
+const DailyStatsChart = defineAsyncComponent(() => import('@/components/DailyStatsChart.vue'))
+const ActiveStatsChart = defineAsyncComponent(() => import('@/components/ActiveStatsChart.vue'))
 
 const router = useRouter()
 
@@ -14,13 +17,9 @@ const isBalanceNum = computed(() => !isNaN(Number(balance.value)) && balance.val
 
 // GitHub 风格贡献图：近一年每日完成任务数（按「每日任务」下的子任务分别统计，可切换）
 const contributionLoading = ref(false)
+const contributionError = ref('')
 const contributionRoot = ref('每日任务')
-const contributionItems = ref<{
-  id: number
-  name: string
-  total: number
-  days: { date: string; count: number }[]
-}[]>([])
+const contributionItems = ref<ContributionItem[]>([])
 
 async function fetchBalance() {
   loading.value = true
@@ -28,8 +27,8 @@ async function fetchBalance() {
     const data = await getDeepSeekBalance()
     const total = data.balance_infos?.[0]?.total_balance
     balance.value = total ? String(total) : '未获取到余额'
-  } catch (e: any) {
-    balance.value = `查询失败: ${e?.message || '未知错误'}`
+  } catch (e: unknown) {
+    balance.value = `查询失败: ${resolveErrorMessage(e, '未知错误')}`
   } finally {
     loading.value = false
   }
@@ -37,11 +36,13 @@ async function fetchBalance() {
 
 async function fetchContribution() {
   contributionLoading.value = true
+  contributionError.value = ''
   try {
     const data = await getContributionStats()
     contributionRoot.value = data.rootName || '每日任务'
     contributionItems.value = data.items || []
-  } catch (e: any) {
+  } catch (e: unknown) {
+    contributionError.value = resolveErrorMessage(e, '获取贡献统计失败')
     console.error('获取贡献统计失败:', e)
   } finally {
     contributionLoading.value = false
@@ -93,7 +94,8 @@ onMounted(() => {
     <el-row :gutter="8" class="mb-sm">
       <el-col :span="12">
         <div class="chart-section">
-          <div v-if="contributionLoading" class="contrib-placeholder">加载中...</div>
+          <div v-if="contributionError" class="contrib-placeholder">{{ contributionError }}</div>
+          <div v-else-if="contributionLoading" class="contrib-placeholder">加载中...</div>
           <ContributionPanel v-else :root-name="contributionRoot" :items="contributionItems"/>
         </div>
       </el-col>

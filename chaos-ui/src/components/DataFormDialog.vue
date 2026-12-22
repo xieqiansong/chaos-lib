@@ -105,6 +105,7 @@ function downloadBinary(f: FormField) {
                 v-else-if="f.type === 'number'"
                 v-model="form[f.field]"
                 :min="f.min ?? 0"
+                :max="f.max"
                 :precision="f.precision"
                 :step="f.step"
                 :disabled="readonly"

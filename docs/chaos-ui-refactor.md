@@ -223,11 +223,12 @@
   - [x] 写操作核实并收敛到 `useCrudAction`（均经 `DataTable` 内置 CRUD / `switchHandler`；`sshconn` 测试连接为只读动作）
   - [x] `sshconn` 修复测试连接契约：`test` 返回 `SshTestResult`，页面改读 `res.serverVersion`（不再读 `res.data.serverVersion`）
   - [x] 达标清单第 1–11 项 + API 层单测（4 个 `api.test.ts`，共 10 条）；冒烟第 12 项待本地栈
-- [ ] **批 2｜工具与读多写少（4 个）**：`dashboard`、`dbmonitor`、`svcregistry`、`portfwd`
-  - [ ] `dashboard`：图表组件保持懒加载，明确是否用 `DataTable`（不用需在清单注明理由）
-  - [ ] `dbmonitor`：只读接口类型化，确认无写操作（N/A 登记）
-  - [ ] `svcregistry` / `portfwd`：表单校验与状态展示拆分，轮询改走 `useQuery`
-  - [ ] 达标清单 + 冒烟
+- [x] **批 2｜工具与读多写少（4 个）**：`dashboard`、`dbmonitor`、`svcregistry`、`portfwd`（静态验收完成，冒烟待执行）
+  - [x] `dashboard`：图表组件改 `defineAsyncComponent` 懒加载；不用 `DataTable`（仪表盘图表页，无列表，登记豁免）；清除 catch `any`、补贡献统计错误态；api 单测 3 条
+  - [x] `dbmonitor`：只读接口类型化（`TableQueryParams` + `PageResult<TableStat>`），确认无写操作（DoD 第 3 项 N/A 登记）；formatter/query 去 `any`，复用 `toSnake`；api 单测 3 条
+  - [x] `svcregistry`：formatter 类型化为 `ServiceRegistry`；**补齐底座 `FormField.validate` / `max` 支持**（`validateFormFields` 接入 DataTable 提交校验、`DataFormDialog` 透传 max），ServiceKey 正则校验与端口上限真正生效；api 单测 2 条 + `useFormDefaults.test.ts` 3 条
+  - [x] `portfwd`：formatter 去 `any`，`PortForward` 补 `Running` 字段；自定义 `#Status` 开关改走 `useCrudAction`（确认→提示→刷新）；`setStatus` 返回 `PortForward`；**本批 4 个页面均无轮询**（`useQuery` 迁移 N/A 登记）；api 单测 3 条
+  - [x] 达标清单第 1–11 项 + api 单测（本批 11 条 + 表单校验 3 条）；冒烟第 12 项待本地栈
 - [ ] **批 3｜标准 CRUD（4 个）**：`sdk`、`cronjob`、`project`、`shareddata`
   - [ ] `sdk`：新建 `api.ts`，从 `utils/api.ts` 迁出 sdk 接口
   - [ ] `cronjob`：预览防抖保留，写操作收敛
@@ -305,10 +306,10 @@
 | standarddata | P3-1 | 3 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；经 DataTable 内置 useCrudAction；api 单测 3 条 |
 | filelink | P3-1 | 1 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；经 DataTable；api 单测 2 条；无轮询 |
 | sshconn | P3-1 | 3 any；未用 useCrudAction；测试连接读取错位 | [x] | [ ] | | 静态验收完成；`any`=0；修复 `test` 返回契约（`res.serverVersion`）；api 单测 3 条 |
-| dashboard | P3-2 | 无 DataTable（图表页） | [ ] | [ ] | | |
-| dbmonitor | P3-2 | 6 any；只读为主 | [ ] | [ ] | | |
-| svcregistry | P3-2 | 5 any；未用 useCrudAction | [ ] | [ ] | | |
-| portfwd | P3-2 | 6 any；未用 useCrudAction | [ ] | [ ] | | |
+| dashboard | P3-2 | 无 DataTable（图表页） | [x] | [ ] | | 静态验收完成；`any`=0；图表组件异步懒加载；无 DataTable 理由：仪表盘图表页；api 单测 3 条 |
+| dbmonitor | P3-2 | 6 any；只读为主 | [x] | [ ] | | 静态验收完成；`any`=0；只读无写操作（DoD 3 N/A）；api 单测 3 条 |
+| svcregistry | P3-2 | 5 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；写操作经 DataTable 内置 useCrudAction；补齐 FormField.validate/max 生效；api 单测 2 条 |
+| portfwd | P3-2 | 6 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；状态开关走 useCrudAction；无轮询（N/A）；api 单测 3 条 |
 | sdk | P3-3 | 无 api.ts；无 DataTable；5 any | [ ] | [ ] | | |
 | cronjob | P3-3 | 8 any；未用 useCrudAction | [ ] | [ ] | | |
 | project | P3-3 | 8 any；左右双表耦合 | [ ] | [ ] | | |
@@ -349,7 +350,7 @@
    - 错误只写入 `error`/错误态，不在 composable 内弹 toast。
 4. **列表与表单三态**
    - `DataTable`：加载态 `v-loading`、错误态 `ErrorState` + 重试、空态 `#empty` 插槽（`emptyText` 默认「暂无数据」）；页面不再手写空/错/加载占位。
-   - `DataFormDialog`：`saving` 控制保存中按钮态；必填校验由 `fields.required` + `DataTable`/页面提交前检查承担。
+   - `DataFormDialog`：`saving` 控制保存中按钮态；必填校验与自定义校验由 `FormField.required` / `validate` + `useFormDefaults.validateFormFields()` 承担（`DataTable.save()` 提交前调用），数值字段 `min` / `max` 透传 `el-input-number`。
    - 列表取数失败进 `useDataTable.error`，不向全局抛出；本地数据模式无错误态。
 5. **刷新信号 store**
    - `pendingTasksStore` / `taskPlansStore` 只保存版本号（`pendingTasksVersion` / `taskPlansVersion`），不缓存业务数据。
@@ -397,7 +398,7 @@
 ### 8.2 关键文件索引
 
 - 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`
 - 样板页拆分文件：`src/plugins/taskplan/api.ts`、`useTaskPlan.ts`、`usePendingTask.ts`、`taskPlanTree.ts`、`pendingTaskQuery.ts`；`src/plugins/quickedit/api.ts`、`useQuickEdit.ts`
 - 契约与错误：`src/api/types.ts`、`src/api/error.ts`、`src/utils/errorHandler.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
@@ -417,5 +418,6 @@
 | 2026-12-22 | P1 完成：新增 `api/types.ts` + `api/error.ts`；`strict: true`（0 错误）；请求层 ApiError 归一化 + 401 单点提示 + AbortSignal，业务错误不再自动弹 toast；`useCrudAction`/`useRestApi` 类型化与单点提示；`useQuery`（缓存/失效/取消/可见性轮询）+ 3 处轮询试点迁移；`DataTable` 三态（ErrorState/加载/空态）+ `useDataTable.error`；全局错误兜底 + 路由级错误占位；any 棘轮（176 行预算）；单测 36 条；`pnpm check` 9.3s 全绿。注意：请求层不再自动弹业务错误，静默 catch 的页面在 P3 迁移时统一补错误态 |
 | 2026-12-22 | P2 完成（静态验收，冒烟待执行）：`datadict` api 类型化（0 any）+ API 单测；`taskplan` 新增 api.ts 并拆 `useTaskPlan` / `usePendingTask` / `taskPlanTree` / `pendingTaskQuery`（TaskPlan 702→178 行、PendingTask→224 行、树/查询纯函数单测）；`quickedit` 新增 api.ts 收敛 8 处 action 并拆 `useQuickEdit`（QuickEdit→239 行）；移除 `quickedit` 读取不存在 `result.error` 的旧死分支（与后端 ApiError 契约对齐）、`batchPostponeTasks` 改用类型化字段 `skipped`（提示文案不变）；any 158 行（预算 158）；单测 63 条；`utils/api.ts` 引用 4→3；`pnpm check` 9.3s 全绿 |
 | 2026-12-22 | P3 批 1 完成（静态验收，冒烟待执行）：`datacache`/`standarddata`/`filelink`/`sshconn` 清 `any` 并补 api 单测（10 条）；`standarddata` api 改用 `ActionMeta`/`RawListResult<T>`；`filelink` 模板去 `as any`（`statusType` 返回标签联合类型）；`sshconn` 修复测试连接契约读取（`res.serverVersion`）并移除旧 JSON 错误解析；4 插件内 `any`=0，全仓 158→151（预算 151）；单测 16 文件 73 条全过；`pnpm check` 10.5s 全绿（warnings 187→181：any 160→154） |
+| 2026-12-22 | P3 批 2 完成（静态验收，冒烟待执行）：`dashboard`/`dbmonitor`/`svcregistry`/`portfwd` 清 `any`（4 插件内 0）并补 api 单测 11 条；`dashboard` 图表组件异步懒加载 + 贡献统计错误态；`dbmonitor` 只读（DoD 3 N/A）；`svcregistry` 补齐底座 `FormField.validate` / `max`（`validateFormFields` 接入 DataTable 提交校验、`DataFormDialog` 透传 max，单测 3 条），ServiceKey 正则校验与端口上限真正生效；`portfwd` `#Status` 开关走 `useCrudAction`、`Running` 类型补齐、`setStatus` 返回 `PortForward`；本批 4 页均无轮询（useQuery N/A 登记）；全仓 any 151→128（预算 128），单测 21 文件 87 条；`pnpm check` 10.4s 全绿（warnings 181→157） |
 
 > AI生成
