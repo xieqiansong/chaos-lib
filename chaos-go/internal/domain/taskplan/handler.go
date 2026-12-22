@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,11 +11,47 @@ import (
 	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/pagination"
 	renv "chaos-go/internal/framework/resp"
-
 	"chaos-go/internal/framework/web"
 )
 
-func CreateTaskPlan(c *web.Context) {
+func RegisterV1(rg *web.RouterGroup) {
+	g := rg.Group("/task-plans")
+
+	g.POST("/get", GetTaskPlan)
+	g.POST("/start", StartTaskPlan)
+	g.POST("/complete", CompleteTaskPlan)
+	g.POST("/archive", ArchiveTaskPlan)
+	g.POST("/suspend", SuspendTaskPlan)
+	g.POST("/resume", ResumeTaskPlan)
+	g.POST("/delete", func(c *web.Context) { envelope.MetaToQuery(c); DeleteTaskPlan(c) })
+	g.POST("/listTasks", ListPlanTasks)
+	g.POST("/getRaw", GetTaskPlanRaw)
+
+	g.POST("/list", func(c *web.Context) { envelope.MetaToQuery(c); ListTaskPlans(c) })
+	g.POST("/tree", func(c *web.Context) { envelope.MetaToQuery(c); GetTaskPlanTree(c) })
+
+	tasks := g.Group("/tasks")
+	tasks.POST("/pending", func(c *web.Context) { envelope.MetaToQuery(c); GetPendingTasks(c) })
+	tasks.POST("/dailyStats", func(c *web.Context) { envelope.MetaToQuery(c); GetTaskDailyStats(c) })
+	tasks.POST("/activeStats", func(c *web.Context) { envelope.MetaToQuery(c); GetTaskActiveStats(c) })
+	tasks.POST("/contributionStats", func(c *web.Context) { envelope.MetaToQuery(c); GetTaskContributionStats(c) })
+	tasks.POST("/cancel", CancelTask)
+	tasks.POST("/complete", completeTaskAction)
+	tasks.POST("/postpone", postponeTaskAction)
+	tasks.POST("/batchPostpone", batchPostponeTasksAction)
+
+	ai := g.Group("/ai")
+	ai.POST("/reviewScore", aiReviewScoreAction)
+
+	g.POST("/create", createPlanAction)
+	g.POST("/update", updatePlanAction)
+	g.POST("/setPriority", setPlanPriorityAction)
+	g.POST("/review", reviewPlanAction)
+}
+
+// ---------- 计划 ----------
+
+func createPlanAction(c *web.Context) {
 	var req CreatePlanRequest
 	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, err.Error())
@@ -59,7 +96,7 @@ func GetTaskPlan(c *web.Context) {
 	renv.Success(c, plan)
 }
 
-func UpdateTaskPlan(c *web.Context) {
+func updatePlanAction(c *web.Context) {
 	id, ok := envelope.ID(c)
 	if !ok {
 		return
@@ -153,13 +190,13 @@ func ResumeTaskPlan(c *web.Context) {
 	renv.Success(c, nil)
 }
 
-func SetPriorityTaskPlan(c *web.Context) {
+func setPlanPriorityAction(c *web.Context) {
 	id, ok := envelope.ID(c)
 	if !ok {
 		return
 	}
 	var req struct {
-		Priority int
+		Priority int `json:"priority"`
 	}
 	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, "优先级必须为整数")
@@ -188,6 +225,43 @@ func ListPlanTasks(c *web.Context) {
 	}
 	renv.Success(c, tasks)
 }
+
+func GetTaskPlanRaw(c *web.Context) {
+	id, ok := envelope.ID(c)
+	if !ok {
+		return
+	}
+	raw, err := FetchPlanRaw(id)
+	if err != nil {
+		if errors.Is(err, ErrNoRawLink) {
+			renv.Error(c, http.StatusNotFound, err.Error())
+			return
+		}
+		httpx.UpstreamError(c, err)
+		return
+	}
+	renv.Success(c, raw)
+}
+
+func reviewPlanAction(c *web.Context) {
+	id, ok := envelope.ID(c)
+	if !ok {
+		return
+	}
+	var req ReviewRequest
+	if err := envelope.Bind(c, &req); err != nil {
+		renv.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := ReviewPlan(id, req)
+	if err != nil {
+		httpx.MapError(c, err, errRules)
+		return
+	}
+	renv.Success(c, resp)
+}
+
+// ---------- 任务 ----------
 
 func GetPendingTasks(c *web.Context) {
 	now := time.Now()
@@ -222,18 +296,15 @@ func GetPendingTasks(c *web.Context) {
 	renv.Success(c, pagination.New(result, total, q))
 }
 
-func CompleteTask(c *web.Context) {
+func completeTaskAction(c *web.Context) {
 	id, ok := envelope.ID(c)
 	if !ok {
 		return
 	}
 	var req struct {
-		Rating *int
+		Rating *int `json:"rating"`
 	}
-
-	if err := envelope.Bind(c, &req); err != nil {
-		req.Rating = nil
-	}
+	_ = envelope.Bind(c, &req)
 	resp, err := CompleteTaskByID(id, req.Rating)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
@@ -242,13 +313,13 @@ func CompleteTask(c *web.Context) {
 	renv.Success(c, resp)
 }
 
-func PostponeTask(c *web.Context) {
+func postponeTaskAction(c *web.Context) {
 	id, ok := envelope.ID(c)
 	if !ok {
 		return
 	}
 	var req struct {
-		Days int
+		Days int `json:"days"`
 	}
 	if err := envelope.Bind(c, &req); err != nil || req.Days <= 0 {
 		renv.Error(c, http.StatusBadRequest, "延期天数必须为正整数")
@@ -261,7 +332,7 @@ func PostponeTask(c *web.Context) {
 	renv.Success(c, nil)
 }
 
-func BatchPostponeTasks(c *web.Context) {
+func batchPostponeTasksAction(c *web.Context) {
 	var req struct {
 		IDs  []int `json:"ids"`
 		Days int   `json:"days"`
@@ -293,6 +364,44 @@ func CancelTask(c *web.Context) {
 		return
 	}
 	renv.Success(c, resp)
+}
+
+// ---------- AI 评分 ----------
+
+func aiReviewScoreAction(c *web.Context) {
+	var req struct {
+		Question string `json:"question"`
+		Original string `json:"original"`
+		Answer   string `json:"answer"`
+		PlanID   *int   `json:"planId,omitempty"`
+	}
+	if err := envelope.Bind(c, &req); err != nil {
+		renv.Error(c, http.StatusBadRequest, "请求格式错误: "+err.Error())
+		return
+	}
+
+	// 如果传了 planId，构建评分上下文
+	var scoreCtx *ScoreReviewContext
+	if req.PlanID != nil {
+		scoreCtx = buildScoreContext(*req.PlanID)
+	}
+
+	// 题目界定必答范围；前端未显式提供时退回使用计划名称
+	question := strings.TrimSpace(req.Question)
+	if question == "" && scoreCtx != nil {
+		question = strings.TrimSpace(scoreCtx.PlanName)
+	}
+
+	score, err := ScoreReview(question, req.Original, req.Answer, scoreCtx)
+	if err != nil {
+		if errors.Is(err, ErrInvalidState) {
+			renv.Error(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		httpx.UpstreamError(c, err)
+		return
+	}
+	renv.Success(c, score)
 }
 
 var errRules = []httpx.ErrRule{
