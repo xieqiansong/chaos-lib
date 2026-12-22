@@ -1,17 +1,11 @@
 package proxy
 
 import (
-	"chaos-go/internal/framework/httpx"
-	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/envelope"
+	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/pagination"
 	renv "chaos-go/internal/framework/resp"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-
 	"chaos-go/internal/framework/web"
-	"gorm.io/gorm/clause"
 )
 
 type BrowserHistory struct {
@@ -37,16 +31,7 @@ func GetBrowserHistories(c *web.Context) {
 	q := pagination.Parse(c)
 	search := c.Query("search")
 
-	base := config.GetDB().Model(&BrowserHistory{})
-	if search != "" {
-		like := "%" + search + "%"
-		op := ilikeOp(config.GetDB())
-		base = base.Where("title "+op+" ? OR url "+op+" ?", like, like)
-	}
-	base = base.Order("last_visit_time DESC")
-
-	var histories []BrowserHistory
-	total, err := pagination.Paginate(base, &histories, q)
+	histories, total, err := queryBrowserHistories(search, q)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -65,14 +50,8 @@ func SaveBrowserHistory(c *web.Context) {
 		renv.Error(c, 400, "数组不能为空")
 		return
 	}
-	for i := range histories {
-		if histories[i].Url != "" {
-			hash := sha256.Sum256([]byte(histories[i].Url))
-			histories[i].ID = hex.EncodeToString(hash[:])
-		}
-	}
-	res := config.GetDB().Debug().Clauses(clause.OnConflict{UpdateAll: true}).Create(&histories)
-	if err := res.Error; err != nil {
+	normalizeBrowserHistories(histories)
+	if err := upsertBrowserHistories(histories); err != nil {
 		httpx.InternalError(c, err)
 		return
 	}
@@ -89,23 +68,8 @@ func SaveBrowserHistoryVisits(c *web.Context) {
 		renv.Error(c, 400, "数组不能为空")
 		return
 	}
-	for i := range visits {
-		url := visits[i].ID
-		idHash := sha256.Sum256([]byte(fmt.Sprintf("%s_%f", url, visits[i].VisitTime)))
-		visits[i].ID = hex.EncodeToString(idHash[:])
-		urlHash := sha256.Sum256([]byte(url))
-		visits[i].HistoryID = hex.EncodeToString(urlHash[:])
-	}
-	seen := make(map[string]bool)
-	uniqueList := make([]BrowserHistoryVisit, 0)
-	for _, v := range visits {
-		if !seen[v.ID] {
-			seen[v.ID] = true
-			uniqueList = append(uniqueList, v)
-		}
-	}
-	res := config.GetDB().Clauses(clause.OnConflict{UpdateAll: true}).Create(&uniqueList)
-	if err := res.Error; err != nil {
+	uniqueList := normalizeBrowserVisits(visits)
+	if err := upsertBrowserVisits(uniqueList); err != nil {
 		httpx.InternalError(c, err)
 		return
 	}

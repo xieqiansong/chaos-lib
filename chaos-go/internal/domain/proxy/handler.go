@@ -8,28 +8,24 @@ import (
 	"chaos-go/internal/framework/web"
 )
 
-func metaToQuery(c *web.Context) {
-	envelope.MetaToQuery(c)
-}
-
 func RegisterV1(rg *web.RouterGroup) {
 	g := rg.Group("/proxy")
 
 	g.GET("/favicon/:host", func(c *web.Context) { GetFavicon(c, c.Param("host")) })
 
 	bh := g.Group("/browserHistories")
-	bh.POST("/list", func(c *web.Context) { metaToQuery(c); GetBrowserHistories(c) })
+	bh.POST("/list", func(c *web.Context) { envelope.MetaToQuery(c); GetBrowserHistories(c) })
 	bh.POST("/save", SaveBrowserHistory)
 	bh.POST("/saveVisits", SaveBrowserHistoryVisits)
 
 	bm := g.Group("/bookmarks")
-	bm.POST("/getTree", func(c *web.Context) { metaToQuery(c); GetBookmarkTree(c) })
-	bm.POST("/frequent", func(c *web.Context) { metaToQuery(c); GetFrequentBookmarks(c) })
-	bm.POST("/stale", func(c *web.Context) { metaToQuery(c); GetStaleBookmarks(c) })
+	bm.POST("/getTree", func(c *web.Context) { envelope.MetaToQuery(c); GetBookmarkTree(c) })
+	bm.POST("/frequent", func(c *web.Context) { envelope.MetaToQuery(c); GetFrequentBookmarks(c) })
+	bm.POST("/stale", func(c *web.Context) { envelope.MetaToQuery(c); GetStaleBookmarks(c) })
 	bm.POST("/save", SaveBookmarks)
 
 	g.POST("/balance/deepseek", GetDeepSeekBalance)
-	g.POST("/weather", func(c *web.Context) { metaToQuery(c); GetWeather(c) })
+	g.POST("/weather", func(c *web.Context) { envelope.MetaToQuery(c); GetWeather(c) })
 	g.POST("/hostname", GetHostname)
 	g.POST("/favicon", faviconV1)
 }
