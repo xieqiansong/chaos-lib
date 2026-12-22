@@ -218,10 +218,11 @@
 4. 达标清单（§5）勾完再进入下一批；
 5. 同步更新 `docs/MODULE_INDEX.md` §5 存量偏离清单（减少一项是一项）。
 
-- [ ] **批 1｜低复杂度（4 个）**：`datacache`、`standarddata`、`filelink`、`sshconn`
-  - [ ] 补齐类型化 `api.ts`（已有则清 `any`）
-  - [ ] 写操作核实并收敛到 `useCrudAction`
-  - [ ] 达标清单 + 冒烟
+- [x] **批 1｜低复杂度（4 个）**：`datacache`、`standarddata`、`filelink`、`sshconn`（静态验收完成，冒烟待执行）
+  - [x] 补齐类型化 `api.ts`（4 个插件内 `any`=0；`standarddata` 清 3 处、`sshconn` 1 处、`filelink` 1 处）
+  - [x] 写操作核实并收敛到 `useCrudAction`（均经 `DataTable` 内置 CRUD / `switchHandler`；`sshconn` 测试连接为只读动作）
+  - [x] `sshconn` 修复测试连接契约：`test` 返回 `SshTestResult`，页面改读 `res.serverVersion`（不再读 `res.data.serverVersion`）
+  - [x] 达标清单第 1–11 项 + API 层单测（4 个 `api.test.ts`，共 10 条）；冒烟第 12 项待本地栈
 - [ ] **批 2｜工具与读多写少（4 个）**：`dashboard`、`dbmonitor`、`svcregistry`、`portfwd`
   - [ ] `dashboard`：图表组件保持懒加载，明确是否用 `DataTable`（不用需在清单注明理由）
   - [ ] `dbmonitor`：只读接口类型化，确认无写操作（N/A 登记）
@@ -300,10 +301,10 @@
 | datadict | P2 样板 | 9 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；写操作经 DataTable 内置 useCrudAction |
 | taskplan | P2 样板 | 无 api.ts；708 行；3 console.log | [x] | [ ] | | 静态验收完成；主页面 178/224 行；纯函数+api 单测 17 条 |
 | quickedit | P2 样板 | 无 api.ts；508 行；未用 DataTable | [x] | [ ] | | 静态验收完成；`useQuickEdit` 拆分；无 DataTable 理由：Monaco 编辑器页 |
-| datacache | P3-1 | 未用 useCrudAction（核实） | [ ] | [ ] | | |
-| standarddata | P3-1 | 3 any；未用 useCrudAction | [ ] | [ ] | | |
-| filelink | P3-1 | 1 any；未用 useCrudAction | [ ] | [ ] | | |
-| sshconn | P3-1 | 3 any；未用 useCrudAction | [ ] | [ ] | | |
+| datacache | P3-1 | 未用 useCrudAction（核实） | [x] | [ ] | | 静态验收完成；读/写经 DataTable 内置 useCrudAction；api 单测 2 条 |
+| standarddata | P3-1 | 3 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；经 DataTable 内置 useCrudAction；api 单测 3 条 |
+| filelink | P3-1 | 1 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；经 DataTable；api 单测 2 条；无轮询 |
+| sshconn | P3-1 | 3 any；未用 useCrudAction；测试连接读取错位 | [x] | [ ] | | 静态验收完成；`any`=0；修复 `test` 返回契约（`res.serverVersion`）；api 单测 3 条 |
 | dashboard | P3-2 | 无 DataTable（图表页） | [ ] | [ ] | | |
 | dbmonitor | P3-2 | 6 any；只读为主 | [ ] | [ ] | | |
 | svcregistry | P3-2 | 5 any；未用 useCrudAction | [ ] | [ ] | | |
@@ -396,7 +397,7 @@
 ### 8.2 关键文件索引
 
 - 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`
 - 样板页拆分文件：`src/plugins/taskplan/api.ts`、`useTaskPlan.ts`、`usePendingTask.ts`、`taskPlanTree.ts`、`pendingTaskQuery.ts`；`src/plugins/quickedit/api.ts`、`useQuickEdit.ts`
 - 契约与错误：`src/api/types.ts`、`src/api/error.ts`、`src/utils/errorHandler.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
@@ -415,5 +416,6 @@
 | 2026-12-22 | P0 完成：ESLint 10 + vue-tsc + Vitest + ui-ci；类型错误 100→0、lint 错误 23→0；22 条单测；首屏 JS gzip 350.9 KB；`pnpm check` 8.5s 全绿。附带修复类型基线（target/lib→ES2020、skipLibCheck、DataTable/FormField 类型声明、env.d.ts），清理 3 处 console.log；发现 sshconn 测试连接响应读取错位（标注待 P3-1） |
 | 2026-12-22 | P1 完成：新增 `api/types.ts` + `api/error.ts`；`strict: true`（0 错误）；请求层 ApiError 归一化 + 401 单点提示 + AbortSignal，业务错误不再自动弹 toast；`useCrudAction`/`useRestApi` 类型化与单点提示；`useQuery`（缓存/失效/取消/可见性轮询）+ 3 处轮询试点迁移；`DataTable` 三态（ErrorState/加载/空态）+ `useDataTable.error`；全局错误兜底 + 路由级错误占位；any 棘轮（176 行预算）；单测 36 条；`pnpm check` 9.3s 全绿。注意：请求层不再自动弹业务错误，静默 catch 的页面在 P3 迁移时统一补错误态 |
 | 2026-12-22 | P2 完成（静态验收，冒烟待执行）：`datadict` api 类型化（0 any）+ API 单测；`taskplan` 新增 api.ts 并拆 `useTaskPlan` / `usePendingTask` / `taskPlanTree` / `pendingTaskQuery`（TaskPlan 702→178 行、PendingTask→224 行、树/查询纯函数单测）；`quickedit` 新增 api.ts 收敛 8 处 action 并拆 `useQuickEdit`（QuickEdit→239 行）；移除 `quickedit` 读取不存在 `result.error` 的旧死分支（与后端 ApiError 契约对齐）、`batchPostponeTasks` 改用类型化字段 `skipped`（提示文案不变）；any 158 行（预算 158）；单测 63 条；`utils/api.ts` 引用 4→3；`pnpm check` 9.3s 全绿 |
+| 2026-12-22 | P3 批 1 完成（静态验收，冒烟待执行）：`datacache`/`standarddata`/`filelink`/`sshconn` 清 `any` 并补 api 单测（10 条）；`standarddata` api 改用 `ActionMeta`/`RawListResult<T>`；`filelink` 模板去 `as any`（`statusType` 返回标签联合类型）；`sshconn` 修复测试连接契约读取（`res.serverVersion`）并移除旧 JSON 错误解析；4 插件内 `any`=0，全仓 158→151（预算 151）；单测 16 文件 73 条全过；`pnpm check` 10.5s 全绿（warnings 187→181：any 160→154） |
 
 > AI生成

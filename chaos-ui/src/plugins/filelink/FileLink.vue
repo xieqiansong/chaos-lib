@@ -32,7 +32,9 @@ const fields: FormField[] = [
 // 后端默认按 id 排序；本页按业务语义默认使用 Sort 字段升序
 const defaultSort = {field: 'Sort', order: 'ascending'} as const
 
-const linkStatusMap: Record<string, { text: string; type: string }> = {
+type TagType = 'success' | 'danger' | 'info' | 'warning' | 'primary'
+
+const linkStatusMap: Record<string, { text: string; type: TagType }> = {
   normal: {text: '正常', type: 'success'},
   missing: {text: '目标缺失', type: 'danger'},
   none: {text: '未启用', type: 'info'},
@@ -65,7 +67,7 @@ async function onLoaded(rows: FileLink[]) {
 function statusText(s: string) {
   return s ? (linkStatusMap[s]?.text || s) : '检测中'
 }
-function statusType(s: string) {
+function statusType(s: string): TagType {
   return (s && linkStatusMap[s]?.type) || 'info'
 }
 </script>
@@ -83,7 +85,7 @@ function statusType(s: string) {
         @loaded="onLoaded"
     >
       <template #LinkStatus="{ row }">
-        <el-tag :type="statusType(row.LinkStatus) as any">
+        <el-tag :type="statusType(row.LinkStatus)">
           {{ statusText(row.LinkStatus) }}
         </el-tag>
       </template>

@@ -2,6 +2,7 @@
 // SSH 连接管理界面：配置驱动表格 + 内置 CRUD（参考 StandardData 基线）。
 // 仅声明 columns 与 fields，凭据字段经 showIf 按认证方式切换；测试连接经 #actions 槽自定义。
 import {showSuccess, showError} from '@/utils/message'
+import {resolveErrorMessage} from '@/api/error'
 import DataTable from '@/components/DataTable.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {sshConnApi, type SshConnection} from './api'
@@ -9,9 +10,9 @@ import {sshConnApi, type SshConnection} from './api'
 const columns: DataTableColumn[] = [
   {field: 'Name', title: '名称', minWidth: 140, searchable: true},
   {field: 'Host', title: '主机', minWidth: 180, searchable: true,
-    formatter: (row: any) => `${row.Username}@${row.Host}:${row.Port}`},
+    formatter: (row: SshConnection) => `${row.Username}@${row.Host}:${row.Port}`},
   {field: 'AuthType', title: '认证方式', width: 100,
-    formatter: (row: any) => (row.AuthType === 'key' ? '私钥' : '密码')},
+    formatter: (row: SshConnection) => (row.AuthType === 'key' ? '私钥' : '密码')},
   {field: 'Remark', title: '备注', minWidth: 140, searchable: true},
 ]
 
@@ -31,28 +32,14 @@ const fields: FormField[] = [
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, placeholder: '可选'},
 ]
 
-// 从 post 抛出的错误体中提取可读信息
-function pickError(e: unknown): string {
-  const raw = e instanceof Error ? e.message : String(e)
-  const idx = raw.indexOf('{')
-  if (idx >= 0) {
-    try {
-      const parsed = JSON.parse(raw.slice(idx))
-      if (parsed && typeof parsed.error === 'string' && parsed.error) return parsed.error
-    } catch {
-      /* 非 JSON，回退默认提示 */
-    }
-  }
-  return raw
-}
-
+// 测试连接：失败由 ApiError 提供可读 message（请求层不再自动弹 toast，这里单点提示）
 async function testConn(row: SshConnection) {
   try {
     const res = await sshConnApi.test(row.ID)
-    const version = res?.data?.serverVersion ? ` (${res.data.serverVersion})` : ''
+    const version = res?.serverVersion ? ` (${res.serverVersion})` : ''
     showSuccess(`连接成功${version}`)
   } catch (e) {
-    showError(pickError(e))
+    showError(resolveErrorMessage(e, '测试连接失败'))
   }
 }
 </script>
