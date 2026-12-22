@@ -257,7 +257,7 @@
 
 目标：在功能与结构稳定后，用数据做优化，不靠体感。
 
-- [x] 采集改造前后对比（构建侧）：产物总大小 17.34→17.22 MB、首屏 JS gzip 352.8→**149.5 KB**（-57.6%；CSS 13.9 KB 不变）、首屏合计 gzip 366.7→163.3 KB、最大 chunk gzip（echarts）169.1 KB、`pnpm build` 1.85→1.86s；LCP 待本地预览栈可用后补测（本轮未启动预览服务）
+- [x] 采集改造前后对比（构建侧）：产物总大小 17.34→17.22 MB、首屏 JS gzip 352.8→**149.5 KB**（-57.6%；CSS 13.9 KB 不变）、首屏合计 gzip 366.7→163.3 KB、最大 chunk gzip（echarts）169.1 KB、`pnpm build` 1.85→1.86s；**LCP 实测 272 ms**（本地 `vite preview`，Home 静态壳层，无后端 API 场景；FCP 204 ms、DCL 158 ms、Load 188 ms）；带真实数据的业务态 LCP 待本地后端栈可用后复测
 - [x] Element Plus 图标：新增 `src/utils/icons.ts` 显式图标映射（19 个实际用到的图标），`main.ts` 移除 `import * as ElementPlusIcons` 全量导入与旧白名单；启动时缺注册告警 + `icons.test.ts` 校验插件 `meta.icon` 全覆盖
 - [x] Monaco：`index.html` 移除无条件 `loader.js` 与 `require.config`；新增 `utils/monacoLoader.ts`，仅编辑器组件挂载时注入 loader 并加载 `editor.main`；构建后 `index.html` 无 monaco 引用。静态资源 121 文件 / 14.97 MB（最大 `ts.worker` 6.85 MB、`editor.api` 3.58 MB），仅在编辑器路由按需请求；缓存策略：静态资源路径带内容指纹，建议静态服务器对 `/assets/monaco/*` 配置长缓存（`Cache-Control: max-age=31536000, immutable`）
 - [x] ECharts：维持 `manualChunks` 拆 `echarts` 分块；注册模块拆到 `plugins/echarts/register.ts`，由图表组件在自身懒加载 chunk 内导入；`plugins/echarts/index.ts` 不再引用 echarts，构建后 `index.html` 无 echarts preload，仅看板路由加载
@@ -268,7 +268,7 @@
 
 **Exit**：性能数据不劣于基线且有明确收益；文档与代码一致；所有清理项为 0。
 
-> P4 完成情况（2026-12-22，静态验收）：首屏 JS gzip 352.8→149.5 KB、首屏合计 366.7→163.3 KB（移除 echarts 首屏 preload + Element Plus 图标按需，Monaco loader 改懒加载）；ESLint 0 错误 / 0 告警；`console.log` 0；`pnpm check`（含 `pnpm budget`）全绿；单测 35 文件 135 条。**LCP 未测**：需要启动本地预览/后端栈，待用户确认后补测；本地人工冒烟（P2/P3）同样待执行。
+> P4 完成情况（2026-12-22）：首屏 JS gzip 352.8→149.5 KB、首屏合计 366.7→163.3 KB（移除 echarts 首屏 preload + Element Plus 图标按需，Monaco loader 改懒加载）；本地 `vite preview` 实测 Home 壳层 LCP 272 ms / FCP 204 ms，且首屏资源无 echarts / Monaco 请求，`/dashboard` 仅按需加载 echarts 分块；ESLint 0 错误 / 0 告警；`console.log` 0；`pnpm check`（含 `pnpm budget`）全绿；单测 35 文件 135 条。**本地人工冒烟（P2/P3）仍待后端栈稳定后统一执行**；带后端数据的 LCP 待同场景复测。
 
 ---
 
@@ -396,7 +396,7 @@
 | CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | 同 P0 + any 预算下调至 158 | 同 P0 + any 预算锁定 0 | 同 P3 + `pnpm budget`（构建性能预算观察期） |
 
 > 首屏统计口径：`dist/index.html` 中非 Monaco 的 `<script src>`、`modulepreload`、样式链接的 gzip 之和。
-> P4 优化验证：构建后 `index.html` 不再包含 echarts preload 或 Monaco loader 引用；`echarts` 分块（gzip 169.1 KB）仅看板路由按需加载；Monaco 静态资源 `public/assets/monaco`（121 文件 14.97 MB）只在编辑器路由按需请求，建议静态服务器对 `/assets/monaco/*` 配置长缓存。
+> P4 优化验证：构建后 `index.html` 不再包含 echarts preload 或 Monaco loader 引用；本地 `vite preview` 实测 Home 首屏资源不含 echarts / Monaco，`/dashboard` 仅新增 `echarts-*.js` 与看板图表 chunk（仍未加载 Monaco）；Monaco 静态资源 `public/assets/monaco`（121 文件 14.97 MB）只在编辑器路由按需请求，建议静态服务器对 `/assets/monaco/*` 配置长缓存；Home 壳层 LCP 272 ms / FCP 204 ms（无后端 API 场景）。
 > P4 性能预算（观察期）：首屏 JS gzip ≤170 KB、首屏合计 ≤190 KB、最大 chunk gzip ≤190 KB、dist ≤18.5 MB；由 `scripts/check-build-budget.mjs` 在 `pnpm check` / CI `pnpm budget` 中输出 OK/WARN（暂不阻塞）。
 > `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176→158→66→0）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179→160→107→0）。
 
@@ -431,6 +431,6 @@
 | 2026-12-22 | P3 批 3 完成（静态验收，冒烟待执行）：`sdk` 新建 `api.ts` 并清理 `utils/api.ts` 旧 sdk 函数（`utils/api` 引用 3→2）；`cronjob` `runJob` 走 `useCrudAction`、预览定时器卸载清理；`project` 拆分 `useProjectSelection.ts` + `projectQuery.ts` 并补选中联动单测；`shareddata` 清 `any` 并补 api 单测；4 插件内 `any`=0，全仓 128→101（预算 101）；单测 26 文件 103 条；`pnpm check` 10.6s 全绿（warnings 157→133） |
 | 2026-12-22 | P3 批 4 完成（静态验收，冒烟待执行）：`items`/`bookmark-cleanup`/`envvar`/`polyform` 去 `any`（items api 13+页面 11、bookmark 3+5、polyform 3 → 0）并拆 composable（Items 213 行、BookmarkCleanup 213 行、Environment 278 行、Polyform 339 行）；`envvar` 修复自动保存生命周期（卸载冲刷防抖保存、blur 用 flushAutoSave 去重复提交）；`polyform` 确认纯本地转换登记 `api.ts` N/A；全仓 any 101→66（预算 66），单测 31 文件 121 条；`pnpm check` 11.6s 全绿（warnings 133→96） |
 | 2026-12-22 | P3 批 5 完成 / P3 静态验收完成（冒烟待执行）：`proxy` 补 `api.ts`；`Home` 迁出旧 api 并拆 `useHome`/`homeHelpers`（446→322 行，修复重复 `loadFrequent` 与防抖定时器清理）；`main.ts` 迁移 `getHostname`、去 2 处 `any`；**删除 `utils/api.ts`**（引用 0）；`DataTable` 去 17 处 `any` + 抽 `useDataTableCrud`（448→377 行）；`ReviewDialog` 拆 `useReviewDialog` + `ReviewAiPanel`（510→239 行）；`CenterPreview`/`DataFormDialog`/`TaskPlanForm`/`BookmarkMenu`/图表/Monaco/extension 宽泛类型清零；`MobileBoard` 抽 `useMobileBoardScreen`（448→386）；`App` 清理未使用命令面板死代码（402→389）；`request.action` 默认泛型 `unknown`；全仓 `any`=0（预算 0），全部 `.vue` ≤400 行，单测 34 文件 133 条，`pnpm check` 全绿（ESLint 0 错误 / 27 告警：mutating-props 17、unused 10 留待 P4 清理）。本地人工冒烟等后端稳定后统一执行 |
-| 2026-12-22 | P4 完成（静态验收，LCP/本地冒烟待执行）：首屏 JS gzip 352.8→149.5 KB（-57.6%）、首屏合计 366.7→163.3 KB、产物 17.34→17.22 MB；Element Plus 图标改 `utils/icons.ts` 显式映射（19 个）+ `icons.test.ts` 覆盖校验；Monaco loader 从 `index.html` 移除、改 `utils/monacoLoader.ts` 编辑器挂载时懒加载（静态资源 121 文件 14.97 MB，附长缓存建议）；ECharts 注册拆 `plugins/echarts/register.ts` 仅图表组件导入（`index.html` 无 echarts preload）；新增构建性能预算 `scripts/check-build-budget.mjs` 接入 `pnpm check` 与 CI `pnpm budget`；`DataFormDialog`/`TaskPlanForm` 改用 `defineModel` 消除 mutating-props，清理未使用变量与死代码 → ESLint 0 错误 / 0 告警；`console.log`=0；同步更新 `AGENTS.md` / `docs/architecture.md` / `docs/MODULE_INDEX.md`；不开启路由预取与 `keep-alive`（决策记录在 P4 节）；单测 35 文件 135 条；`pnpm check` 全绿 |
+| 2026-12-22 | P4 完成（本地冒烟待执行）：首屏 JS gzip 352.8→149.5 KB（-57.6%）、首屏合计 366.7→163.3 KB、产物 17.34→17.22 MB；本地 `vite preview` 实测 Home 壳层 LCP 272 ms / FCP 204 ms，Home 首屏无 echarts/Monaco 请求、`/dashboard` 按需加载 echarts 分块；Element Plus 图标改 `utils/icons.ts` 显式映射（19 个）+ `icons.test.ts` 覆盖校验；Monaco loader 从 `index.html` 移除、改 `utils/monacoLoader.ts` 编辑器挂载时懒加载（静态资源 121 文件 14.97 MB，附长缓存建议）；ECharts 注册拆 `plugins/echarts/register.ts` 仅图表组件导入（`index.html` 无 echarts preload）；新增构建性能预算 `scripts/check-build-budget.mjs` 接入 `pnpm check` 与 CI `pnpm budget`；`DataFormDialog`/`TaskPlanForm` 改用 `defineModel` 消除 mutating-props，清理未使用变量与死代码 → ESLint 0 错误 / 0 告警；`console.log`=0；同步更新 `AGENTS.md` / `docs/architecture.md` / `docs/MODULE_INDEX.md`；不开启路由预取与 `keep-alive`（决策记录在 P4 节）；单测 35 文件 135 条；`pnpm check` 全绿 |
 
 > AI生成
