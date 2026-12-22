@@ -1,66 +1,5 @@
 import {action} from '@/utils/request'
 
-export interface SdkInfo {
-    CurrentVersion: string
-    VersionList: string[]
-}
-
-export function getSdkVersions(): Promise<Record<string, SdkInfo>> {
-    return action('sdks', 'list')
-}
-
-export function updateSdkVersion(type: string, version: string): Promise<any> {
-    return action('sdks', 'switch', {type, version})
-}
-
-export interface SdkSourceItem {
-    kind: 'repo' | 'single'
-    root: string
-}
-
-export interface SdkSource {
-    ID: number
-    Name: string
-    Sources: SdkSourceItem[]
-    Current: string
-    Enabled: boolean
-    Note: string
-    IsDeleted: boolean
-}
-
-export function getSdkDefs(): Promise<SdkSource[]> {
-    return action('sdks', 'listSources')
-}
-
-export function createSdkDef(payload: {
-    Name: string
-    Sources: SdkSourceItem[]
-    Enabled?: boolean
-    Note?: string
-}): Promise<SdkSource> {
-    return action('sdks', 'createSource', payload)
-}
-
-export function updateSdkDef(
-    name: string,
-    payload: {
-        Sources?: SdkSourceItem[]
-        Current?: string
-        Enabled?: boolean
-        Note?: string
-    }
-): Promise<SdkSource> {
-    return action('sdks', 'updateSource', {name, SourcePatch: payload})
-}
-
-export function deleteSdkDef(name: string): Promise<any> {
-    return action('sdks', 'deleteSource', {name})
-}
-
-export function batchPostponeTasks(ids: number[], days: number): Promise<any> {
-    return action('task-plans', 'tasks/batchPostpone', {ids, days})
-}
-
 export interface BrowserHistoryItem {
     ID: string
     LastVisitTime: number
@@ -137,4 +76,3 @@ export interface HostnameInfo {
 export function getHostname(): Promise<HostnameInfo> {
     return action<HostnameInfo>('proxy', 'hostname')
 }
-

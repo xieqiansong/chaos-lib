@@ -7,7 +7,7 @@ import {useQuery} from '@/composables/useQuery'
 import {showWarning, showSuccess, showError} from '@/utils/message'
 import DataTable from '@/components/DataTable.vue'
 import {CRUD_ACTION, type DataTableColumn} from '@/components/dataTable/types'
-import {shareddataApi, type ShareddataStatus, type ProviderStatus} from './api'
+import {shareddataApi, type ShareddataStatus, type ProviderStatus, type SharedMessageDTO} from './api'
 
 // 状态面板每 5s 轮询：页面隐藏时暂停、恢复可见立即补一次、卸载自动取消（useQuery 统一约定）
 const {data: status} = useQuery<ShareddataStatus>({
@@ -44,9 +44,9 @@ const columns: DataTableColumn[] = [
     {field: 'Topic', title: '主题', minWidth: 140, searchable: true},
     {field: 'Provider', title: '渠道', width: 90, searchable: true},
     {field: 'NodeID', title: '节点', width: 140, searchable: true},
-    {field: 'IsSelf', title: '来源', width: 70, formatter: (row: any) => (row.IsSelf ? '本机' : '对端')},
+    {field: 'IsSelf', title: '来源', width: 70, formatter: (row: SharedMessageDTO) => (row.IsSelf ? '本机' : '对端')},
     {field: 'Payload', title: '内容摘要', minWidth: 200,
-      formatter: (row: any) => truncate(row.Payload)},
+      formatter: (row: SharedMessageDTO) => truncate(row.Payload)},
     {field: 'Count', title: '次数', width: 70, align: 'center'},
     {field: 'UpdatedAt', title: '最近更新', width: 160, type: 'datetime'},
     {field: '__actions', title: '操作', width: 140, type: 'actions', fixed: 'right'},
@@ -57,7 +57,7 @@ const showDetail = ref(false)
 const detailPayload = ref('')
 const detailTopic = ref('')
 
-function openDetail(row: any) {
+function openDetail(row: SharedMessageDTO) {
     detailPayload.value = tryFormatJson(row.Payload)
     detailTopic.value = row.Topic
     showDetail.value = true

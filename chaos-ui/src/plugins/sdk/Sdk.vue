@@ -128,17 +128,23 @@ import {onMounted, reactive, ref} from 'vue'
 import {Delete, Plus, Setting} from '@element-plus/icons-vue'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {showSuccess, showError, showWarning, showInfo} from '@/utils/message'
-import {createSdkDef, deleteSdkDef, getSdkDefs, getSdkVersions, type SdkSource, type SdkSourceItem, updateSdkDef, updateSdkVersion,} from '@/utils/api'
+import {isApiError, resolveErrorMessage} from '@/api/error'
+import {
+  createSdkDef,
+  deleteSdkDef,
+  getSdkDefs,
+  getSdkVersions,
+  updateSdkDef,
+  updateSdkVersion,
+  type SdkInfo,
+  type SdkSource,
+  type SdkSourceItem,
+} from './api'
 
 // 保存 / 删除来源统一走动作控制器：确认 → 请求 → 提示 → 刷新
 const {run} = useCrudAction()
 
-interface SdkListEntry {
-  CurrentVersion: string
-  VersionList: string[]
-}
-
-const sdkList = ref<Record<string, SdkListEntry>>({})
+const sdkList = ref<Record<string, SdkInfo>>({})
 const defs = ref<SdkSource[]>([])
 const error = ref('')
 
@@ -184,9 +190,10 @@ async function switchVersion(type: string, version: string) {
     await updateSdkVersion(type, version)
     await loadVersions()
     showSuccess(`已切换到 ${type} ${version}`)
-  } catch (e: any) {
-    const msg = e?.message || ''
-    if (msg.includes('400') || msg.includes('不支持')) {
+  } catch (e: unknown) {
+    const msg = resolveErrorMessage(e, '')
+    const code = isApiError(e) ? e.code : undefined
+    if (code === 400 || msg.includes('400') || msg.includes('不支持')) {
       showWarning('该来源不支持切换')
     } else {
       showError('切换失败: ' + msg)
@@ -201,15 +208,15 @@ function onSingleClick(type: string) {
 async function loadVersions() {
   try {
     sdkList.value = await getSdkVersions()
-  } catch (e: any) {
-    error.value = '加载 SDK 版本失败: ' + (e?.message || '')
+  } catch (e: unknown) {
+    error.value = '加载 SDK 版本失败: ' + resolveErrorMessage(e, '')
   }
 }
 
 async function loadDefs() {
   try {
     defs.value = await getSdkDefs()
-  } catch (e: any) {
+  } catch (e: unknown) {
     // defs 失败不阻塞只读视图
     console.warn('加载 SDK 来源失败:', e)
   }
@@ -274,7 +281,7 @@ async function submitDef() {
     formVisible.value = false
   }, {
     success: '保存成功',
-    error: (e: any) => '保存失败: ' + (e?.message || ''),
+    error: (e: unknown) => '保存失败: ' + resolveErrorMessage(e, ''),
     onDone: async () => {
       await loadDefs()
       await loadVersions()
@@ -288,7 +295,7 @@ async function removeDef(row: SdkSource) {
     confirmTitle: '删除确认',
     type: 'warning',
     success: '已删除',
-    error: (e: any) => '删除失败: ' + (e?.message || ''),
+    error: (e: unknown) => '删除失败: ' + resolveErrorMessage(e, ''),
     onDone: async () => {
       await loadDefs()
       await loadVersions()

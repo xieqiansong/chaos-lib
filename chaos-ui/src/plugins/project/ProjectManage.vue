@@ -10,16 +10,22 @@ import DataFormDialog from '@/components/DataFormDialog.vue'
 import type {DataTableApiParams, DataTableColumn, FormField} from '@/components/dataTable/types'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {defaultForm} from '@/composables/useFormDefaults'
-import {toSnake} from '@/composables/useRestApi'
 import {showError, showSuccess, showWarning} from '@/utils/message'
-import {type ProjectGroup, projectGroupApi} from './projectGroup'
+import {projectGroupApi} from './projectGroup'
 import {type Project, projectApi} from './api'
-import {action} from '@/utils/request'
+import {buildProjectQuery} from './projectQuery'
+import {useProjectSelection} from './useProjectSelection'
 
-const selectedGroupId = ref<number | null>(null)
 const projectsTable = ref<InstanceType<typeof DataTable> | null>(null)
 const groupsTable = ref<InstanceType<typeof DataTable> | null>(null)
-const groupsForMove = ref<ProjectGroup[]>([])
+const {
+  selectedGroupId,
+  groupsForMove,
+  onGroupClick,
+  onGroupsLoaded,
+  groupRowClass,
+  loadGroupsForMove,
+} = useProjectSelection(projectsTable)
 
 // ── 左：项目组（标准 CRUD）──
 const groupColumns: DataTableColumn[] = [
@@ -34,25 +40,6 @@ const groupFields: FormField[] = [
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, span: 24, placeholder: '可选备注'},
 ]
 
-// 点击左侧项目组 → 切换右侧过滤
-function onGroupClick(row: ProjectGroup) {
-  selectedGroupId.value = row.ID
-  projectsTable.value?.refresh()
-}
-
-// 左侧项目组首次加载完成 → 默认选中第一个，并拉取右侧项目
-// （右表已用 :enabled 跳过初始空请求，useDataTable 也有 last-write-wins 保护，无需 setTimeout）
-function onGroupsLoaded(rows: any[]) {
-  if (selectedGroupId.value == null && rows.length) {
-    onGroupClick(rows[0])
-  }
-}
-
-// 选中项目组行高亮（浅绿背景）
-function groupRowClass({row}: any) {
-  return row.ID === selectedGroupId.value ? 'group-row-active' : ''
-}
-
 // 选中项变化时重渲染左侧表格，使行高亮（row-class-name）随之生效
 watch(selectedGroupId, () => groupsTable.value?.refresh())
 
@@ -61,7 +48,7 @@ const projectColumns: DataTableColumn[] = [
   {field: 'Name', title: '名称', minWidth: 140, searchable: true},
   {field: 'AbsolutePath', title: '绝对路径', minWidth: 140},
   {field: 'Remark', title: '备注', minWidth: 140},
-  {field: 'Claimed', title: '状态', width: 80, formatter: (row: any) => (row.Claimed ? '已认领' : '未认领')},
+  {field: 'Claimed', title: '状态', width: 80, formatter: (row: Project) => (row.Claimed ? '已认领' : '未认领')},
   {field: '__actions', title: '操作', width: 240, type: 'actions', fixed: 'right'},
 ]
 // 编辑弹窗字段（仅允许改名称 / Git / 备注，路径经移动流程改写）
@@ -82,17 +69,10 @@ const projectCreateFields: FormField[] = [
 // 自定义取数：仅返回所选组的项目（合并已认领 + 未认领）；未选组则返回空。
 async function projectsFetch(params: DataTableApiParams) {
   if (selectedGroupId.value == null) return {rows: [], total: 0}
-  const query: Record<string, any> = {
-    page: params.page,
-    pageSize: params.pageSize,
-    groupId: selectedGroupId.value,
-  }
-  for (const [k, v] of Object.entries(params.search ?? {})) {
-    if (v !== '' && v != null) query[toSnake(k)] = v
-  }
+  const query = buildProjectQuery(params, selectedGroupId.value)
   // v1 动作：query 走信封 meta，后端 listProjects 经 MetaToQuery 桥接为查询参数读取
-  const res = await action('projects', 'list', {}, query)
-  const rows = (res?.list ?? res?.items ?? res?.rows ?? []) as any[]
+  const res = await projectApi.listProjects(query)
+  const rows = res?.list ?? res?.items ?? res?.rows ?? []
   const total = res?.pagination?.total ?? res?.total ?? rows.length
   return {rows, total}
 }
@@ -104,7 +84,7 @@ const showDetail = ref(false)
 const showMove = ref(false)
 // 写操作统一走动作控制器：确认 → 请求 → 提示 → 刷新；saving 直接驱动弹窗按钮的 loading
 const {running: saving, run} = useCrudAction()
-const form = ref<Record<string, any>>({})
+const form = ref<Record<string, unknown>>({})
 const editId = ref(0)
 const detailItem = ref<Project | null>(null)
 const moveForm = ref({TargetGroupID: 0, TargetRelativePath: ''})
@@ -142,7 +122,10 @@ function refreshProjects() {
 }
 
 async function saveCreate() {
-  await run(() => projectApi.create({GroupID: selectedGroupId.value!, ...form.value}), {
+  await run(() => projectApi.create({
+    GroupID: selectedGroupId.value!,
+    ...(form.value as Partial<Project>),
+  }), {
     success: '创建成功',
     error: '创建失败',
     onDone: () => {
@@ -153,10 +136,11 @@ async function saveCreate() {
 }
 
 async function saveEdit() {
+  const data = form.value as Partial<Project>
   await run(() => projectApi.update(editId.value, {
-    Name: form.value.Name,
-    GitURL: form.value.GitURL || null,
-    Remark: form.value.Remark || null,
+    Name: data.Name ?? '',
+    GitURL: data.GitURL || null,
+    Remark: data.Remark || null,
   }), {
     success: '更新成功',
     error: '更新失败',
@@ -228,7 +212,7 @@ async function copyPath(p: Project) {
       document.body.removeChild(ta)
     }
     showSuccess('已复制路径：' + p.AbsolutePath)
-  } catch (e: any) {
+  } catch {
     showError('复制失败，请手动复制：' + p.AbsolutePath)
   }
 }
@@ -246,7 +230,7 @@ const projectDetailFields: FormField[] = [
 ]
 
 // 派生展示值：状态与时间列在详情里以可读文本呈现（原实体字段保持原样给其它动作使用）
-const detailForm = computed<Record<string, any>>(() => {
+const detailForm = computed<Record<string, unknown>>(() => {
   const p = detailItem.value
   if (!p) return {}
   return {
@@ -264,16 +248,8 @@ function formatTime(value: string | null | undefined): string {
   return format(d, 'yyyy-MM-dd HH:mm:ss')
 }
 
-onMounted(async () => {
-  // 拉取组列表（供移动弹窗下拉选择）。
-  // 默认选中第一个组统一由 onGroupsLoaded 处理：此处 fetch 不带排序，
-  // res.rows[0] 与左表展示顺序可能不一致，重复选中会覆盖成错误的行。
-  try {
-    const res = await projectGroupApi.fetch({page: 1, pageSize: 10, search: {}})
-    groupsForMove.value = res.rows
-  } catch (e) {
-    console.error(e)
-  }
+onMounted(() => {
+  void loadGroupsForMove()
 })
 </script>
 

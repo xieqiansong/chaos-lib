@@ -7,26 +7,32 @@
 //   2. 「运行 / 历史」是标准 CRUD 之外的动作，经 #actions 插槽追加到操作列。
 //   3. 下次执行时间（NextRun）由后端按 cron 表达式实时计算，不落库 —— 前端只负责渲染。
 //   4. 工具栏的 cron 表达式校验沿用自定义 /preview 接口，避免填错表达式却要到点才发现。
-import {onMounted, ref, watch} from 'vue'
+import {onMounted, onUnmounted, ref, watch} from 'vue'
 import {showSuccess, showError, showWarning} from '@/utils/message'
+import {resolveErrorMessage} from '@/api/error'
 import {format as formatDate, parseISO} from 'date-fns'
 import DataTable from '@/components/DataTable.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
+import {useCrudAction} from '@/composables/useCrudAction'
 import {cronJobApi, type BuiltinTask, type CronJob, type CronJobRun} from './api'
 
 // 兼容 App.vue 向动态视图透传的 search-text（本页用 DataTable 自带搜索，故未使用）
 defineProps<{ searchText?: string }>()
 
-const actionTypeMap: Record<string, { text: string; type: string }> = {
+type TagType = 'success' | 'danger' | 'info' | 'warning' | 'primary'
+
+const actionTypeMap: Record<string, { text: string; type: TagType }> = {
   http: {text: 'HTTP', type: 'primary'},
   shell: {text: '命令', type: 'warning'},
 }
 
-const statusMap: Record<string, { text: string; type: string }> = {
+const statusMap: Record<string, { text: string; type: TagType }> = {
   ok: {text: '成功', type: 'success'},
   failed: {text: '失败', type: 'danger'},
   '': {text: '—', type: 'info'},
 }
+
+const {run} = useCrudAction()
 
 const columns: DataTableColumn[] = [
   {field: 'Name', title: '名称', minWidth: 150, searchable: true},
@@ -74,16 +80,16 @@ function onEnabledChange(row: CronJob, next: boolean) {
   return cronJobApi.setStatus(row.ID, next)
 }
 
-// 立即执行一次（标准 CRUD 之外的动作）
-async function runJob(row: CronJob) {
-  try {
-    const run = await cronJobApi.run(row.ID)
-    if (run?.Success) showSuccess('执行成功')
+// 立即执行一次（标准 CRUD 之外的动作）：走 useCrudAction，失败提示与刷新统一收敛
+function runJob(row: CronJob) {
+  return run(async () => {
+    const runRes = await cronJobApi.run(row.ID)
+    if (runRes?.Success) showSuccess('执行成功')
     else showWarning('执行失败，可查看运行历史')
-    tableRef.value?.refresh()
-  } catch (e: any) {
-    showError(e?.message || '触发失败')
-  }
+  }, {
+    error: '触发失败',
+    onDone: () => tableRef.value?.refresh(),
+  })
 }
 
 // 运行历史（标准 CRUD 之外的只读弹窗）
@@ -99,8 +105,8 @@ async function openHistory(row: CronJob) {
   try {
     const res = await cronJobApi.runs(row.ID, {page: 1, page_size: 50})
     runs.value = res?.list ?? []
-  } catch (e: any) {
-    showError(e?.message || '加载历史失败')
+  } catch (e: unknown) {
+    showError(resolveErrorMessage(e, '加载历史失败'))
     runs.value = []
   } finally {
     runsLoading.value = false
@@ -127,9 +133,9 @@ async function runPreview() {
     previewValid.value = !!res?.valid
     previewError.value = res?.valid ? '' : (res?.error || '表达式无效')
     previewRuns.value = (res?.nextRuns ?? []).map((s: string) => fmtTime(s))
-  } catch (e: any) {
+  } catch (e: unknown) {
     previewValid.value = false
-    previewError.value = e?.message || '校验失败'
+    previewError.value = resolveErrorMessage(e, '校验失败')
     previewRuns.value = []
   }
 }
@@ -137,6 +143,10 @@ async function runPreview() {
 watch(previewExpr, () => {
   if (previewTimer) clearTimeout(previewTimer)
   previewTimer = setTimeout(runPreview, 300)
+})
+
+onUnmounted(() => {
+  if (previewTimer) clearTimeout(previewTimer)
 })
 
 function fmtTime(s: string | null): string {
@@ -168,8 +178,8 @@ async function loadBuiltin() {
   builtinLoading.value = true
   try {
     builtinTasks.value = await cronJobApi.builtinList()
-  } catch (e: any) {
-    showError(e?.message || '加载内置任务失败')
+  } catch (e: unknown) {
+    showError(resolveErrorMessage(e, '加载内置任务失败'))
     builtinTasks.value = []
   } finally {
     builtinLoading.value = false
@@ -181,7 +191,7 @@ onMounted(loadBuiltin)
 // 动作配置（JSON 文本）在表格里的摘要：http 显示「方法 URL」，命令显示命令本身
 function actionSummary(row: CronJob): string {
   try {
-    const cfg = JSON.parse(row.ActionConfig || '{}')
+    const cfg = JSON.parse(row.ActionConfig || '{}') as {method?: string; url?: string; command?: string}
     if (row.ActionType === 'http') return `${cfg.method || 'GET'} ${cfg.url || ''}`.trim()
     return cfg.command || row.ActionConfig
   } catch {
@@ -203,7 +213,7 @@ function actionSummary(row: CronJob): string {
     >
 
       <template #ActionType="{ row }">
-        <el-tag size="small" :type="(actionTypeMap[row.ActionType]?.type as any) || 'info'">
+        <el-tag size="small" :type="actionTypeMap[row.ActionType]?.type || 'info'">
           {{ actionTypeMap[row.ActionType]?.text || row.ActionType }}
         </el-tag>
       </template>
@@ -213,7 +223,7 @@ function actionSummary(row: CronJob): string {
       </template>
 
       <template #LastStatus="{ row }">
-        <el-tag size="small" :type="(statusMap[row.LastStatus ?? '']?.type as any) || 'info'">
+        <el-tag size="small" :type="statusMap[row.LastStatus ?? '']?.type || 'info'">
           {{ statusMap[row.LastStatus ?? '']?.text || row.LastStatus }}
         </el-tag>
       </template>
@@ -252,7 +262,7 @@ function actionSummary(row: CronJob): string {
             <el-tooltip v-else-if="row.LastStatus === 'failed'" :content="row.LastError" placement="top">
               <el-tag size="small" type="danger">失败</el-tag>
             </el-tooltip>
-            <el-tag v-else size="small" :type="(statusMap[row.LastStatus]?.type as any) || 'info'">
+            <el-tag v-else size="small" :type="statusMap[row.LastStatus]?.type || 'info'">
               {{ statusMap[row.LastStatus]?.text || '—' }}
             </el-tag>
           </template>

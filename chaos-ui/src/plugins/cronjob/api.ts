@@ -4,6 +4,7 @@
 // 自定义动作（status/run/runs/preview）亦迁移为 POST + Action，对应后端 /api/v1/cron-jobs/*。
 import {action} from '@/utils/request'
 import {useRestApi} from '@/composables/useRestApi'
+import type {PageResult} from '@/api/types'
 
 export interface CronJob {
     ID: number
@@ -43,22 +44,31 @@ export interface BuiltinTask {
     NextRun: string | null
 }
 
+export interface CronRunsParams {
+    page?: number
+    page_size?: number
+}
+
+export interface CronPreviewResult {
+    valid: boolean
+    error?: string
+    nextRuns: string[]
+}
+
 const rest = useRestApi<CronJob>('cron-jobs')
 
 export const cronJobApi = {
     ...rest,
-    // 自定义接口：启停（对应后端 POST /api/v1/cron-jobs/status）
-    setStatus: (id: number, status: boolean) => action<unknown>('cron-jobs', 'status', {id, status}),
+    // 自定义接口：启停（对应后端 POST /api/v1/cron-jobs/status，toggle 成功返回更新后的行）
+    setStatus: (id: number, status: boolean) => action<CronJob>('cron-jobs', 'status', {id, status}),
     // 立即执行一次，返回本次运行记录
     run: (id: number): Promise<CronJobRun> => action<CronJobRun>('cron-jobs', 'run', {id}),
     // 运行历史（分页）：响应为统一信封的 data，即 { list, pagination }
-    runs: (id: number, params?: Record<string, any>): Promise<{
-        list: CronJobRun[];
-        pagination: { page: number; page_size: number; total: number; total_pages: number }
-    }> => action('cron-jobs', 'runs', {id}, params),
+    runs: (id: number, params?: CronRunsParams): Promise<PageResult<CronJobRun>> =>
+        action<PageResult<CronJobRun>>('cron-jobs', 'runs', {id}, params),
     // cron 表达式校验 + 未来若干次触发时间预览
-    preview: (cronExpr: string, count = 5): Promise<{ valid: boolean; error?: string; nextRuns: string[] }> =>
-        action('cron-jobs', 'preview', {cronExpr, count}),
+    preview: (cronExpr: string, count = 5): Promise<CronPreviewResult> =>
+        action<CronPreviewResult>('cron-jobs', 'preview', {cronExpr, count}),
     // 插件内置任务状态（只读）
     builtinList: (): Promise<BuiltinTask[]> => action<BuiltinTask[]>('cron-jobs', 'builtinList'),
 }
