@@ -8,13 +8,21 @@ import (
 	"gorm.io/gorm"
 )
 
-func FindActiveByID(id string) (*StandardData, error) {
-	db := config.GetDB()
-	if db == nil {
+func db() (*gorm.DB, error) {
+	g, err := config.DB()
+	if err != nil {
 		return nil, ErrDBUnavailable
 	}
+	return g, nil
+}
+
+func FindActiveByID(id string) (*StandardData, error) {
+	g, err := db()
+	if err != nil {
+		return nil, err
+	}
 	var row StandardData
-	if err := db.First(&row, "id = ?", id).Error; err != nil {
+	if err := g.First(&row, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrRecordNotFound
 		}
@@ -24,17 +32,17 @@ func FindActiveByID(id string) (*StandardData, error) {
 }
 
 func SetStatus(id string, status bool) (*StandardData, error) {
-	db := config.GetDB()
-	if db == nil {
-		return nil, ErrDBUnavailable
+	g, err := db()
+	if err != nil {
+		return nil, err
 	}
-	if err := db.Model(&StandardData{}).
+	if err := g.Model(&StandardData{}).
 		Where("id = ?", id).
 		Update("enabled", status).Error; err != nil {
 		return nil, err
 	}
 	var row StandardData
-	if err := db.First(&row, "id = ?", id).Error; err != nil {
+	if err := g.First(&row, "id = ?", id).Error; err != nil {
 		return nil, err
 	}
 	return &row, nil
