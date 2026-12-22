@@ -163,7 +163,7 @@ async function copyOutput() {
 function downloadOutput() {
   if (!outputText.value && !outputBytes.value) return
   const blob = outputBytes.value
-      ? new Blob([outputBytes.value], {type: 'application/octet-stream'})
+      ? new Blob([outputBytes.value as unknown as BlobPart], {type: 'application/octet-stream'})
       : new Blob([outputText.value], {type: 'text/plain;charset=utf-8'})
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

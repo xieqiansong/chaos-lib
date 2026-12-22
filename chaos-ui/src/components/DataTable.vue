@@ -31,7 +31,12 @@ const props = withDefaults(
       /** 本地模式：直接传入数组 */
       data?: any[]
       /** 服务端模式：传入取数函数，或完整的 RestApi 对象（同时启用内置增删改查） */
-      api?: RestApi<any> | ((params: DataTableApiParams) => Promise<DataTableApiResult>)
+      api?: {
+        fetch: (params: DataTableApiParams) => Promise<DataTableApiResult>
+        create?: (...args: never[]) => unknown
+        update?: (...args: never[]) => unknown
+        remove?: (...args: never[]) => unknown
+      } | ((params: DataTableApiParams) => Promise<DataTableApiResult>)
       rowKey?: string
       pageSize?: number
       pageSizeOptions?: number[]
@@ -56,7 +61,7 @@ const props = withDefaults(
        * 未提供且 api 为完整 RestApi 时，开关默认直接调 api.update(row.ID, {[field]: next})（无副作用布尔字段零样板）；
        * 二者皆无则开关禁用。
        */
-      switchHandler?: (row: any, next: boolean) => Promise<void> | void
+      switchHandler?: (row: any, next: boolean) => unknown
       /** 初始排序：首次取数即带 sort 参数（后端默认按 id 排，需要按业务字段排时由此指定） */
       defaultSort?: { field: string; order: 'ascending' | 'descending' }
       /** 行 class 回调（透传 el-table 的 row-class-name），用于按行状态高亮，如逾期/已到点 */
@@ -73,7 +78,7 @@ const props = withDefaults(
        * - false：不持久化（保持原每次进入默认 10）；
        * - string：以该字符串为 key（如共享同组件多入口、动态路由忽略参数、同页多表格区分）。
        */
-      persistPageSize: { type: [Boolean, String], default: true },
+      persistPageSize?: boolean | string,
     }>(),
     {
       data: undefined,

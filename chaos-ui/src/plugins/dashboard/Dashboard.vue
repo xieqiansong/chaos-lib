@@ -27,7 +27,7 @@ async function fetchBalance() {
   try {
     const data = await getDeepSeekBalance()
     const total = data.balance_infos?.[0]?.total_balance
-    balance.value = total || '未获取到余额'
+    balance.value = total ? String(total) : '未获取到余额'
   } catch (e: any) {
     balance.value = `查询失败: ${e?.message || '未知错误'}`
   } finally {

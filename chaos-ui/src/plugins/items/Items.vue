@@ -4,7 +4,7 @@
 import {ref, reactive, computed, onMounted} from 'vue'
 import DataTable from '@/components/DataTable.vue'
 import DataFormDialog from '@/components/DataFormDialog.vue'
-import type {DataTableColumn} from '@/components/dataTable/types'
+import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {action} from '@/utils/request'
 import {prompt, showError, showSuccess} from '@/utils/message'
 import {useCrudAction} from '@/composables/useCrudAction'
@@ -90,7 +90,7 @@ onMounted(async () => {
 })
 
 // 内置增改查表单字段（数量受后端保护，禁止在此直接编辑；状态变更建议走抽屉里的业务动作）
-const fields = computed(() => [
+const fields = computed<FormField[]>(() => [
     {field: 'Name', title: '名称', type: 'text', span: 12, required: true},
     {field: 'ItemType', title: '类型', type: 'select', span: 12, options: ITEM_TYPE_OPTIONS},
     {field: 'CategoryID', title: '分类', type: 'select', span: 12, options: categoryOptions.value, defaultValue: null, clearable: true},
@@ -232,7 +232,7 @@ async function simpleAction(kind: 'consume' | 'lend' | 'return' | 'repair' | 'di
 const itemOptions = ref<{label: string; value: number}[]>([])
 async function loadItemOptions() {
     try {
-        const res = await itemsApi.fetch({page: 1, pageSize: 500})
+        const res = await itemsApi.fetch({page: 1, pageSize: 500, search: {}})
         itemOptions.value = (res.rows as Item[])
             .filter(it => !current.value || it.ID !== current.value.ID)
             .map(it => ({label: it.Brand ? `${it.Name}（${it.Brand}）` : it.Name, value: it.ID}))

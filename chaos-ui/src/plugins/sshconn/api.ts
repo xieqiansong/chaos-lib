@@ -46,6 +46,8 @@ export const sshConnApi = {
         }
         return rest.update(id, patch)
     },
-    // 测试连接：不启动端口转发，仅验证主机可达性与凭据有效性
-    test: (id: number) => action<unknown>('ssh-conns', 'test', {id}),
+    // 测试连接：不启动端口转发，仅验证主机可达性与凭据有效性。
+    // 后端返回 SshTestResult（{ sshAddr, serverVersion, remoteAddr }）直接解包；
+    // 注意：视图当前读取 res?.data?.serverVersion，与契约不一致（已知缺陷，随本插件批次修复）。
+    test: (id: number) => action<{data?: {serverVersion?: string}}>('ssh-conns', 'test', {id}),
 }

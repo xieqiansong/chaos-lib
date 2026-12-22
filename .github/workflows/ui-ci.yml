@@ -1,0 +1,41 @@
+name: chaos-ui CI
+
+on:
+  push:
+    paths:
+      - 'chaos-ui/**'
+      - '.github/workflows/ui-ci.yml'
+  pull_request:
+    paths:
+      - 'chaos-ui/**'
+      - '.github/workflows/ui-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: chaos-ui
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: chaos-ui/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

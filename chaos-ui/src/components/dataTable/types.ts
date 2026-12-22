@@ -74,6 +74,12 @@ export interface FormField {
   step?: number
   /** type=select 时的选项 */
   options?: { label: string; value: any }[]
+  /** type=select：是否可清空（默认 true） */
+  clearable?: boolean
+  /** type=select：是否可搜索过滤（默认跟随 allowCreate） */
+  filterable?: boolean
+  /** type=select：是否允许输入创建新选项 */
+  allowCreate?: boolean
   /** 新建时的初始值；未指定则按类型取空值（switch→true、number→0、其余→''） */
   defaultValue?: any
   // 时间列默认 RFC3339 带时区（与后端 time.Time 解析约定一致），可覆盖

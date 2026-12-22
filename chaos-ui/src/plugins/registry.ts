@@ -1,6 +1,8 @@
 // 前端插件注册表：登记、依赖校验（缺失依赖 / 循环依赖）、拓扑排序、路由/图标聚合。
 // 与后端 registry.go 行为保持一致（Kahn 拓扑排序）。
-import type { App, Plugin, PluginMeta, RouteRecordRaw } from './types'
+import type { App } from 'vue'
+import type { RouteRecordRaw } from 'vue-router'
+import type { Plugin, PluginMeta } from './types'
 
 // ============== 菜单顺序配置（用户只改这里）==============
 // 侧边栏菜单按此数组顺序排列；值为插件 meta.id。

@@ -2,5 +2,7 @@ node_modules/
 dist/
 public/assets/monaco/
 .vite/
+auto-imports.d.ts
+components.d.ts
 *.local
 .DS_Store

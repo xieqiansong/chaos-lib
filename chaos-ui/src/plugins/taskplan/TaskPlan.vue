@@ -223,7 +223,6 @@ function captureExpandedIds(): Set<number> {
         if (!isNaN(id)) ids.push(id)
       }
     }
-    console.log(`[tree] captureExpandedIds:`, ids)
     return new Set(ids)
   } catch (e) {
     console.error('[tree] captureExpandedIds error:', e)
@@ -335,7 +334,6 @@ async function refreshAfterWrite() {
 async function fetchAllPlans() {
   treeLoading.value = true
   error.value = ''
-  const t0 = performance.now()
 
   const expandedIds = captureExpandedIds()
   const searchParam = props.searchText.trim()
@@ -346,7 +344,6 @@ async function fetchAllPlans() {
     if (Array.isArray(result)) {
       allPlans.value = processTreeData(result)
     }
-    console.log(`[perf] fetchAllPlans api=${(performance.now() - t0).toFixed(0)}ms count=${result.length}`)
   } catch (e) {
     error.value = '获取任务计划失败'
     console.error(e)
@@ -605,11 +602,8 @@ watch(() => props.searchText, () => {
   fetchAllPlans()
 })
 
-onMounted(async () => {
-  const t0 = performance.now()
+onMounted(() => {
   fetchAllPlans()
-  await nextTick()
-  console.log(`[perf] onMounted → nextTick render=${(performance.now() - t0).toFixed(0)}ms`)
 })
 
 // 监听全局复习完成信号：居中面板完成复习后刷新任务计划，使复习次数等字段及时更新

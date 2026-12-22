@@ -89,7 +89,7 @@ app.mount('#app');
 getHostname()
     .then(info => {
         if (info && info.hostname) {
-            let title = 'chaos(' + info.username + '@' + info.hostname + ")";
+            const title = 'chaos(' + info.username + '@' + info.hostname + ")";
             document.title = title.trim();
         }
     })

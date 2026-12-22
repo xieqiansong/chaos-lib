@@ -43,7 +43,7 @@ export function useLandscape() {
       if (el && !document.fullscreenElement) {
         await el.requestFullscreen()
       }
-      await screen.orientation.lock('landscape')
+      await (screen.orientation as unknown as { lock: (orientation: string) => Promise<void> }).lock('landscape')
       locked.value = true
     } catch (e) {
       console.warn('[chaos-ui] 横屏锁定失败（当前浏览器/上下文不支持）：', e)

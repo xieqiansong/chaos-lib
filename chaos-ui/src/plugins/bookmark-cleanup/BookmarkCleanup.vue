@@ -112,18 +112,15 @@ async function doDeleteEmptyFolders() {
         return
     }
     const ids = [...selectedFolderIds.value]
-    let ok = false
     try {
         await confirmDanger(
             `确认删除选中的 ${ids.length} 个空文件夹？这些文件夹内没有任何书签，删除后不可撤销。`,
             '删除空文件夹',
             '确认删除',
         )
-        ok = true
     } catch {
         return
     }
-    if (!ok) return
 
     await runClear(() => deleteEmptyFolders(ids), {
         success: `已删除 ${ids.length} 个空文件夹`,
