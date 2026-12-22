@@ -44,7 +44,7 @@ func NewTcpToWsForwarder(targetHost, targetPort string, wsConn *websocket.Conn) 
 }
 
 func (f *TcpToWsForwarder) Run(ctx context.Context) {
-	addr := fmt.Sprintf("%s:%s", f.targetHost, f.targetPort)
+	addr := net.JoinHostPort(f.targetHost, f.targetPort)
 	slog.Info("开始建立 TCP 连接", "targetHost", f.targetHost, "targetPort", f.targetPort)
 
 	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)

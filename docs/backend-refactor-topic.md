@@ -191,6 +191,13 @@
 | P5：性能与可观测性基线报告 | 阶段 5 |
 | P6：对齐后的 `MODULE_INDEX.md` / `architecture.md` / `AGENTS.md` / 本文件终稿 | 收尾 |
 
+## 8. 进度记录
+
+| 日期 | 阶段 | 完成内容 | 证据/备注 |
+|---|---|---|---|
+| 2026-12-22 | 提交基线改动 | 书签按设备隔离改动、前后端重构专题文档、`.temp/` 忽略规则分别提交 | `4f31506`、`16b353c`、`87fe798` |
+| 2026-12-22 | P0（全部完成） | P0-1 归档本地失效 `cmd/test`（原本即被 `chaos-go/.gitignore` 忽略、未入库）→ `go build ./...` 通过；修复 `cmd/tcp_over_websockets/main.go` 的 `net.JoinHostPort` 告警 → `go vet ./...` 通过；P0-2 新增 `.github/workflows/backend-ci.yml`（windows-latest：build/vet/test）；P0-3 生成 `docs/backend-baseline.md`（184 文件 / 207 条路由 / GetDB 涉及 26 个文件 / 响应透出 err.Error 92 处 / ShouldBindJSON 10 处 / ctx 38 处）；P0-4 核对 `.scratch/`、`.temp/`、`cmd/test/` 均被忽略且不进入构建（`cmd/test` 已移至 `.temp/archived/cmd-test-2026-12-22/`） | `go build/vet/test ./...` 全绿；CI 与基线文档等 P0 改动尚未提交（待确认） |
+
 ## 附录 A：基线明细
 
 ### A1. `config.GetDB()` 出现位置（业务/平台层，不含 framework 自身与 `app`）

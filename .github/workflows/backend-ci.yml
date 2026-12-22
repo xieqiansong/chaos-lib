@@ -1,0 +1,41 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'chaos-go/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    paths:
+      - 'chaos-go/**'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-vet-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: chaos-go
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: chaos-go/go.mod
+          cache-dependency-path: chaos-go/go.sum
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
