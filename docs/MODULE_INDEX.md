@@ -2,7 +2,7 @@
 
 > 本文件是 chaos-lib 的「地图」，也是 **功能 → 后端模块 → 前端插件 → 路由 → API 前缀的唯一落点索引**；其他文档只引用本表，不重复维护清单。
 > 分工：`README.md` 看全景与快速上手，`AGENTS.md` 是硬性规则权威，`docs/architecture.md` 只讲架构机制，配置字段以 `chaos-go/configs/config.example.yaml` 为准。
-> 所有路径均按真实代码核对（2026-11-09）。约定之外的结构性偏离集中记录在 §5。
+> 所有路径均按真实代码核对（2026-12-22）。约定之外的结构性偏离集中记录在 §5。
 >
 > **相关文档（同一 `docs/` 下）**：
 > - `docs/architecture.md` — 系统拓扑、请求生命周期、插件机制、硬约束速记（一页纸心智模型）。
@@ -23,7 +23,7 @@
 | 待办任务 | `internal/domain/taskplan` | 业务 | `src/plugins/taskplan` | `/pendingTask` | `task-plan` | 同模块不同页 |
 | FSRS 间隔复习 | `internal/domain/taskplan`（`fsrs.go`） | 业务 | `src/plugins/taskplan` | `/taskPlan` | `task-plan` | AI 评分走 `platform/deepseek` |
 | 定时任务（robfig/cron） | `internal/domain/cronjob` | 业务 | `src/plugins/cronjob` | `/cronJob` | `cron-job` | 独立模块，与 taskplan 无耦合 |
-| 看板统计 | `internal/domain/dashboard` | 业务 | `src/plugins/dashboard` | `/dashboard` | `dashboard` | ECharts，前端辅助 `plugins/echarts` |
+| 看板统计 | `internal/domain/dashboard`（元数据空壳，无路由/模型；统计接口在 `taskplan`） | 业务 | `src/plugins/dashboard` | `/dashboard` | — | ECharts，前端辅助 `plugins/echarts` |
 | 项目管理（含回收站） | `internal/domain/project` | 业务 | `src/plugins/project` | `/projectManage` | `project` | |
 | 文件连接（Junction） | `internal/domain/filelink` | 业务 | `src/plugins/filelink` | `/fileLink` | `file-link` | 开关 `FEATURE_FILE_LINK` |
 | 环境变量管理 | `internal/domain/envvar` | 业务 | `src/plugins/envvar` | `/environment` | `env-var` | TOML 快照 |
@@ -34,14 +34,17 @@
 | 数据监控（只读自省） | `internal/framework/dbmonitor` | 框架 | `src/plugins/dbmonitor` | `/databaseMonitor` | `db-monitor` | 双后端兼容 |
 | 数据缓存 | `internal/framework/datacache` | 框架 | `src/plugins/datacache` | `/dataCache` | `data-cache` | 缓存条目 CRUD 与统计 |
 | 数据字典（枚举中心） | `internal/domain/dict` | 业务 | `src/plugins/datadict` | `/dataDict` | `dict-types` / `dict-data` | **命名别名：dict ↔ datadict**（两个资源前缀） |
+| 验证码识别（油猴脚本） | `internal/domain/captcha` | 业务 | （无前端插件，油猴脚本直连） | — | `captcha-server` | 正常规则/黑名单 + `/hello` 转发外部 ddddocr |
 | 个人物品 * | `internal/domain/items` | 业务 | `src/plugins/items` | `/items` | `items` | 购入/补货/消耗/借还等；README 功能一览未逐条列出 |
 | 标准数据 * | `internal/domain/standarddata` | 业务 | `src/plugins/standarddata` | `/standardData` | `standard-data` | README 功能一览未逐条列出 |
 | 书签管理 | `internal/domain/proxy`（`bookmark.go`） | 业务 | `src/plugins/proxy` | `/bookmarks` | `bookmark` | 经浏览器扩展直连本机 |
 | 浏览器历史 / 数据采集 | `internal/domain/proxy` | 业务 | `src/plugins/proxy` | `/browserHistory`（hidden） | `history` | 同一 proxy 模块 |
 | 天气 / DeepSeek 余额代理 | `internal/domain/proxy` | 业务 | `src/plugins/proxy` | （藏在 proxy 页） | `proxy` | 百度天气 / 余额查询 |
 | 格式转换 | `internal/domain/polyform` | 业务 | `src/plugins/polyform` | `/polyform` | `polyform` | polyform-tools |
-| MQTT 多节点同步 | `internal/platform/mqttsync` | 平台（插件） | `src/plugins/mqttsync` | `/mqttSync` | `mqtt-sync` | AES 加密可配 |
+| 数据共享中心（多 Provider 消息通道） | `internal/platform/shareddata`（原 `mqttsync`） | 平台（插件） | `src/plugins/shareddata` | `/shareddata` | `shareddata` | MQTT / Supabase / Webhook 等 Provider；AES 加密、按 Provider 节流 |
+| 服务注册中心 | `internal/domain/svcregistry` + `platform/svcpush` / `svcpull` | 业务 + 平台（插件） | `src/plugins/svcregistry` | `/svcRegistry` | `service-registries` | 变更经 shareddata 广播，客户端自动建/清理 SSH 转发 |
 | STUN 规则 / 端口转发同步 | `internal/platform/stunsync` / `internal/platform/stunpf` | 平台（插件） | （无） | （无） | （无） | 只声明内置 `Tasks`，不挂路由、不落 cronjob 表 |
+| 端口转发 daemon 客户端 | `internal/platform/daemon` | 平台（插件） | （无） | （无） | （无） | 与 chaos-daemon HTTP 协议交互；未配置 `portfwd.daemon_addr` 时不启动 |
 | 通知推送（Toast/WxPusher） | `pkg/tools/alarm` | 工具 | （无） | （无） | （无） | 工具层，无独立模块/页面 |
 | Supabase 数据通道 | `internal/platform/supabase` | 平台（适配器） | （无） | （无） | （无） | 仅后端客户端，非插件、无路由 |
 | 系统周期任务 | `internal/domain/systemjob` | 业务 | （无） | （无） | （无） | 后台调度，无 UI |
@@ -55,12 +58,12 @@
 
 | 分类 | 目录 | 是否插件（`init()` 调 `plugin.Register`） | 数量 | 成员 |
 |------|------|------------------------------------------|------|------|
-| 业务模块 | `internal/domain/<x>` | 是 | 16 | taskplan, project, envvar, filelink, quickedit, proxy, portfwd, cronjob, items, dict, sdk, polyform, standarddata, systemjob, dashboard, sshconn |
-| 框架基础设施 | `internal/framework/<x>` | 部分（dbmonitor, datacache 是插件，其余为基类/中间件） | 2 插件 + 14 基件 | web, router, routehub, plugin, config, crud, envelope, resp, httpx, middleware, pagination, scheduler, apilog, memcache, **dbmonitor**, **datacache** |
-| 平台集成 | `internal/platform/<x>` | mqttsync / stunpf / stunsync（后两者只声明内置任务、不挂路由） | 3 插件 + 2 适配器 | **mqttsync**、**stunpf**、**stunsync**, deepseek, supabase |
-| 宿主工具 | `pkg/tools` | 否 | 9 组（16 个 `.go`） | alarm, db, env_var, file_link, http, port_forwarding, project_fs, shell, uuid, util（部分含 `_windows`/`_other` 平台变体） |
+| 业务模块 | `internal/domain/<x>` | 是 | 18 | taskplan, project, envvar, filelink, quickedit, proxy, portfwd, cronjob, items, dict, sdk, polyform, standarddata, systemjob, dashboard, sshconn, captcha, svcregistry |
+| 框架基础设施 | `internal/framework/<x>` | 部分（dbmonitor, datacache 是插件，其余为基类/中间件/测试辅助） | 2 插件 + 16 基件 | web, router, routehub, plugin, config, crud, envelope, resp, httpx, httpclient, middleware, pagination, scheduler, apilog, memcache, testutil, **dbmonitor**, **datacache** |
+| 平台集成 | `internal/platform/<x>` | 6 个插件（shareddata/stunpf/stunsync/svcpull/svcpush/daemon；其中 stunpf/stunsync 只声明内置任务、不挂路由） | 6 插件 + 2 适配器 | **shareddata**、**stunpf**、**stunsync**、**svcpull**、**svcpush**、**daemon**, deepseek, supabase |
+| 宿主工具 | `pkg/tools` | 否 | 10 组（16 个 `.go`） | alarm, db, env_var, file_link, http, port_forwarding, project_fs, shell, uuid, util（部分含 `_windows`/`_other` 平台变体） |
 
-> 注册插件合计 = 16（业务）+ 2（框架）+ 3（平台）= **21**（上表加粗者）。`internal/app/app.go` 用 blank import 拉起各插件 `init()`；`envvar`/`quickedit`/`apilog`/`mqttsync` 因需直接调用而用普通 import。
+> 注册插件合计 = 18（业务）+ 2（框架）+ 6（平台）= **26**（上表加粗者）。`internal/app/app.go` 用 blank import 拉起插件 `init()`；少数需要直接调用的包（`envvar`、`quickedit`、`apilog`）用普通 import。
 
 ## 3. 前端结构（chaos-ui/src）
 
@@ -72,13 +75,13 @@
 | `views/` | 应用级路由页：`Home.vue`( `/` )、`Example.vue`( `/example` hidden )、`MobileBoard.vue`( `/board` fullscreen )；另有 `Search.vue` + `search-engine-dropdown.ts` 为命令面板的全局搜索浮层，由 `App.vue` 直接引用，**不进路由表** | — |
 | `components/` `composables/` `utils/` `router/` `theme.ts` | 通用组件（DataTable 等，含存量业务组件）、`useRestApi`/`useCrudAction`、`request`/`message`、路由汇总、主题 | — |
 
-前端插件清单（19）：cronjob, dashboard, datacache, datadict, dbmonitor, echarts, envvar, filelink, items, mqttsync, polyform, portfwd, project, proxy, quickedit, sdk, sshconn, standarddata, taskplan。
+前端插件目录（21 个 = 20 个页面插件 + 能力型 `echarts`）：bookmark-cleanup, cronjob, dashboard, datacache, datadict, dbmonitor, echarts, envvar, filelink, items, polyform, portfwd, project, proxy, quickedit, sdk, shareddata, sshconn, standarddata, svcregistry, taskplan。
 
 ## 4. 跨模块 / 外部边界（AI 易错点）
 
 - **命名别名**：后端 `dict` ↔ 前端 `datadict`；API 前缀进一步拆为 `dict-types` / `dict-data`（两类资源）。
 - **一对多**：`taskplan` 一个后端模块支撑 `/taskPlan` + `/pendingTask` 两个前端页；`proxy` 一个后端模块支撑 `/bookmarks` + `/browserHistory` + 天气/余额；`sshconn` / `portfwd` 各有独立前端页（`/sshConn` / `/portForward`），但后端 SSH 连接接口随 `portfwd` 挂载。
-- **平台集成不全是「纯适配器」**：`mqttsync` / `stunpf` / `stunsync` 都有 `plugin.go`，其中 `stunpf` / `stunsync` 只声明内置周期任务、**不注册路由**；只有 `deepseek` / `supabase` 是无 `plugin.go` 的按需调用客户端。别在平台目录里找 `RegisterV1`。
+- **平台集成不全是「纯适配器」**：`shareddata` / `daemon` / `svcpull` / `svcpush` / `stunpf` / `stunsync` 都有 `plugin.go`，其中 `stunpf` / `stunsync` 只声明内置周期任务、**不注册路由**；只有 `deepseek` / `supabase` 是无 `plugin.go` 的按需调用客户端。别在平台目录里找 `RegisterV1`。
 - **通知没有独立模块**：`WxPusher` / Windows Toast 实现在 `pkg/tools/alarm.go`，由其他模块调用，无前端页面。
 - **浏览器扩展**：`chaos-browser-extension/` 是独立可部署件，作为客户端直连后端 `proxy` 模块的 `/bookmarks`、`/history` 等接口；它本身不含业务后端逻辑。
 - **软依赖示例**：`taskplan` 的 AI 评分依赖 `platform/deepseek`（运行时通过 `Meta.SoftDeps` 注入，非 import 硬依赖）。
@@ -90,7 +93,7 @@
 - **前端插件契约**：`polyform` / `proxy` / `quickedit` / `sdk` / `taskplan` 缺 `api.ts`，少量接口仍留在 `src/utils/api.ts`；`src/utils/polyform*.ts` 是业务逻辑却放在通用目录；`src/components/` 混入 `TaskPlanForm.vue`、`RatingDialog.vue` 等业务组件。
 - **元数据空壳后端插件（有意保留）**：`dashboard` / `polyform` / `sshconn` 仅登记插件元数据（包级注释已说明），能力分别落在 `domain/taskplan`（统计）、前端格式转换工具、`domain/portfwd`（SSH 接口）；不注册路由与模型。
 - **插件注册位置（已收敛）**：全部注册点均在各自包的 `plugin.go`（含框架 `dbmonitor`/`datacache` 与 `captcha`）。
-- **重复文件**：`chaos-ui/src/views/Search.vue` 与 `chaos-browser-extension/entrypoints/newtab/Search.vue`（及 `search-engine-dropdown.ts`）同源重复；`chaos-go/cmd/test/` 下被忽略的一次性脚本与 `cmd/tcp_over_websockets/` 功能相近。
+- **重复文件**：`chaos-ui/src/views/Search.vue` 与 `chaos-browser-extension/entrypoints/newtab/Search.vue`（及 `search-engine-dropdown.ts`）同源重复；`chaos-go/cmd/test/` 为被 `.gitignore` 忽略的本地一次性脚本（不再入库、不参与构建，归档于本地 `.temp/archived/`）。
 - **命名不一致**：后端 `dict` ↔ 前端 `datadict`；`repo_postgres.go` 等文件命名变体；前端路由 camelCase（`/dataDict`、`/standardData`、`/taskPlan`）与后端全小写模块名不同。
 - **历史草案**：`docs/接口规范.md` 是落地前的设计草稿，非当前契约；部分代码注释仍称其位于仓库根。
 

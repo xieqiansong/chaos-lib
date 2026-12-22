@@ -29,7 +29,7 @@
 - **☁️ Supabase 数据通道**：基于 PostgREST 的云端读写客户端（表名白名单、凭据仅走 `apikey` 头、更新删除强制带过滤），不对外暴露 HTTP 路由，同时作为数据共享的一个 Provider
 - **🧾 运行日志**：运行日志按天轮转（`log.file_path` + `log.retention_days`）；接口访问日志落库（`api_logs`），由内置任务定期清理过期记录
 
-> 完整功能清单与模块落点（含个人物品、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1（该索引尚未覆盖 `shareddata` / `svcregistry` / `captcha` 等新增模块，以代码为准）。
+> 完整功能清单与模块落点（含个人物品、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1（已按代码核对）。
 
 ## 截图展示
 
@@ -156,9 +156,9 @@ chaos-lib/
 │   ├── cmd/                    # server / migrate / natter / tcp_over_websockets 等入口与辅助工具
 │   ├── internal/
 │   │   ├── app/                 # 组合根：config → DB → 插件 Build → 迁移 → 启动钩子 → 路由
-│   │   ├── domain/              # 业务插件（18 个；3 个空壳仅 plugin.go，见 MODULE_INDEX §5）
-│   │   ├── framework/           # 自研 web 框架 + 跨切面基件（16 个，其中 2 个注册为插件）
-│   │   └── platform/            # 外部集成（7 个，其中 5 个注册为插件：shareddata / svcpush / svcpull / stunpf / stunsync）
+│   │   ├── domain/              # 业务插件（18 个；3 个元数据空壳仅 plugin.go，见 MODULE_INDEX §5）
+│   │   ├── framework/           # 自研 web 框架 + 跨切面基件（18 个 = 16 基件 + 2 插件）
+│   │   └── platform/            # 外部集成（8 个，其中 6 个注册为插件：shareddata / svcpull / svcpush / daemon / stunpf / stunsync）
 │   ├── pkg/tools/               # 跨平台宿主交互工具（非业务，与 internal/ 平级）
 │   ├── configs/                 # config.yaml（运行时，勿提交）+ config.example.yaml（模板 / 字段权威）
 │   ├── migrations/              # PostgreSQL 基准快照（禁止修改）/ 种子 / 增量变更 / supabase 建表
@@ -166,7 +166,7 @@ chaos-lib/
 │   └── api/                     # openapi.yaml（占位，冻结）
 ├── chaos-ui/                    # Vue 3 + TypeScript 前端（独立 pnpm 工程）
 │   └── src/
-│       ├── plugins/             # 前端插件（20 个目录 = 19 个页面插件 + 能力型 echarts）：api.ts + .vue + index.ts；5 个存量插件未拆 api.ts（MODULE_INDEX §5）
+│       ├── plugins/             # 前端插件（21 个目录 = 20 个页面插件 + 能力型 echarts）：api.ts + .vue + index.ts（见 MODULE_INDEX §3/§5）
 │       ├── views/               # 应用级页面（3 个路由页 + 全局搜索浮层）
 │       ├── components/          # 通用组件（DataTable 等，含存量业务组件）
 │       ├── composables/         # useRestApi / useCrudAction 等
@@ -210,7 +210,7 @@ chaos-lib/
 | `/example` | 测试例子 | 组件示例（隐藏） |
 | `/board` | 全屏看板 | 手机端时钟 + 天气（隐藏、全屏） |
 
-书签管理不再单独占路由：书签栏、常用书签与最近历史集中在首页展示，数据由浏览器扩展上报、服务端只读。业务路由由各插件 `index.ts` 声明，经 `chaos-ui/src/plugins/registry.ts` 的 `collectRoutes()` 汇总进 `chaos-ui/src/router/index.ts`；`meta.title` / `meta.icon` 是侧边菜单与面包屑的唯一数据源，新增页面只需在插件内追加路由。`src/views/Search.vue` 是命令面板用的全局搜索浮层，由 `App.vue` 直接引用，不进路由表。完整路由、模块落点与已知偏离见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md)（新增模块尚未补入该索引）。
+书签管理不再单独占路由：书签栏、常用书签与最近历史集中在首页展示，数据由浏览器扩展上报、服务端只读。业务路由由各插件 `index.ts` 声明，经 `chaos-ui/src/plugins/registry.ts` 的 `collectRoutes()` 汇总进 `chaos-ui/src/router/index.ts`；`meta.title` / `meta.icon` 是侧边菜单与面包屑的唯一数据源，新增页面只需在插件内追加路由。`src/views/Search.vue` 是命令面板用的全局搜索浮层，由 `App.vue` 直接引用，不进路由表。完整路由、模块落点与已知偏离见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md)。
 
 ## 参考
 
