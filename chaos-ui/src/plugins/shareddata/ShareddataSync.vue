@@ -6,7 +6,7 @@ import {useCrudAction} from '@/composables/useCrudAction'
 import {useQuery} from '@/composables/useQuery'
 import {showWarning, showSuccess, showError} from '@/utils/message'
 import DataTable from '@/components/DataTable.vue'
-import {CRUD_ACTION, type DataTableColumn} from '@/components/dataTable/types'
+import type {DataTableColumn} from '@/components/dataTable/types'
 import {shareddataApi, type ShareddataStatus, type ProviderStatus, type SharedMessageDTO} from './api'
 
 // 状态面板每 5s 轮询：页面隐藏时暂停、恢复可见立即补一次、卸载自动取消（useQuery 统一约定）
@@ -26,9 +26,6 @@ const providers = computed<[string, ProviderStatus][]>(() => {
     if (!status.value?.providers) return []
     return Object.entries(status.value.providers)
 })
-const hasDisabledProvider = computed(() =>
-    providers.value.some(([, p]) => !p.enabled)
-)
 const hasOfflineProvider = computed(() =>
     providers.value.some(([, p]) => p.enabled && !p.connected)
 )

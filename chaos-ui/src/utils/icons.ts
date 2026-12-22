@@ -1,0 +1,46 @@
+// 路由菜单图标注册表：按名称显式导入实际用到的 Element Plus 图标（避免全量导入整包图标）。
+// 新增插件路由时在 meta.icon 写图标名后，需在此处补一行 import + 映射；utils/icons.test.ts 会校验覆盖。
+import type {Component} from 'vue'
+import {
+    AlarmClock,
+    Box,
+    Clock,
+    Coin,
+    Collection,
+    Connection,
+    EditPen,
+    Folder,
+    Grid,
+    HomeFilled,
+    Key,
+    Link,
+    MagicStick,
+    Monitor,
+    Odometer,
+    Setting,
+    Share,
+    Sort,
+    Tickets,
+} from '@element-plus/icons-vue'
+
+export const ROUTE_ICONS: Record<string, Component> = {
+    AlarmClock,
+    Box,
+    Clock,
+    Coin,
+    Collection,
+    Connection,
+    EditPen,
+    Folder,
+    Grid,
+    HomeFilled,
+    Key,
+    Link,
+    MagicStick,
+    Monitor,
+    Odometer,
+    Setting,
+    Share,
+    Sort,
+    Tickets,
+}

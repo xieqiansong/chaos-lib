@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
+import {onMounted, ref, watch} from 'vue'
 
 interface TreeItem {
   id: string
@@ -17,10 +17,6 @@ function loadBrowserHistory() {
   // browser history API is not available in web context
   browserHistories.value = []
 }
-
-const treeData = computed<TreeItem[]>(() => {
-  return browserHistories.value
-})
 
 watch(() => props.searchText, () => {
   loadBrowserHistory()

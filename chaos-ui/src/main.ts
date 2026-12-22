@@ -1,4 +1,4 @@
-import {createApp, type Component} from 'vue';
+import {createApp} from 'vue';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 // ElMessage / ElMessageBox 为 JS 函数式调用且各处均为显式 import，
 // unplugin 按需解析器不会为它们注入样式，必须在入口手动引入
@@ -8,30 +8,8 @@ import './tokens.css';
 import './style.css';
 import App from './App.vue';
 import router from './router';
-import {
-    AlarmClock,
-    Coin,
-    Collection,
-    Connection,
-    Delete,
-    EditPen,
-    Folder,
-    Grid,
-    HomeFilled,
-    Key,
-    Link,
-    MagicStick,
-    Monitor,
-    Moon,
-    Odometer,
-    Plus,
-    Setting,
-    Sort,
-    Star,
-    Sunny
-} from '@element-plus/icons-vue';
-import * as ElementPlusIcons from '@element-plus/icons-vue';
 import {collectIcons, installPlugins} from '@/plugins/registry';
+import {ROUTE_ICONS} from '@/utils/icons';
 import {initTheme} from './theme';
 import {getHostname} from '@/plugins/proxy/api';
 import {handleUncaughtError} from './utils/errorHandler';
@@ -64,40 +42,15 @@ window.addEventListener('unhandledrejection', (event) => {
     }
 });
 
-// 全局注册用到的 Element Plus 图标（白名单），供路由 meta.icon 按名称动态渲染
-const usedIcons = {
-    AlarmClock,
-    Coin,
-    Collection,
-    Connection,
-    Delete,
-    EditPen,
-    Folder,
-    HomeFilled,
-    Link,
-    MagicStick,
-    Monitor,
-    Moon,
-    Odometer,
-    Plus,
-    Setting,
-    Sort,
-    Star,
-    Sunny,
-    Grid,
-    Key
-}
-for (const [key, component] of Object.entries(usedIcons)) {
-    app.component(key, component);
+// 全局注册路由菜单用到的 Element Plus 图标（显式映射，避免全量导入整包图标）
+for (const [name, component] of Object.entries(ROUTE_ICONS)) {
+    app.component(name, component);
 }
 
-// 插件声明的图标自动注册：新增插件只要在路由 meta.icon 写 Element Plus 图标名，
-// 即自动可用，无需再维护上方白名单（后续存量路由迁入插件后，上方白名单可逐步清空）。
-for (const name of collectIcons()) {
-    const comp = (ElementPlusIcons as Record<string, unknown>)[name]
-    if (comp && !app.component(name)) {
-        app.component(name, comp as Component)
-    }
+// 自检：插件新增了未登记到 ROUTE_ICONS 的 meta.icon 时给出告警（开发期提示，不阻塞启动）
+const missingIcons = collectIcons().filter((name) => !(name in ROUTE_ICONS))
+if (missingIcons.length > 0) {
+    console.warn('[chaos-ui] 路由图标未在 src/utils/icons.ts 中显式注册：', missingIcons.join(', '))
 }
 
 // 触发各插件的 install 钩子（如 echarts 按需注册组件），须在挂载前完成。

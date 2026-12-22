@@ -11,7 +11,7 @@ const props = defineProps<{
 
 const {
   bookmarksLoading, barChildren, openFolderId, frequentLoading, frequentBookmarks, historyLoading,
-  displayHistories, loadBookmarks, toggleFolder, loadFrequent, loadHistory, formatHistoryTime,
+  displayHistories, toggleFolder, loadFrequent, loadHistory, formatHistoryTime,
   fullHistoryTime, highlight,
 } = useHome({searchText: () => props.searchText})
 </script>

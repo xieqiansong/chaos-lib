@@ -3,7 +3,6 @@
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {showError} from '@/utils/message'
-import {openCenterPanel} from '@/utils/centerPanel'
 import {refreshPendingTasks} from '@/utils/pendingTasksStore'
 import {taskPlansVersion} from '@/utils/taskPlansStore'
 import {
@@ -424,7 +423,7 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         showRatingDialog.value = true
     }
 
-    async function submitRatingDialog(rating: number) {
+    async function submitRatingDialog(_rating: number) {
         const target = ratingTargetPlan.value
         await runRating(async () => {
             if (ratingAction.value === 'start-plan' && target) {

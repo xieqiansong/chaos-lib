@@ -90,7 +90,7 @@
 
 以下为代码仍偏离 `AGENTS.md` 的结构性事实，改动相关模块前先确认；文档之间已对齐，不再列为差异。
 
-- **前端插件契约**：`polyform` / `proxy` / `quickedit` / `sdk` / `taskplan` 缺 `api.ts`，少量接口仍留在 `src/utils/api.ts`；`src/utils/polyform*.ts` 是业务逻辑却放在通用目录；`src/components/` 混入 `TaskPlanForm.vue`、`RatingDialog.vue` 等业务组件。
+- **前端插件契约（已收敛）**：20 个页面插件均已拆出 `api.ts`（`polyform` 纯本地转换豁免、`echarts` 为能力插件），`src/utils/api.ts` 已删除；剩余：`src/utils/polyform*.ts` 是业务逻辑却放在通用目录；`src/components/` 混入 `TaskPlanForm.vue`、`RatingDialog.vue` 等业务组件。前端底座与质量约束见 `docs/chaos-ui-refactor.md` §6.1。
 - **元数据空壳后端插件（有意保留）**：`dashboard` / `polyform` / `sshconn` 仅登记插件元数据（包级注释已说明），能力分别落在 `domain/taskplan`（统计）、前端格式转换工具、`domain/portfwd`（SSH 接口）；不注册路由与模型。
 - **插件注册位置（已收敛）**：全部注册点均在各自包的 `plugin.go`（含框架 `dbmonitor`/`datacache` 与 `captcha`）。
 - **重复文件**：`chaos-ui/src/views/Search.vue` 与 `chaos-browser-extension/entrypoints/newtab/Search.vue`（及 `search-engine-dropdown.ts`）同源重复；`chaos-go/cmd/test/` 为被 `.gitignore` 忽略的本地一次性脚本（不再入库、不参与构建，归档于本地 `.temp/archived/`）。

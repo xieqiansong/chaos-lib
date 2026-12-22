@@ -1,31 +1,17 @@
-// echarts 能力型插件：通过 install 钩子按需注册 ECharts 组件，减小打包体积。
-// 与路由型插件（如 taskplan）不同，它不贡献路由，只贡献全局能力。
-// 目前看板只用折线图（line）与直方图（bar）；新增图表类型时在此补充注册。
-import { registerPlugin } from '../registry'
-import type { Plugin } from '../types'
-import { use } from 'echarts/core'
-import { CanvasRenderer } from 'echarts/renderers'
-import { BarChart, LineChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
+// echarts 能力型插件声明：不贡献路由，仅保留插件登记形态。
+// 按需模块注册已移到 ./register.ts，由图表组件在自身懒加载 chunk 内导入；
+// 这里不再静态/异步导入 echarts，避免主包预加载 echarts 分块。
+import {registerPlugin} from '../registry'
+import type {Plugin} from '../types'
 
 export const echartsPlugin: Plugin = {
-  meta: {
-    id: 'echarts',
-    name: 'ECharts 按需注册',
-    version: '1.0.0',
-    dependencies: [],
-  },
-  // 能力型插件（无路由），仅通过 install 注册全局 ECharts 模块。
-  routes: [],
-  install() {
-    use([
-      CanvasRenderer,
-      LineChart,
-      BarChart,
-      TooltipComponent,
-      GridComponent,
-    ])
-  },
+    meta: {
+        id: 'echarts',
+        name: 'ECharts 按需注册',
+        version: '1.0.0',
+        dependencies: [],
+    },
+    routes: [],
 }
 
 // 自注册

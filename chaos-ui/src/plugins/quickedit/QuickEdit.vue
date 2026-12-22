@@ -11,7 +11,7 @@ const props = defineProps<{
 }>()
 
 const {
-  error, loading, showCreateModal, newFile, activeFileId, content, originalContent,
+error, loading, showCreateModal, newFile, activeFileId, content,
   isDirty, saving, contentLoading, snapshots, snapshotPage, snapshotTotal, snapshotLoading,
   selectedSnapshotId, snapshotContentLoading, activeFile, diffOriginal,
   codeLanguage, filteredFiles, fetchFiles, createFile, deleteFile, openFile,

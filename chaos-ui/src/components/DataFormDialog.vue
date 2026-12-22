@@ -3,15 +3,17 @@
 // 与 DataTable 配套，使简单表的增改/查看界面也能配置化、零样板。
 // mode 为 'view' 时所有控件禁用，底部仅保留「关闭」。
 // 字段命名与 DataTableColumn 对齐：field（字段名）/ title（标签）。
-import {computed} from 'vue'
+import {computed, defineModel} from 'vue'
 import type {FormField, FormValue} from '@/components/dataTable/types'
 import {binarySummary, dataUrl, downloadBase64, isImageType, mimeOf} from '@/utils/binary'
+
+// 表单对象通过 defineModel 接收（父级以 :form 传入同一响应式对象），字段就地修改回写父级，避免直接改 props
+const form = defineModel<Record<string, FormValue>>('form', {required: true})
 
 const props = defineProps<{
   modelValue: boolean
   title?: string
   fields: FormField[]
-  form: Record<string, FormValue>
   saving?: boolean
   mode?: 'create' | 'edit' | 'view'
 }>()
@@ -31,7 +33,7 @@ const readonly = computed(() => props.mode === 'view')
 // 条件显隐：form[showIf.field] 满足 equals / notEquals 时才渲染该字段
 function fieldVisible(f: FormField): boolean {
   if (!f.showIf) return true
-  const cur = props.form[f.showIf.field]
+  const cur = form.value[f.showIf.field]
   if (f.showIf.equals !== undefined) return cur === f.showIf.equals
   if (f.showIf.notEquals !== undefined) return cur !== f.showIf.notEquals
   return true
@@ -39,21 +41,21 @@ function fieldVisible(f: FormField): boolean {
 
 // binary 类型：查看时展示可读文本/预览+下载；编辑时直接编辑 base64
 function binaryMime(f: FormField): string {
-  return mimeOf(String(props.form[f.binaryDataTypeField ?? 'DataType'] ?? ''))
+  return mimeOf(String(form.value[f.binaryDataTypeField ?? 'DataType'] ?? ''))
 }
 
 function binaryIsImage(f: FormField): boolean {
-  return isImageType(String(props.form[f.binaryDataTypeField ?? 'DataType'] ?? ''))
+  return isImageType(String(form.value[f.binaryDataTypeField ?? 'DataType'] ?? ''))
 }
 
 // 查看模式：文本显示内容，二进制显示中性标签（base64 仅用于下载，不在弹窗里铺一屏）。
 function binaryView(f: FormField): string {
-  return binarySummary(String(props.form[f.field] ?? ''))
+  return binarySummary(String(form.value[f.field] ?? ''))
 }
 
 function downloadBinary(f: FormField) {
-  const name = props.form[f.binaryFilename ?? 'Key']
-  downloadBase64(String(props.form[f.field] ?? ''), name ? String(name) : 'download', binaryMime(f))
+  const name = form.value[f.binaryFilename ?? 'Key']
+  downloadBase64(String(form.value[f.field] ?? ''), name ? String(name) : 'download', binaryMime(f))
 }
 </script>
 

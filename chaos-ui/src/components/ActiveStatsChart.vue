@@ -2,7 +2,7 @@
 import {onMounted, ref, watch} from 'vue'
 import {addDays, format, subDays} from 'date-fns'
 import VChart from 'vue-echarts'
-import '../plugins/echarts'
+import '../plugins/echarts/register'
 import {theme} from '@/theme'
 import {type CappedItem, capTooltip, capValues, capYAxis, MAX_VISUAL, themeColors, type LabelParam} from './chartHelpers'
 import {getActiveStats} from '@/plugins/dashboard/api'

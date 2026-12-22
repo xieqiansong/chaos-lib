@@ -36,8 +36,13 @@ interface MonacoEnvironmentConfig {
     getWorkerUrl?: (moduleId: string, label: string) => string
 }
 
+interface MonacoAmdRequire {
+    (deps: string[], callback: () => void): void
+    config(options: {paths?: Record<string, string>}): void
+}
+
 interface Window {
-    /** Monaco AMD loader 注入的全局 require */
-    require: (deps: string[], callback: () => void) => void
+    /** Monaco AMD loader 懒加载注入的全局 require（见 utils/monacoLoader.ts） */
+    require?: MonacoAmdRequire
     MonacoEnvironment?: MonacoEnvironmentConfig
 }

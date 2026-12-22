@@ -257,16 +257,18 @@
 
 目标：在功能与结构稳定后，用数据做优化，不靠体感。
 
-- [ ] 采集改造前后对比：产物总大小、各路由 chunk、首屏 JS gzip、LCP（本地 Lighthouse）、`pnpm build` 耗时
-- [ ] Element Plus 图标：移除 `main.ts` 的 `import * as ElementPlusIcons` 全量导入，改为按 `collectIcons()` 结果显式映射（保持"路由写图标名即可用"的开发体验）
-- [ ] Monaco：确认仅编辑器路由加载；`public/assets/monaco` 体积与缓存策略核实，worker 按需加载；首屏不引入
-- [ ] ECharts：维持 `manualChunks` 拆分，确认仅图表页加载
-- [ ] 路由级预取（菜单 hover / 可见时 prefetch）——先度量再决定是否开启
-- [ ] 建立性能预算（首屏 JS gzip、最大 chunk），写入 CI 或构建脚本提示（超标告警不阻塞，先观察）
-- [ ] 清理：`console.log`、无用导出、废弃组件、死路由；核对 README / `docs/architecture.md` / `docs/MODULE_INDEX.md` 中的前端描述
-- [ ] 评估是否保留 `keep-alive`（仅在度量证明收益时开启，默认不开）
+- [x] 采集改造前后对比（构建侧）：产物总大小 17.34→17.22 MB、首屏 JS gzip 352.8→**149.5 KB**（-57.6%；CSS 13.9 KB 不变）、首屏合计 gzip 366.7→163.3 KB、最大 chunk gzip（echarts）169.1 KB、`pnpm build` 1.85→1.86s；LCP 待本地预览栈可用后补测（本轮未启动预览服务）
+- [x] Element Plus 图标：新增 `src/utils/icons.ts` 显式图标映射（19 个实际用到的图标），`main.ts` 移除 `import * as ElementPlusIcons` 全量导入与旧白名单；启动时缺注册告警 + `icons.test.ts` 校验插件 `meta.icon` 全覆盖
+- [x] Monaco：`index.html` 移除无条件 `loader.js` 与 `require.config`；新增 `utils/monacoLoader.ts`，仅编辑器组件挂载时注入 loader 并加载 `editor.main`；构建后 `index.html` 无 monaco 引用。静态资源 121 文件 / 14.97 MB（最大 `ts.worker` 6.85 MB、`editor.api` 3.58 MB），仅在编辑器路由按需请求；缓存策略：静态资源路径带内容指纹，建议静态服务器对 `/assets/monaco/*` 配置长缓存（`Cache-Control: max-age=31536000, immutable`）
+- [x] ECharts：维持 `manualChunks` 拆 `echarts` 分块；注册模块拆到 `plugins/echarts/register.ts`，由图表组件在自身懒加载 chunk 内导入；`plugins/echarts/index.ts` 不再引用 echarts，构建后 `index.html` 无 echarts preload，仅看板路由加载
+- [x] 路由级预取：评估后**不开启**（个人工具箱菜单项少、点击即懒加载；避免与页面数据请求争抢带宽，后续有度量收益再开）
+- [x] 建立性能预算：新增 `scripts/check-build-budget.mjs`（首屏 JS gzip 170KB / 首屏合计 190KB / 最大 chunk 190KB / dist 18.5MB，观察期超标只 WARN 不阻塞），接入 `pnpm check` 与 CI 的 `pnpm budget` 步骤
+- [x] 清理：`console.log` 0；无用导出/死代码（`App.vue` 未使用命令面板代码、`BrowserHistory` 未使用 `treeData`、多余 import）清理；ESLint 告警 27→**0**（`DataFormDialog` / `TaskPlanForm` 改用 `defineModel` 解决 mutating-props，未使用变量清零）；同步核对并更新 `AGENTS.md`、`docs/architecture.md`、`docs/MODULE_INDEX.md` 中前端描述
+- [x] 评估是否保留 `keep-alive`：**不启用**（表格/任务列表要求切回即刷新最新数据；轮询页已有 `useQuery` 可见性暂停与缓存，避免缓存陈旧数据）
 
 **Exit**：性能数据不劣于基线且有明确收益；文档与代码一致；所有清理项为 0。
+
+> P4 完成情况（2026-12-22，静态验收）：首屏 JS gzip 352.8→149.5 KB、首屏合计 366.7→163.3 KB（移除 echarts 首屏 preload + Element Plus 图标按需，Monaco loader 改懒加载）；ESLint 0 错误 / 0 告警；`console.log` 0；`pnpm check`（含 `pnpm budget`）全绿；单测 35 文件 135 条。**LCP 未测**：需要启动本地预览/后端栈，待用户确认后补测；本地人工冒烟（P2/P3）同样待执行。
 
 ---
 
@@ -381,26 +383,28 @@
 
 | 项 | 改造前 | P0 后 | P1 后 | P2 后 | P3 后 | P4 后 |
 |---|---|---|---|---|---|---|
-| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | 0 | 0 | |
-| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | 0 错误 / 187 告警（any 160、mutating-props 17、unused 10） | 0 错误 / 27 告警（mutating-props 17、unused 10） | |
-| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | 158（预算上限 158；3 个样板插件内 0） | 0（预算上限 0） | |
-| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | 3（剩 `sdk`、`polyform`*、`proxy`；*polyform 待确认豁免） | 0（`echarts` 能力插件；`polyform` 纯本地豁免登记） | |
-| `utils/api.ts` 引用数 | 4 | 4 | 4 | 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`） | 0（文件已删除） | |
-| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | 1.75（`pnpm check` 串联合计 9.3s） | 1.85 | |
-| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | 17.33 | 17.34 | |
-| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | 352.3（另 CSS 13.9；raw JS 1052.7） | 352.8（另 CSS 13.9；raw JS 1052.8） | |
-| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | 510（ReviewDialog.vue；样板页 ≤239） | 389（App.vue；全部 `.vue` ≤400） | |
-| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | 63（12 个文件） | 133（34 个文件） | |
-| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | 同 P0 + any 预算下调至 158 | 同 P0 + any 预算锁定 0 | |
+| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | 0 | 0 | 0 |
+| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | 0 错误 / 187 告警（any 160、mutating-props 17、unused 10） | 0 错误 / 27 告警（mutating-props 17、unused 10） | 0 错误 / 0 告警 |
+| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | 158（预算上限 158；3 个样板插件内 0） | 0（预算上限 0） | 0 |
+| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | 3（剩 `sdk`、`polyform`*、`proxy`；*polyform 待确认豁免） | 0（`echarts` 能力插件；`polyform` 纯本地豁免登记） | 0 |
+| `utils/api.ts` 引用数 | 4 | 4 | 4 | 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`） | 0（文件已删除） | 0 |
+| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | 1.75（`pnpm check` 串联合计 9.3s） | 1.85 | 1.86 |
+| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | 17.33 | 17.34 | 17.22（Monaco 静态资源 14.97） |
+| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | 352.3（另 CSS 13.9；raw JS 1052.7） | 352.8（另 CSS 13.9；raw JS 1052.8） | **149.5**（另 CSS 13.9；raw JS 412.8；首屏合计 163.3） |
+| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | 510（ReviewDialog.vue；样板页 ≤239） | 389（App.vue；全部 `.vue` ≤400） | 389 |
+| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | 63（12 个文件） | 133（34 个文件） | 135（35 个文件） |
+| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | 同 P0 + any 预算下调至 158 | 同 P0 + any 预算锁定 0 | 同 P3 + `pnpm budget`（构建性能预算观察期） |
 
 > 首屏统计口径：`dist/index.html` 中非 Monaco 的 `<script src>`、`modulepreload`、样式链接的 gzip 之和。
-> P0 基线观察（留待 P4 处理）：`echarts-*.js`（gzip 174.7 KB）被 `modulepreload` 提前加载；`index.html` body 无条件加载 `monaco/min/vs/loader.js`；`dist` 中 Monaco 静态资源约 15 MB。
+> P4 优化验证：构建后 `index.html` 不再包含 echarts preload 或 Monaco loader 引用；`echarts` 分块（gzip 169.1 KB）仅看板路由按需加载；Monaco 静态资源 `public/assets/monaco`（121 文件 14.97 MB）只在编辑器路由按需请求，建议静态服务器对 `/assets/monaco/*` 配置长缓存。
+> P4 性能预算（观察期）：首屏 JS gzip ≤170 KB、首屏合计 ≤190 KB、最大 chunk gzip ≤190 KB、dist ≤18.5 MB；由 `scripts/check-build-budget.mjs` 在 `pnpm check` / CI `pnpm budget` 中输出 OK/WARN（暂不阻塞）。
 > `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176→158→66→0）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179→160→107→0）。
 
 ### 8.2 关键文件索引
 
-- 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`、`src/plugins/sdk/api.test.ts`、`src/plugins/cronjob/api.test.ts`、`src/plugins/project/api.test.ts`、`src/plugins/project/useProjectSelection.test.ts`、`src/plugins/shareddata/api.test.ts`、`src/plugins/items/api.test.ts`、`src/plugins/bookmark-cleanup/api.test.ts`、`src/plugins/envvar/api.test.ts`、`src/plugins/envvar/envHelpers.test.ts`、`src/plugins/polyform/polyformFormat.test.ts`、`src/plugins/proxy/api.test.ts`、`src/views/homeHelpers.test.ts`、`src/composables/useDataTableCrud.test.ts`
+- 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`chaos-ui/scripts/check-build-budget.mjs`、`.github/workflows/ui-ci.yml`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`、`src/plugins/sdk/api.test.ts`、`src/plugins/cronjob/api.test.ts`、`src/plugins/project/api.test.ts`、`src/plugins/project/useProjectSelection.test.ts`、`src/plugins/shareddata/api.test.ts`、`src/plugins/items/api.test.ts`、`src/plugins/bookmark-cleanup/api.test.ts`、`src/plugins/envvar/api.test.ts`、`src/plugins/envvar/envHelpers.test.ts`、`src/plugins/polyform/polyformFormat.test.ts`、`src/plugins/proxy/api.test.ts`、`src/views/homeHelpers.test.ts`、`src/composables/useDataTableCrud.test.ts`、`src/utils/icons.test.ts`
+- P4 新增文件：`src/utils/icons.ts`（路由图标显式映射）、`src/utils/monacoLoader.ts`（Monaco loader 懒加载）、`src/plugins/echarts/register.ts`（ECharts 按需注册，由图表组件懒加载导入）
 - 批 5 拆分/新增文件：`src/plugins/proxy/api.ts`、`src/views/useHome.ts`、`src/views/homeHelpers.ts`、`src/views/useMobileBoardScreen.ts`、`src/components/useReviewDialog.ts`、`src/components/ReviewAiPanel.vue`、`src/composables/useDataTableCrud.ts`、`src/types/monaco.d.ts`
 - 批 3 拆分文件：`src/plugins/sdk/api.ts`、`src/plugins/project/useProjectSelection.ts`、`src/plugins/project/projectQuery.ts`
 - 批 4 拆分文件：`src/plugins/items/useItems.ts`、`src/plugins/bookmark-cleanup/useBookmarkCleanup.ts`、`src/plugins/envvar/useEnvVars.ts`、`src/plugins/envvar/envHelpers.ts`、`src/plugins/polyform/usePolyform.ts`、`src/plugins/polyform/polyformFormat.ts`
@@ -427,5 +431,6 @@
 | 2026-12-22 | P3 批 3 完成（静态验收，冒烟待执行）：`sdk` 新建 `api.ts` 并清理 `utils/api.ts` 旧 sdk 函数（`utils/api` 引用 3→2）；`cronjob` `runJob` 走 `useCrudAction`、预览定时器卸载清理；`project` 拆分 `useProjectSelection.ts` + `projectQuery.ts` 并补选中联动单测；`shareddata` 清 `any` 并补 api 单测；4 插件内 `any`=0，全仓 128→101（预算 101）；单测 26 文件 103 条；`pnpm check` 10.6s 全绿（warnings 157→133） |
 | 2026-12-22 | P3 批 4 完成（静态验收，冒烟待执行）：`items`/`bookmark-cleanup`/`envvar`/`polyform` 去 `any`（items api 13+页面 11、bookmark 3+5、polyform 3 → 0）并拆 composable（Items 213 行、BookmarkCleanup 213 行、Environment 278 行、Polyform 339 行）；`envvar` 修复自动保存生命周期（卸载冲刷防抖保存、blur 用 flushAutoSave 去重复提交）；`polyform` 确认纯本地转换登记 `api.ts` N/A；全仓 any 101→66（预算 66），单测 31 文件 121 条；`pnpm check` 11.6s 全绿（warnings 133→96） |
 | 2026-12-22 | P3 批 5 完成 / P3 静态验收完成（冒烟待执行）：`proxy` 补 `api.ts`；`Home` 迁出旧 api 并拆 `useHome`/`homeHelpers`（446→322 行，修复重复 `loadFrequent` 与防抖定时器清理）；`main.ts` 迁移 `getHostname`、去 2 处 `any`；**删除 `utils/api.ts`**（引用 0）；`DataTable` 去 17 处 `any` + 抽 `useDataTableCrud`（448→377 行）；`ReviewDialog` 拆 `useReviewDialog` + `ReviewAiPanel`（510→239 行）；`CenterPreview`/`DataFormDialog`/`TaskPlanForm`/`BookmarkMenu`/图表/Monaco/extension 宽泛类型清零；`MobileBoard` 抽 `useMobileBoardScreen`（448→386）；`App` 清理未使用命令面板死代码（402→389）；`request.action` 默认泛型 `unknown`；全仓 `any`=0（预算 0），全部 `.vue` ≤400 行，单测 34 文件 133 条，`pnpm check` 全绿（ESLint 0 错误 / 27 告警：mutating-props 17、unused 10 留待 P4 清理）。本地人工冒烟等后端稳定后统一执行 |
+| 2026-12-22 | P4 完成（静态验收，LCP/本地冒烟待执行）：首屏 JS gzip 352.8→149.5 KB（-57.6%）、首屏合计 366.7→163.3 KB、产物 17.34→17.22 MB；Element Plus 图标改 `utils/icons.ts` 显式映射（19 个）+ `icons.test.ts` 覆盖校验；Monaco loader 从 `index.html` 移除、改 `utils/monacoLoader.ts` 编辑器挂载时懒加载（静态资源 121 文件 14.97 MB，附长缓存建议）；ECharts 注册拆 `plugins/echarts/register.ts` 仅图表组件导入（`index.html` 无 echarts preload）；新增构建性能预算 `scripts/check-build-budget.mjs` 接入 `pnpm check` 与 CI `pnpm budget`；`DataFormDialog`/`TaskPlanForm` 改用 `defineModel` 消除 mutating-props，清理未使用变量与死代码 → ESLint 0 错误 / 0 告警；`console.log`=0；同步更新 `AGENTS.md` / `docs/architecture.md` / `docs/MODULE_INDEX.md`；不开启路由预取与 `keep-alive`（决策记录在 P4 节）；单测 35 文件 135 条；`pnpm check` 全绿 |
 
 > AI生成

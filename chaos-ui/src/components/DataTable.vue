@@ -5,7 +5,7 @@
 // 操作列：传入完整 RestApi（含 create/update/remove）+ fields 时，自动渲染「查看/编辑/删除」并内置弹窗；
 //         业务扩展动作经 #actions 插槽追加在同格（如定时任务的「运行 / 历史」），
 //         非 CRUD 场景可仅用 { type: 'actions' } + #actions 插槽自行定义全部按钮。
-import {computed, onMounted, ref} from 'vue'
+import {computed, onMounted} from 'vue'
 import {useRoute} from 'vue-router'
 import {useDataTableCrud, type CrudApiAdapter} from '@/composables/useDataTableCrud'
 

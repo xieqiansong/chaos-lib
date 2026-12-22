@@ -4,7 +4,7 @@ import {Folder} from '@element-plus/icons-vue'
 import {favicon} from '@/utils/url'
 import type {BookmarkTreeNode} from '@/plugins/proxy/api'
 
-const props = defineProps<{
+defineProps<{
   nodes: BookmarkTreeNode[]
 }>()
 

@@ -12,7 +12,8 @@
     "lint": "eslint . && node scripts/check-any-budget.mjs",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"
+    "budget": "node scripts/check-build-budget.mjs",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm budget"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.0",

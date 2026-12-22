@@ -2,7 +2,7 @@
 import {onMounted, ref, watch} from 'vue'
 import {format} from 'date-fns'
 import VChart from 'vue-echarts'
-import '../plugins/echarts'
+import '../plugins/echarts/register'
 import {theme} from '@/theme'
 import {
   MAX_VISUAL,

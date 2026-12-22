@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { theme } from '../theme'
+import {loadMonaco} from '@/utils/monacoLoader'
 
 const MONACO_PATH = '/assets/monaco/min/vs'
 
 self.MonacoEnvironment = {
-  getWorkerUrl(_moduleId: string, label: string) {
+  getWorkerUrl(_moduleId: string, _label: string) {
     return `${MONACO_PATH}/base/worker/workerMain.js`
   }
 }
@@ -138,10 +139,13 @@ function createEditor() {
   })
 }
 
-onMounted(() => {
-  window.require(['vs/editor/editor.main'], () => {
+onMounted(async () => {
+  try {
+    await loadMonaco()
     createEditor()
-  })
+  } catch (e) {
+    console.error('Monaco 加载失败', e)
+  }
 })
 
 watch(() => props.original, (val) => {

@@ -61,7 +61,7 @@
 - 请求统一 `src/utils/request.ts`（`action(prefix, name, data)`，不引 axios）；提示/确认走 `src/utils/message.ts`；写操作骨架走 `src/composables/useCrudAction.ts`。
 - 编辑器统一 Monaco；主题 `src/theme.ts`（`dark` 默认 / `paper` 护眼）。
 - 前端插件（目录 21 个 = 20 个页面插件 + 能力型 `echarts`）与后端注册插件（26）**并非严格 1:1**（别名 `dict` ↔ `datadict`，另有一对多、一对零），对照表见 `MODULE_INDEX.md` §1。
-- 存量偏离约定：`polyform`/`proxy`/`quickedit`/`sdk`/`taskplan` 尚未拆出 `api.ts`，少量接口仍留在 `src/utils/api.ts`；`src/utils/polyform*.ts` 与若干业务组件仍在通用目录。清单见 `MODULE_INDEX.md` §5。
+- 偏离约定（已大幅收敛）：前端 20 个页面插件均已具备 `api.ts`（`polyform` 为纯本地转换豁免、`echarts` 为能力插件无接口），旧聚合 `src/utils/api.ts` 已删除；剩余偏离：`src/utils/polyform*.ts` 与若干业务组件（`TaskPlanForm.vue`、`RatingDialog.vue` 等）仍在通用目录。清单见 `MODULE_INDEX.md` §5；前端重构约定见 `docs/chaos-ui-refactor.md`。
 
 ## 6. 配置 / 部署 / 数据 指针
 

@@ -137,7 +137,7 @@ const {
         width="500px"
     >
       <TaskPlanForm
-          :form-data="formData"
+          v-model:form-data="formData"
           :show-parent-select="planDialogMode === 'edit'"
           :selectable-parents="selectableParents"
       />

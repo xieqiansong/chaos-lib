@@ -2,6 +2,7 @@
 // 单栏 Monaco 编辑器封装（笔记编辑用）。主题与 worker 引导沿用 MonacoDiffEditor 既定方式。
 import {ref, onMounted, onUnmounted, watch} from 'vue'
 import {theme} from '../theme'
+import {loadMonaco} from '@/utils/monacoLoader'
 
 const MONACO_PATH = '/assets/monaco/min/vs'
 
@@ -110,8 +111,13 @@ function createEditor() {
   })
 }
 
-onMounted(() => {
-  window.require(['vs/editor/editor.main'], () => createEditor())
+onMounted(async () => {
+  try {
+    await loadMonaco()
+    createEditor()
+  } catch (e) {
+    console.error('Monaco 加载失败', e)
+  }
 })
 
 watch(() => props.modelValue, (val) => {

@@ -2,21 +2,24 @@
 // 任务计划表单（新建 / 添加子任务 / 修改三处复用）。
 // 直接绑定父级传入的 formData 响应式对象，字段改动即时回写父级，
 // 因此父级的 createPlan / updatePlan 逻辑与校验保持不变。
+import {defineModel} from 'vue'
 import {PLAN_TYPE_OPTIONS} from '@/constants'
 import type {TaskPlanTree} from '@/plugins/taskplan/api'
 
+// 表单对象通过 v-model:form-data 双向绑定（父级 formData 为响应式对象，字段改动即时回写）
+const formData = defineModel<{
+  Name: string
+  PlanType: string
+  CronExpr: string
+  StartedAt: string
+  Remark: string
+  Link: string
+  ParentId: number | null
+  OrderNum: number | null
+  Priority: number | null
+}>('formData', {required: true})
+
 defineProps<{
-  formData: {
-    Name: string
-    PlanType: string
-    CronExpr: string
-    StartedAt: string
-    Remark: string
-    Link: string
-    ParentId: number | null
-    OrderNum: number | null
-    Priority: number | null
-  }
   /** 是否展示「父任务」选择（仅修改模式） */
   showParentSelect?: boolean
   /** 修改模式下父任务树形选项 */
