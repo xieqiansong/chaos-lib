@@ -119,19 +119,22 @@
 
 目标：先能证明"没改坏"，且不改任何业务行为。
 
-- [ ] 引入 ESLint（`eslint` + `eslint-plugin-vue` + `@typescript-eslint`，最小规则集：推荐规则 + 未使用变量 + 禁止显式 `any` 视为 warn，存量先全局 off 或 ignore 清单）
-- [ ] 引入 `vue-tsc`，新增脚本：`typecheck`、`lint`、`test`、`check`（串联）
-- [ ] 引入 Vitest（`vitest` + `happy-dom` 或 `jsdom`），补首批单测：
-  - [ ] `plugins/registry`：重复登记 / 缺失依赖 / 循环依赖 / 拓扑排序 / 路由与图标聚合
-  - [ ] `utils/request`：信封构造、成功解包、业务错误 reject
-  - [ ] `composables/useDataTable`：分页 / 搜索 / 排序 / last-write-wins
-  - [ ] `composables/useCrudAction`：确认取消、成功回调、失败提示
-- [ ] 新增 CI：`.github/workflows/ui-ci.yml`（在 `chaos-ui` 下执行 install → lint → typecheck → test → build；PR 与 push 触发）
-- [ ] 记录基线到本文档 §8.1：`vue-tsc` 错误数、ESLint 告警数、`pnpm build` 耗时、产物总大小、首屏 JS gzip、各路由 chunk 大小
-- [ ] 清理明显噪声：`TaskPlan.vue` 3 处 `console.log`（行为无变化，先删或降为 dev 开关）
-- [ ] 约定提交规范：`<type>(ui): 中文说明`（如 `refactor(ui): taskplan 拆分任务树组件`）
+- [x] 引入 ESLint（`eslint` + `eslint-plugin-vue` + `@typescript-eslint`，最小规则集：推荐规则 + 未使用变量 + 禁止显式 `any` 视为 warn，存量先全局 off 或 ignore 清单）
+- [x] 引入 `vue-tsc`，新增脚本：`typecheck`、`lint`、`test`、`check`（串联）
+- [x] 引入 Vitest（`vitest` + `happy-dom` 或 `jsdom`），补首批单测：
+  - [x] `plugins/registry`：重复登记 / 缺失依赖 / 循环依赖 / 拓扑排序 / 路由与图标聚合
+  - [x] `utils/request`：信封构造、成功解包、业务错误 reject
+  - [x] `composables/useDataTable`：分页 / 搜索 / 排序 / last-write-wins
+  - [x] `composables/useCrudAction`：确认取消、成功回调、失败提示
+- [x] 新增 CI：`.github/workflows/ui-ci.yml`（在 `chaos-ui` 下执行 install → lint → typecheck → test → build；PR 与 push 触发）
+- [x] 记录基线到本文档 §8.1：`vue-tsc` 错误数、ESLint 告警数、`pnpm build` 耗时、产物总大小、首屏 JS gzip、各路由 chunk 大小
+- [x] 清理明显噪声：`TaskPlan.vue` 3 处 `console.log`（行为无变化，先删或降为 dev 开关）
+- [x] 约定提交规范：`<type>(ui): 中文说明`（如 `refactor(ui): taskplan 拆分任务树组件`）
+- [x] 类型检查基线修复（为让 CI 先绿，仅类型与等价写法）：`skipLibCheck` + `target/lib` ES5/ES2019 → ES2020；`env.d.ts` 去掉 `DefineComponent<{}, {}, any>`；修复全部存量类型错误（含 `DataTable.persistPageSize` 类型声明、`FormField` 缺可选属性、sshconn 已知契约缺陷标注）
 
 **Exit**：CI 全绿；基线数据进文档；`pnpm build` 与改造前产物一致（只增测试与配置，不改业务代码）。
+
+> P0 完成情况（2026-12-22）：`pnpm check`（lint + typecheck + test + build）全绿；22 条单测通过；基线数据见 §8.1。附带发现 1 个真实契约缺陷（`sshconn` 测试连接读取 `res?.data?.serverVersion`，后端实际直接返回 `{ sshAddr, serverVersion, remoteAddr }`），已保留现状并标注，随 P3-1 修复。
 
 ### P1 契约层与底座收敛（预估 5–8 人日）
 
@@ -143,8 +146,8 @@
 - [ ] `tsconfig` 分步开启 strict（每步独立提交，不得新增错误）：
   - [ ] 第 1 步：`noImplicitAny`
   - [ ] 第 2 步：`strictNullChecks`
-  - [ ] 第 3 步：`strict: true`；同时评估 `target` 从 `es5` 提升到现代基线（与 Vite 构建目标对齐）
-- [ ] `env.d.ts` 去掉 `DefineComponent<{}, {}, any>` 这类兜底；确认 `vue-tsc` 能正确推导 `.vue`
+  - [ ] 第 3 步：`strict: true`；同时评估 `target` 从 `es5` 提升到现代基线（与 Vite 构建目标对齐）——target/lib 已在 P0 提前升至 ES2020
+- [x] `env.d.ts` 去掉 `DefineComponent<{}, {}, any>` 这类兜底；确认 `vue-tsc` 能正确推导 `.vue`（P0 已完成）
 - [ ] 约定文档（写入本文件 §6 或 `AGENTS.md` 前端节，需评审）：
   - [ ] 后端 snake_case、前端 camelCase，**只在各插件 `api.ts` 层转换**
   - [ ] 类型从后端 Controller / VO 核实后手写（`openapi.yaml` 为冻结占位，本阶段不引入代码生成；后续如启用另开决策）
@@ -333,20 +336,26 @@
 
 | 项 | 改造前 | P0 后 | P1 后 | P3 后 | P4 后 |
 |---|---|---|---|---|---|
-| `vue-tsc` 错误数 | 待测 | | | | |
-| ESLint 告警/错误数 | 待测 | | | | |
-| `rg '\bany\b' chaos-ui/src` 行数 | 195 | | | | |
-| 无 `api.ts` 页面插件数 | 5 | | | | |
-| `utils/api.ts` 引用数 | 4 | | | | |
-| `pnpm build` 耗时（s） | 待测 | | | | |
-| 产物总大小（MB） | 17.3 | | | | |
-| 首屏 JS gzip（KB） | 待测 | | | | |
-| 最大单文件行数 | 708 | | | | |
-| 单测数量 | 0 | | | | |
+| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | | | |
+| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | | | |
+| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | | | |
+| 无 `api.ts` 页面插件数 | 5 | 5 | | | |
+| `utils/api.ts` 引用数 | 4 | 4 | | | |
+| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | | | |
+| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | | | |
+| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | | | |
+| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | | | |
+| 单测数量 | 0 | 22（4 个文件） | | | |
+| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | | | |
+
+> 首屏统计口径：`dist/index.html` 中非 Monaco 的 `<script src>`、`modulepreload`、样式链接的 gzip 之和。
+> P0 基线观察（留待 P4 处理）：`echarts-*.js`（gzip 174.7 KB）被 `modulepreload` 提前加载；`index.html` body 无条件加载 `monaco/min/vs/loader.js`；`dist` 中 Monaco 静态资源约 15 MB。
+> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196）。
 
 ### 8.2 关键文件索引
 
-- 配置：`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/package.json`
+- 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`.github/workflows/ui-ci.yml`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
 - 插件骨架：`src/plugins/registry.ts`、`src/plugins/index.ts`、`src/plugins/types.ts`、`src/plugins/echarts/`
 - 请求与状态：`src/utils/request.ts`、`src/utils/api.ts`（退役目标）、`src/utils/message.ts`、`src/composables/useRestApi.ts`、`useDataTable.ts`、`useCrudAction.ts`、`src/utils/pendingTasksStore.ts`、`taskPlansStore.ts`
@@ -360,5 +369,6 @@
 | 日期 | 变更 |
 |---|---|
 | 2026-12-22 | 初版：现状基线、五阶段计划、单插件达标清单与批次划分 |
+| 2026-12-22 | P0 完成：ESLint 10 + vue-tsc + Vitest + ui-ci；类型错误 100→0、lint 错误 23→0；22 条单测；首屏 JS gzip 350.9 KB；`pnpm check` 8.5s 全绿。附带修复类型基线（target/lib→ES2020、skipLibCheck、DataTable/FormField 类型声明、env.d.ts），清理 3 处 console.log；发现 sshconn 测试连接响应读取错位（标注待 P3-1） |
 
 > AI生成
