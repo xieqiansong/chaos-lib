@@ -1,6 +1,8 @@
 // 书签归档插件：后端冷门书签接口 + 经浏览器扩展执行归档的编排。
 // 数据查询走后端 action；目录查找 / 创建 / 移动走扩展即时命令（见 utils/extension.ts）。
 import {action} from '@/utils/request'
+import {resolveErrorMessage} from '@/api/error'
+import type {PageResult} from '@/api/types'
 import {sendExtensionCommand} from '@/utils/extension'
 import type {DataTableApiParams} from '@/components/dataTable/types'
 
@@ -21,6 +23,15 @@ export interface StaleBookmarkApi {
     fetch: (days: number) => (params: DataTableApiParams) => Promise<{rows: StaleBookmark[]; total: number}>
 }
 
+/** 冷门书签查询参数（信封 meta）：分页 + 未使用天数 + 设备/搜索 */
+interface StaleBookmarkQuery {
+    page: number
+    page_size: number
+    days: number
+    device?: string
+    search?: string
+}
+
 /** 本浏览器设备 id（扩展侧持久生成）；旧版扩展不支持该指令时返回空。 */
 let cachedDeviceId: string | null = null
 
@@ -38,7 +49,7 @@ async function getExtensionDeviceId(): Promise<string> {
 export const staleBookmarkApi: StaleBookmarkApi = {
     fetch(days: number) {
         return async (params: DataTableApiParams) => {
-            const meta: Record<string, any> = {
+            const meta: StaleBookmarkQuery = {
                 page: params.page,
                 page_size: params.pageSize,
                 days,
@@ -46,11 +57,12 @@ export const staleBookmarkApi: StaleBookmarkApi = {
             const device = await getExtensionDeviceId()
             if (device) meta.device = device
             const search = params.search?.title || params.search?.url
-            if (search) meta.search = search
-            return action<any>('proxy', 'bookmarks/stale', {}, meta).then((res: any) => ({
+            if (typeof search === 'string' && search) meta.search = search
+            const res = await action<PageResult<StaleBookmark>>('proxy', 'bookmarks/stale', {}, meta)
+            return {
                 rows: res?.list ?? [],
                 total: res?.pagination?.total ?? 0,
-            }))
+            }
         }
     },
 }
@@ -206,8 +218,8 @@ export async function deleteEmptyFolders(ids: string[]): Promise<number> {
         try {
             await sendExtensionCommand({type: 'bookmarks:remove', nodeId: id, isFolder: true})
             removed++
-        } catch (e: any) {
-            failed.push(`${id}: ${String(e?.message || e)}`)
+        } catch (e: unknown) {
+            failed.push(`${id}: ${resolveErrorMessage(e, String(e))}`)
         }
     }
     await syncBookmarks()

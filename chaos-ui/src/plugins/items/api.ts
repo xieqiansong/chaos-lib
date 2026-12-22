@@ -1,6 +1,7 @@
 // 个人物品模块的接口门户：集中承载类型与 api 函数。
 import {action} from '@/utils/request'
 import {useRestApi, toSnake} from '@/composables/useRestApi'
+import type {ActionMeta, EntityID} from '@/api/types'
 import type {DataTableApiParams} from '@/components/dataTable/types'
 
 // ── 类型 ────────────────────────────────────────────────
@@ -97,44 +98,121 @@ export interface ReplenishCycle {
     NextBuyEstimate: string | null
 }
 
+// ── 业务动作负载（字段名与后端 internal/domain/items/dto.go 对齐）──
+export interface ItemPurchasePayload {
+    item: Partial<Item>
+    recordDate: string
+    note: string | null
+}
+
+export interface ItemReplenishPayload {
+    itemId: number
+    qty: number
+    amount: number | null
+    recordDate: string
+    note: string | null
+    consumeOld: boolean
+}
+
+export interface ItemQtyPayload {
+    itemId: number
+    qty: number
+    recordDate: string
+    note: string | null
+}
+
+export interface ItemInstallPayload {
+    hostId: number | null
+    componentId: number
+    slot: string | null
+    qty: number
+    installedAt: string
+    note: string | null
+}
+
+export interface ItemRemovePayload {
+    componentId: number
+    hostId: number | null
+    removedAt: string
+    note: string | null
+}
+
+export interface ItemSimplePayload {
+    itemId: number
+    recordDate: string
+    note: string | null
+}
+
+export interface ItemRepairPayload {
+    itemId: number
+    amount: number | null
+    recordDate: string
+    note: string | null
+}
+
+export interface ItemInventoryPayload {
+    itemId: number
+    actualQty: number
+    recordDate: string
+    note: string | null
+}
+
 // ── 通用 CRUD（物品 / 流水 / 装配）────────────
 // 注：物品分类 / 存放位置 / 购入来源已统一收敛到数据字典，相关读写请走 @/plugins/datadict/api。
 export const itemsApi = useRestApi<Item>('items')
 export const itemRecordsApi = useRestApi<ItemRecord>('item-records')
 export const itemAssembliesApi = useRestApi<ItemAssembly>('item-assemblies')
 
+interface RawListResult<T> {
+    list?: (T & { Id?: EntityID })[]
+    pagination?: { total?: number }
+}
+
 // 列表查询封装（与 DataTable 兼容）
-async function listFetch<T>(prefix: string, params: DataTableApiParams) {
-    const meta: Record<string, any> = {page: params.page, pageSize: params.pageSize}
+async function listFetch<T extends { ID: EntityID }>(
+    prefix: string,
+    params: DataTableApiParams,
+): Promise<{ rows: T[]; total: number }> {
+    const meta: ActionMeta = {page: params.page, pageSize: params.pageSize}
     if (params.sort?.field) {
         meta.sort = toSnake(params.sort.field)
         meta.order = params.sort.order === 'ascending' ? 'asc' : 'desc'
     }
-    const like: Record<string, any> = {}
+    const like: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(params.search || {})) {
         if (v !== '' && v !== null && v !== undefined) like[toSnake(k)] = v
     }
     if (Object.keys(like).length) meta.like = like
-    const res = await action<{ list: T[]; pagination: { total: number } }>(prefix, 'list', {}, meta)
-    const rows = (res?.list ?? []).map((it: any) => ({...it, ID: it.ID ?? it.Id})) as T[]
+    const res = await action<RawListResult<T>>(prefix, 'list', {}, meta)
+    const rows = (res?.list ?? []).map((it) => ({...it, ID: it.ID ?? it.Id})) as T[]
     return {rows, total: res?.pagination?.total ?? rows.length}
 }
 
 export const itemRecordsFetch = (params: DataTableApiParams) => listFetch<ItemRecord>('item-records', params)
 export const itemAssembliesFetch = (params: DataTableApiParams) => listFetch<ItemAssembly>('item-assemblies', params)
 
+/** 取某物品的全部变动流水（详情抽屉用，按 item_id 过滤，取 200 条） */
+export async function listItemRecords(itemId: number): Promise<ItemRecord[]> {
+    const res = await action<RawListResult<ItemRecord>>('item-records', 'list', {}, {
+        page: 1,
+        pageSize: 200,
+        filter: {item_id: itemId},
+    })
+    return (res?.list ?? []).map((it) => ({...it, ID: it.ID ?? it.Id})) as ItemRecord[]
+}
+
 // ── 业务动作（事务型）────────────────────────────────────
 export const itemActions = {
-    purchase: (data: any) => action<Item>('items', 'purchase', data),
-    replenish: (data: any) => action<Item>('items', 'replenish', data),
-    consume: (data: any) => action<Item>('items', 'consume', data),
-    install: (data: any) => action<null>('items', 'install', data),
-    remove: (data: any) => action<null>('items', 'remove', data),
-    lend: (data: any) => action<null>('items', 'lend', data),
-    return: (data: any) => action<null>('items', 'return', data),
-    repair: (data: any) => action<null>('items', 'repair', data),
-    dispose: (data: any) => action<null>('items', 'dispose', data),
-    inventory: (data: any) => action<Item>('items', 'inventory', data),
+    purchase: (data: ItemPurchasePayload) => action<Item>('items', 'purchase', data),
+    replenish: (data: ItemReplenishPayload) => action<Item>('items', 'replenish', data),
+    consume: (data: ItemQtyPayload) => action<Item>('items', 'consume', data),
+    install: (data: ItemInstallPayload) => action<void>('items', 'install', data),
+    remove: (data: ItemRemovePayload) => action<void>('items', 'remove', data),
+    lend: (data: ItemSimplePayload) => action<void>('items', 'lend', data),
+    return: (data: ItemSimplePayload) => action<void>('items', 'return', data),
+    repair: (data: ItemRepairPayload) => action<void>('items', 'repair', data),
+    dispose: (data: ItemSimplePayload) => action<void>('items', 'dispose', data),
+    inventory: (data: ItemInventoryPayload) => action<Item>('items', 'inventory', data),
 }
 
 // ── 派生查询 ────────────────────────────────────────────

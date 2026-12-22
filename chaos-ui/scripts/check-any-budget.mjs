@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url'
 // 存量 any 预算（按「包含 any 单词的行数」计，与 `rg '\bany\b' chaos-ui/src` 口径一致）。
 // 只减不增：每次清理存量 any 后同步下调该数字；P3 清零后最终改为 0。
 // 新增代码请使用完整类型或 unknown，不要引入新的 any。
-const BUDGET = 101
+const BUDGET = 66
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const srcDir = path.join(root, 'src')

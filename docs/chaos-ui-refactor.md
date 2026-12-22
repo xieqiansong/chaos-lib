@@ -235,12 +235,12 @@
   - [x] `project`：去 `any`（`ProjectQuery` + `listProjects` + `buildProjectQuery` 纯函数）；`onLoaded`/选中联动/移动组加载抽到 `useProjectSelection.ts`；`ProjectManage.vue` 保持左右双表行为不变；api 单测 4 条 + `useProjectSelection.test.ts` 3 条
   - [x] `shareddata`：去 `any`（formatter / `openDetail` 用 `SharedMessageDTO`）；5s 轮询已在 P1 迁 `useQuery`（隐藏暂停、卸载 abort、可传 signal）；api 单测 3 条
   - [x] 达标清单第 1–11 项 + 本批 api/composable 单测 16 条；冒烟第 12 项待本地栈；`utils/api.ts` 引用 3→2（剩 `main.ts`、`Home.vue`）
-- [ ] **批 4｜重页面（4 个）**：`items`、`bookmark-cleanup`、`envvar`、`polyform`
-  - [ ] `items`：24 处 `any` 清零，483 行拆分
-  - [ ] `bookmark-cleanup`：410 行拆分，保持归档逻辑不变
-  - [ ] `envvar`：自动保存定时器清理与卸载行为核实，双栏树拆组件
-  - [ ] `polyform`：确认无后端接口（纯本地转换），不强行建空 `api.ts`，在达标清单登记 N/A；`utils/polyform*` 归属再评估
-  - [ ] 达标清单 + 冒烟
+- [x] **批 4｜重页面（4 个）**：`items`、`bookmark-cleanup`、`envvar`、`polyform`（静态验收完成，冒烟待执行）
+  - [x] `items`：`any` 清零（api 13 → 0，页面 11 → 0；业务动作负载/派生查询全类型化）；逻辑抽 `useItems.ts`，`Items.vue` 483→213 行；修改弹窗走 `useCrudAction` + `validateFormFields`；api 单测 4 条
+  - [x] `bookmark-cleanup`：`any` 清零（api 3 + 页面 5）；逻辑抽 `useBookmarkCleanup.ts`，`BookmarkCleanup.vue` 410→213 行；归档/空文件夹逻辑不变；api 单测 6 条（含扩展命令编排、空文件夹遍历、失败汇总）
+  - [x] `envvar`：逻辑抽 `useEnvVars.ts`（`Environment.vue` 490→278 行）+ 纯函数 `envHelpers.ts`；**修复自动保存生命周期**：`saveTimers` 记录 scope/key，`onUnmounted` 冲刷未触发防抖保存；子项 blur 改 `flushAutoSave` 避免与定时器重复提交；api 单测 3 条 + helpers 单测 3 条；无 DataTable 理由：双栏树编辑器
+  - [x] `polyform`：逻辑抽 `usePolyform.ts` + `polyformFormat.ts`（`Polyform.vue` 486→339 行）；3 处 catch `any` 清零；确认纯本地转换无后端接口，不建空 `api.ts`（DoD 1 N/A 登记）；`guessFormat` 单测 2 条；无 DataTable 理由：编辑器页
+  - [x] 达标清单第 1–11 项 + 本批单测 18 条；冒烟第 12 项待本地栈
 - [ ] **批 5｜应用级与壳层收口**
   - [ ] `proxy`：新建 `api.ts`（或明确无接口，仅路由占位）
   - [ ] `views/Home.vue`：从 `utils/api.ts` 迁出书签/历史/主机名接口，446 行拆分（书签栏、常用、历史）
@@ -314,10 +314,10 @@
 | cronjob | P3-3 | 8 any；未用 useCrudAction | [x] | [ ] | | 静态验收完成；`any`=0；`runJob` 走 useCrudAction；预览定时器卸载清理；api 单测 4 条 |
 | project | P3-3 | 8 any；左右双表耦合 | [x] | [ ] | | 静态验收完成；`any`=0；`useProjectSelection` + `buildProjectQuery` 拆分；api 单测 4 条 + 选中联动 3 条 |
 | shareddata | P3-3 | 3 any；5s 轮询 | [x] | [ ] | | 静态验收完成；`any`=0；轮询 P1 已迁 useQuery；api 单测 3 条 |
-| items | P3-4 | 24 any；483 行 | [ ] | [ ] | | |
-| bookmark-cleanup | P3-4 | 8 any；410 行 | [ ] | [ ] | | |
-| envvar | P3-4 | 490 行；未用 DataTable（编辑器页） | [ ] | [ ] | | |
-| polyform | P3-4 | 纯本地转换、无后端接口；486 行；未用 DataTable | [ ] | [ ] | | |
+| items | P3-4 | 24 any；483 行 | [x] | [ ] | | 静态验收完成；`any`=0；`Items.vue` 213 行（`useItems.ts`）；api 单测 4 条 |
+| bookmark-cleanup | P3-4 | 8 any；410 行 | [x] | [ ] | | 静态验收完成；`any`=0；`BookmarkCleanup.vue` 213 行（`useBookmarkCleanup.ts`）；api 单测 6 条 |
+| envvar | P3-4 | 490 行；未用 DataTable（编辑器页） | [x] | [ ] | | 静态验收完成；`Environment.vue` 278 行（`useEnvVars.ts`）；卸载冲刷防抖保存；api+helpers 单测 6 条；无 DataTable 理由：双栏树编辑器 |
+| polyform | P3-4 | 纯本地转换、无后端接口；486 行；未用 DataTable | [x] | [ ] | | 静态验收完成；`any`=0；`Polyform.vue` 339 行（`usePolyform.ts`）；无 `api.ts`（纯本地 N/A）；`guessFormat` 单测 2 条 |
 | proxy | P3-5 | 无 api.ts；隐藏只读页 | [ ] | [ ] | | |
 
 ---
@@ -398,8 +398,9 @@
 ### 8.2 关键文件索引
 
 - 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`、`src/plugins/sdk/api.test.ts`、`src/plugins/cronjob/api.test.ts`、`src/plugins/project/api.test.ts`、`src/plugins/project/useProjectSelection.test.ts`、`src/plugins/shareddata/api.test.ts`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`、`src/plugins/sdk/api.test.ts`、`src/plugins/cronjob/api.test.ts`、`src/plugins/project/api.test.ts`、`src/plugins/project/useProjectSelection.test.ts`、`src/plugins/shareddata/api.test.ts`、`src/plugins/items/api.test.ts`、`src/plugins/bookmark-cleanup/api.test.ts`、`src/plugins/envvar/api.test.ts`、`src/plugins/envvar/envHelpers.test.ts`、`src/plugins/polyform/polyformFormat.test.ts`
 - 批 3 拆分文件：`src/plugins/sdk/api.ts`、`src/plugins/project/useProjectSelection.ts`、`src/plugins/project/projectQuery.ts`
+- 批 4 拆分文件：`src/plugins/items/useItems.ts`、`src/plugins/bookmark-cleanup/useBookmarkCleanup.ts`、`src/plugins/envvar/useEnvVars.ts`、`src/plugins/envvar/envHelpers.ts`、`src/plugins/polyform/usePolyform.ts`、`src/plugins/polyform/polyformFormat.ts`
 - 样板页拆分文件：`src/plugins/taskplan/api.ts`、`useTaskPlan.ts`、`usePendingTask.ts`、`taskPlanTree.ts`、`pendingTaskQuery.ts`；`src/plugins/quickedit/api.ts`、`useQuickEdit.ts`
 - 契约与错误：`src/api/types.ts`、`src/api/error.ts`、`src/utils/errorHandler.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
@@ -421,5 +422,6 @@
 | 2026-12-22 | P3 批 1 完成（静态验收，冒烟待执行）：`datacache`/`standarddata`/`filelink`/`sshconn` 清 `any` 并补 api 单测（10 条）；`standarddata` api 改用 `ActionMeta`/`RawListResult<T>`；`filelink` 模板去 `as any`（`statusType` 返回标签联合类型）；`sshconn` 修复测试连接契约读取（`res.serverVersion`）并移除旧 JSON 错误解析；4 插件内 `any`=0，全仓 158→151（预算 151）；单测 16 文件 73 条全过；`pnpm check` 10.5s 全绿（warnings 187→181：any 160→154） |
 | 2026-12-22 | P3 批 2 完成（静态验收，冒烟待执行）：`dashboard`/`dbmonitor`/`svcregistry`/`portfwd` 清 `any`（4 插件内 0）并补 api 单测 11 条；`dashboard` 图表组件异步懒加载 + 贡献统计错误态；`dbmonitor` 只读（DoD 3 N/A）；`svcregistry` 补齐底座 `FormField.validate` / `max`（`validateFormFields` 接入 DataTable 提交校验、`DataFormDialog` 透传 max，单测 3 条），ServiceKey 正则校验与端口上限真正生效；`portfwd` `#Status` 开关走 `useCrudAction`、`Running` 类型补齐、`setStatus` 返回 `PortForward`；本批 4 页均无轮询（useQuery N/A 登记）；全仓 any 151→128（预算 128），单测 21 文件 87 条；`pnpm check` 10.4s 全绿（warnings 181→157） |
 | 2026-12-22 | P3 批 3 完成（静态验收，冒烟待执行）：`sdk` 新建 `api.ts` 并清理 `utils/api.ts` 旧 sdk 函数（`utils/api` 引用 3→2）；`cronjob` `runJob` 走 `useCrudAction`、预览定时器卸载清理；`project` 拆分 `useProjectSelection.ts` + `projectQuery.ts` 并补选中联动单测；`shareddata` 清 `any` 并补 api 单测；4 插件内 `any`=0，全仓 128→101（预算 101）；单测 26 文件 103 条；`pnpm check` 10.6s 全绿（warnings 157→133） |
+| 2026-12-22 | P3 批 4 完成（静态验收，冒烟待执行）：`items`/`bookmark-cleanup`/`envvar`/`polyform` 去 `any`（items api 13+页面 11、bookmark 3+5、polyform 3 → 0）并拆 composable（Items 213 行、BookmarkCleanup 213 行、Environment 278 行、Polyform 339 行）；`envvar` 修复自动保存生命周期（卸载冲刷防抖保存、blur 用 flushAutoSave 去重复提交）；`polyform` 确认纯本地转换登记 `api.ts` N/A；全仓 any 101→66（预算 66），单测 31 文件 121 条；`pnpm check` 11.6s 全绿（warnings 133→96） |
 
 > AI生成
