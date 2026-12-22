@@ -92,8 +92,21 @@ func NewSupabaseProvider(table string, pollInterval time.Duration) *SupabaseProv
 
 func (p *SupabaseProvider) Name() string { return "supabase" }
 
-func (p *SupabaseProvider) client() *supabasepkg.Client {
-	return supabasepkg.Get()
+// supabaseClient 抽象 Select/Insert，便于测试注入；生产实现始终委托给 supabase.Client。
+type supabaseClient interface {
+	Select(table string, query url.Values, out any) error
+	Insert(table string, rows any, out any) error
+}
+
+var supabaseClientProvider = func() supabaseClient {
+	if cli := supabasepkg.Get(); cli != nil {
+		return cli
+	}
+	return nil
+}
+
+func (p *SupabaseProvider) client() supabaseClient {
+	return supabaseClientProvider()
 }
 
 // ---------- SyncProvider 生命周期 ----------
@@ -170,10 +183,10 @@ func (p *SupabaseProvider) Send(ctx context.Context, msg *SharedMessage) error {
 	}
 
 	row := map[string]any{
-		"msg_id":   msg.MsgID,
-		"node_id":  msg.NodeID,
-		"topic":    msg.Topic,
-		"payload":  payload,
+		"msg_id":    msg.MsgID,
+		"node_id":   msg.NodeID,
+		"topic":     msg.Topic,
+		"payload":   payload,
 		"encrypted": encrypted,
 	}
 	var out []supabaseRow

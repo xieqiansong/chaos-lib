@@ -70,17 +70,24 @@ func enabled() bool {
 	return cfg.Lucky.OpenToken != "" && shareddata.Default() != nil
 }
 
+var httpDo = tools.HTTPDo
+
 func run() {
 	svc := shareddata.Default()
 	if svc == nil {
 		slog.Warn("shareddata Service 未启动，stun 规则同步跳过")
 		return
 	}
+	runWith(svc)
+}
 
+// runWith 使用显式传入的 Service 执行拉取、解析与广播。
+// 抽成内部函数仅为测试可注入，行为与 run 完全一致。
+func runWith(svc *shareddata.Service) {
 	cfg := config.GetConfig()
 
 	url := fmt.Sprintf("%s?openToken=%s", stunAPIBase, cfg.Lucky.OpenToken)
-	status, body, err := tools.HTTPDo(http.MethodGet, url, nil, nil)
+	status, body, err := httpDo(http.MethodGet, url, nil, nil)
 	if err != nil {
 		slog.Error("获取 stun 规则列表失败", "err", err)
 		return

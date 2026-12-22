@@ -48,6 +48,12 @@ func PushBundleForLocalNode() error {
 	if svc == nil {
 		return nil
 	}
+	return pushBundle(svc)
+}
+
+// pushBundle 用显式传入的 Service 执行实际查询、序列化与广播。
+// 抽成内部函数仅为测试可注入，行为与 PushBundleForLocalNode 完全一致。
+func pushBundle(svc *shareddata.Service) error {
 	cfg := config.GetConfig()
 	localNodeId := cfg.Shareddata.NodeID
 
