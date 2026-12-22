@@ -1,4 +1,4 @@
-import {createApp} from 'vue';
+import {createApp, type Component} from 'vue';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 // ElMessage / ElMessageBox 为 JS 函数式调用且各处均为显式 import，
 // unplugin 按需解析器不会为它们注入样式，必须在入口手动引入
@@ -33,12 +33,19 @@ import {
 import * as ElementPlusIcons from '@element-plus/icons-vue';
 import {collectIcons, installPlugins} from '@/plugins/registry';
 import {initTheme} from './theme';
-import {getHostname} from './utils/api';
+import {getHostname} from '@/plugins/proxy/api';
 import {handleUncaughtError} from './utils/errorHandler';
 import {Buffer} from 'buffer';
 
+declare global {
+    interface Window {
+        /** polyform-tools CSV 解析依赖的浏览器 Buffer polyfill（见下方注入） */
+        Buffer?: typeof Buffer;
+    }
+}
+
 // polyform-tools 的 CSV 解析器依赖 Buffer（浏览器无内置），在此注入浏览器实现
-;(window as any).Buffer = Buffer;
+window.Buffer = Buffer;
 
 initTheme();
 
@@ -89,7 +96,7 @@ for (const [key, component] of Object.entries(usedIcons)) {
 for (const name of collectIcons()) {
     const comp = (ElementPlusIcons as Record<string, unknown>)[name]
     if (comp && !app.component(name)) {
-        app.component(name, comp as any)
+        app.component(name, comp as Component)
     }
 }
 
