@@ -16,7 +16,7 @@ import (
 
 func CreateTaskPlan(c *web.Context) {
 	var req CreatePlanRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -65,7 +65,7 @@ func UpdateTaskPlan(c *web.Context) {
 		return
 	}
 	var req UpdatePlanRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -161,7 +161,7 @@ func SetPriorityTaskPlan(c *web.Context) {
 	var req struct {
 		Priority int
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, "优先级必须为整数")
 		return
 	}
@@ -231,7 +231,7 @@ func CompleteTask(c *web.Context) {
 		Rating *int
 	}
 
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := envelope.Bind(c, &req); err != nil {
 		req.Rating = nil
 	}
 	resp, err := CompleteTaskByID(id, req.Rating)
@@ -250,7 +250,7 @@ func PostponeTask(c *web.Context) {
 	var req struct {
 		Days int
 	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Days <= 0 {
+	if err := envelope.Bind(c, &req); err != nil || req.Days <= 0 {
 		renv.Error(c, http.StatusBadRequest, "延期天数必须为正整数")
 		return
 	}
@@ -266,7 +266,7 @@ func BatchPostponeTasks(c *web.Context) {
 		IDs  []int `json:"ids"`
 		Days int   `json:"days"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Days <= 0 {
+	if err := envelope.Bind(c, &req); err != nil || req.Days <= 0 {
 		renv.Error(c, http.StatusBadRequest, "延期天数必须为正整数")
 		return
 	}

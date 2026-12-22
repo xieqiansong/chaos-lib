@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"log/slog"
+	"sync"
 	"time"
 
 	"chaos-go/internal/framework/config"
@@ -128,10 +129,15 @@ func init() {
 			Dependencies: nil,
 		},
 		Start: start,
+		Stop:  stop,
 	})
 }
 
-// appCtx legacy placeholder removed — goroutines run until process exit now.
+var (
+	runMu     sync.Mutex
+	runCancel context.CancelFunc
+	runWG     sync.WaitGroup
+)
 
 func start() error {
 	cfg := config.GetConfig()
@@ -150,34 +156,61 @@ func start() error {
 		slog.Warn("daemon plugin: daemon 未就绪，定时轮询启动后自动重试", "err", err)
 	}
 
-	// goroutines run until process exit; chaos-go shutdown cancels everything
-	go periodicSync()
-	go periodicStatus()
+	ctx, cancel := context.WithCancel(context.Background())
+	runMu.Lock()
+	runCancel = cancel
+	runMu.Unlock()
+	runWG.Add(2)
+	go func() { defer runWG.Done(); periodicSync(ctx) }()
+	go func() { defer runWG.Done(); periodicStatus(ctx) }()
 
 	slog.Info("daemon plugin started", "addr", cfg.Portfwd.DaemonAddr)
 	return nil
 }
 
-func periodicSync() {
+// stop 取消周期轮询并等待 goroutine 退出。
+func stop() error {
+	runMu.Lock()
+	cancel := runCancel
+	runCancel = nil
+	runMu.Unlock()
+	if cancel != nil {
+		cancel()
+		runWG.Wait()
+	}
+	return nil
+}
+
+func periodicSync(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
-		probeCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		if GlobalClient.Healthz(probeCtx) == nil {
-			doSync(context.Background())
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			if GlobalClient.Healthz(probeCtx) == nil {
+				doSync(ctx)
+			}
+			cancel()
 		}
-		cancel()
 	}
 }
 
-func periodicStatus() {
+func periodicStatus(ctx context.Context) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
-		probeCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		if GlobalClient.Healthz(probeCtx) == nil {
-			doStatus(context.Background())
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			if GlobalClient.Healthz(probeCtx) == nil {
+				doStatus(ctx)
+			}
+			cancel()
 		}
-		cancel()
 	}
 }

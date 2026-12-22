@@ -33,6 +33,10 @@ func init() {
 			}
 			return nil
 		},
+		Stop: func() error {
+			GlobalPortForwarder.StopAll()
+			return nil
+		},
 		Tasks: []scheduler.TaskSpec{
 			{
 				Name:       "端口转发自愈",

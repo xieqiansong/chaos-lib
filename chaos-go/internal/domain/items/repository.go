@@ -19,8 +19,8 @@ var (
 )
 
 func db() (*gorm.DB, error) {
-	g := config.GetDB()
-	if g == nil {
+	g, err := config.DB()
+	if err != nil {
 		return nil, ErrDBUnavailable
 	}
 	return g, nil

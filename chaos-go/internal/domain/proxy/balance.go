@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/httpclient"
 	renv "chaos-go/internal/framework/resp"
 	"encoding/json"
 	"io"
@@ -19,14 +20,14 @@ func GetDeepSeekBalance(c *web.Context) {
 		renv.Error(c, http.StatusServiceUnavailable, "未配置 DeepSeek API Key，请在服务端 configs/config.yaml 中设置")
 		return
 	}
-	req, err := http.NewRequest(http.MethodGet, deepseekBalanceURL, nil)
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, deepseekBalanceURL, nil)
 	if err != nil {
 		renv.Error(c, http.StatusInternalServerError, "创建请求失败: "+err.Error())
 		return
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	client := &http.Client{}
+	client := httpclient.New(0)
 	resp, err := client.Do(req)
 	if err != nil {
 		renv.Error(c, http.StatusBadGateway, "请求 DeepSeek 失败: "+err.Error())

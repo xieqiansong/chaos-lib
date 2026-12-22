@@ -2,9 +2,11 @@ package httpx
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 
+	"chaos-go/internal/framework/envelope"
 	renv "chaos-go/internal/framework/resp"
 	"chaos-go/internal/framework/web"
 )
@@ -42,6 +44,11 @@ func MapError(c *web.Context, err error, rules []ErrRule, fallback ...int) {
 	status := http.StatusInternalServerError
 	if len(fallback) > 0 {
 		status = fallback[0]
+	}
+	if status >= 500 {
+		slog.Error("请求处理失败", "requestId", envelope.RequestID(c), "status", status, "err", err)
+		renv.Error(c, status, "服务器内部错误")
+		return
 	}
 	renv.Error(c, status, err.Error())
 }

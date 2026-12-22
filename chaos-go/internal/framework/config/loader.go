@@ -7,12 +7,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
 type AppConfig struct {
 	Server     ServerConfig      `yaml:"server"`
+	Auth       AuthConfig        `yaml:"auth"`
 	Database   DatabaseConfig    `yaml:"db"`
 	Pprof      PprofConfig       `yaml:"pprof"`
 	Mqtt       MqttConfig        `yaml:"mqtt"`
@@ -43,8 +45,57 @@ func (c PortfwdConfig) EffectiveSvcPullInterval() int {
 }
 
 type ServerConfig struct {
-	Host string `yaml:"host"`
-	Port int    `yaml:"port"`
+	Host              string `yaml:"host"`
+	Port              int    `yaml:"port"`
+	RequestTimeoutSec int    `yaml:"request_timeout_sec"`
+}
+
+// EffectiveRequestTimeout 返回单请求超时；未配置或非正数时默认 60 秒。
+func (c ServerConfig) EffectiveRequestTimeout() time.Duration {
+	sec := c.RequestTimeoutSec
+	if sec <= 0 {
+		sec = 60
+	}
+	return time.Duration(sec) * time.Second
+}
+
+// AuthConfig 接口访问鉴权配置；字段留空时回退同名环境变量，保持旧部署兼容。
+type AuthConfig struct {
+	Token       string     `yaml:"token"`
+	DenyActions StringList `yaml:"deny_actions"`
+}
+
+// EffectiveToken 返回全局访问令牌；配置未填时回退 CHAOS_API_TOKEN。
+func (c AuthConfig) EffectiveToken() string {
+	if c.Token != "" {
+		return c.Token
+	}
+	return os.Getenv("CHAOS_API_TOKEN")
+}
+
+// DenyAction 判断 action 是否在禁止列表；配置未填时回退 CHAOS_API_DENY_ACTIONS（逗号分隔）。
+func (c AuthConfig) DenyAction(action string) bool {
+	if action == "" {
+		return false
+	}
+	if len(c.DenyActions) > 0 {
+		for _, item := range c.DenyActions {
+			if strings.TrimSpace(item) == action {
+				return true
+			}
+		}
+		return false
+	}
+	raw := os.Getenv("CHAOS_API_DENY_ACTIONS")
+	if raw == "" {
+		return false
+	}
+	for _, part := range strings.Split(raw, ",") {
+		if item := strings.TrimSpace(part); item != "" && item == action {
+			return true
+		}
+	}
+	return false
 }
 
 type DatabaseConfig struct {

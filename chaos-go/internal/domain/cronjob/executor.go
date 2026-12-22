@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/httpclient"
 )
 
 const defaultTimeoutSec = 30
@@ -104,7 +105,7 @@ func runHTTP(job *CronJob) (output, errMsg string, success bool) {
 	for k, v := range act.Headers {
 		req.Header.Set(k, v)
 	}
-	client := &http.Client{Timeout: timeoutOf(job)}
+	client := httpclient.New(timeoutOf(job))
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", "请求失败: " + err.Error(), false

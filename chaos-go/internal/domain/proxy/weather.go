@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/httpclient"
 	renv "chaos-go/internal/framework/resp"
 	"encoding/json"
 	"io"
@@ -33,7 +34,12 @@ func GetWeather(c *web.Context) {
 	}
 	location := strconv.FormatFloat(lon, 'f', -1, 64) + "," + strconv.FormatFloat(lat, 'f', -1, 64)
 	reqURL := baiduWeatherURL + "?location=" + url.QueryEscape(location) + "&data_type=now&ak=" + url.QueryEscape(ak)
-	resp, err := http.Get(reqURL)
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, reqURL, nil)
+	if err != nil {
+		renv.Error(c, http.StatusInternalServerError, "创建请求失败: "+err.Error())
+		return
+	}
+	resp, err := httpclient.New(0).Do(req)
 	if err != nil {
 		renv.Error(c, http.StatusBadGateway, "请求百度天气失败: "+err.Error())
 		return

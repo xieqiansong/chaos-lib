@@ -19,6 +19,12 @@
 
 - `server.host` - HTTP 服务地址（默认：`0.0.0.0`）
 - `server.port` - HTTP 服务端口（默认：`8080`）
+- `server.request_timeout_sec` - 单请求上下文超时秒数（默认：`60`；`<=0` 按默认值）
+
+#### auth - 接口鉴权
+
+- `auth.token` - 全局访问令牌；留空时回退环境变量 `CHAOS_API_TOKEN`，两者都为空则不鉴权（默认：空）
+- `auth.deny_actions` - 禁止调用的 action 列表；未配置时回退环境变量 `CHAOS_API_DENY_ACTIONS`（逗号分隔，默认：空）
 
 #### db - 数据库配置
 
@@ -161,3 +167,5 @@ if cfg.Feature.FileLink {
 1. 程序启动时默认加载运行目录下的 `configs/config.yaml`（可用 `CONFIG_FILE` 环境变量覆盖路径）
 2. 文件中的字段覆盖 `defaultConfig()` 中的内置默认值
 3. `configs/config.yaml` 文件缺失时，全部使用内置默认值
+
+> AI生成

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/envelope"
+	"chaos-go/internal/framework/httpclient"
 	"chaos-go/internal/framework/web"
 )
 
@@ -41,7 +43,7 @@ func QueryRuleHandler(c *web.Context) {
 		Path   string `json:"path"`
 		Idcard string `json:"idcard"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Host == "" || req.Idcard == "" {
+	if err := envelope.Bind(c, &req); err != nil || req.Host == "" || req.Idcard == "" {
 		writeScriptResp(c, scriptResp{Code: CodeHostNoRule, Data: nil, Description: "参数缺失"})
 		return
 	}
@@ -85,7 +87,7 @@ func AddRuleHandler(c *web.Context) {
 		SmallImageSelector string `json:"small_image"`
 		MoveItemSelector   string `json:"move_item"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Host == "" || req.Idcard == "" {
+	if err := envelope.Bind(c, &req); err != nil || req.Host == "" || req.Idcard == "" {
 		writeScriptResp(c, scriptResp{Code: CodeHostNoRule, Data: nil, Description: "参数缺失"})
 		return
 	}
@@ -136,7 +138,7 @@ func DelRuleHandler(c *web.Context) {
 		Host   string `json:"host"`
 		Idcard string `json:"idcard"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil || req.Host == "" || req.Idcard == "" {
+	if err := envelope.Bind(c, &req); err != nil || req.Host == "" || req.Idcard == "" {
 		writeScriptResp(c, scriptResp{Code: CodeHostNoRule, Data: nil, Description: "参数缺失"})
 		return
 	}
@@ -175,7 +177,7 @@ func RecognizeHandler(c *web.Context) {
 		IdCard          string `json:"idCard"`
 		Version         string `json:"version"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := envelope.Bind(c, &req); err != nil {
 		writeRecognizeResp(c, recognizeResp{Valid: false, Description: "请求格式错误"})
 		return
 	}
@@ -189,8 +191,15 @@ func RecognizeHandler(c *web.Context) {
 	body, _ := json.Marshal(req)
 	url := serviceURL + "/hello"
 
-	client := &http.Client{Timeout: time.Duration(cfg.EffectiveTimeout()) * time.Second}
-	resp, err := client.Post(url, "application/json", bytes.NewReader(body))
+	client := httpclient.New(time.Duration(cfg.EffectiveTimeout()) * time.Second)
+	httpReq, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		slog.Error("构造 OCR 请求失败", "url", url, "err", err)
+		writeRecognizeResp(c, recognizeResp{Valid: false, Description: "OCR 服务不可用"})
+		return
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(httpReq)
 	if err != nil {
 		slog.Error("OCR 服务调用失败", "url", url, "err", err)
 		writeRecognizeResp(c, recognizeResp{

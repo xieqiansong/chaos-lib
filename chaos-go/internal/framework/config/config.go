@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -16,6 +17,9 @@ import (
 )
 
 var dbInstance *gorm.DB
+
+// ErrDBUnavailable 表示数据库尚未初始化或连接失败。
+var ErrDBUnavailable = errors.New("database unavailable")
 
 func privateConnectDB() (*gorm.DB, error) {
 	cfg := GetConfig()
@@ -110,4 +114,20 @@ func GetDB() *gorm.DB {
 		slog.Info("Connected to database with GORM")
 	}
 	return dbInstance
+}
+
+// DB 返回已就绪的数据库实例；未就绪时返回 ErrDBUnavailable，避免各模块重复判空。
+func DB() (*gorm.DB, error) {
+	g := GetDB()
+	if g == nil {
+		return nil, ErrDBUnavailable
+	}
+	return g, nil
+}
+
+// SetDB 注入数据库实例（测试或组合根使用），返回替换前的实例，便于 cleanup 恢复。
+func SetDB(db *gorm.DB) *gorm.DB {
+	prev := dbInstance
+	dbInstance = db
+	return prev
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/httpclient"
 )
 
 const (
@@ -81,7 +82,7 @@ func Chat(system, user string) (string, *Usage, error) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	client := &http.Client{Timeout: requestTimeout}
+	client := httpclient.New(requestTimeout)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", nil, fmt.Errorf("请求 DeepSeek 失败: %w", err)

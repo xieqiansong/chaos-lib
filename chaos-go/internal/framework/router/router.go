@@ -2,6 +2,7 @@ package router
 
 import (
 	"chaos-go/internal/framework/apilog"
+	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/middleware"
 	"chaos-go/internal/framework/plugin"
@@ -18,7 +19,7 @@ import (
 func SetupRouter(webFS fs.FS) http.Handler {
 	r := web.NewRouter()
 
-	r.Use(apilog.Middleware())
+	r.Use(apilog.Middleware(), middleware.Recover(), middleware.Timeout(config.GetConfig().Server.EffectiveRequestTimeout()))
 
 	api := r.Group("/api")
 
@@ -50,6 +51,7 @@ func SetupRouter(webFS fs.FS) http.Handler {
 		}
 		defer f.Close()
 		content, _ := io.ReadAll(f)
+		c.Header("Cache-Control", "public, max-age=31536000, immutable")
 		c.Data(http.StatusOK, getContentType(filePath), content)
 	})
 
@@ -65,6 +67,7 @@ func SetupRouter(webFS fs.FS) http.Handler {
 		}
 		defer f.Close()
 		content, _ := io.ReadAll(f)
+		c.Header("Cache-Control", "no-cache")
 		c.Data(http.StatusOK, "text/html; charset=utf-8", content)
 	})
 
@@ -79,6 +82,7 @@ func serveUIFile(c *web.Context, webFS fs.FS, name, contentType string) {
 	}
 	defer f.Close()
 	content, _ := io.ReadAll(f)
+	c.Header("Cache-Control", "public, max-age=86400")
 	c.Data(http.StatusOK, contentType, content)
 }
 

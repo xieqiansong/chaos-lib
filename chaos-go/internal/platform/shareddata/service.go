@@ -127,12 +127,11 @@ func (s *Service) Stop() {
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
 
-	// 先给 goroutine 留时间自行退出
+	// 先给 goroutine 留时间自行退出（最长 10 秒）
 	select {
 	case <-done:
-	case <-context.TODO().Done():
-	case <-make(chan struct{}):
-		// 不阻塞太久
+	case <-time.After(10 * time.Second):
+		slog.Warn("shareddata: 等待 provider 退出超时（10s），继续调用 Stop")
 	}
 
 	// 再逐个调 Stop()（可能 provider 没及时响应 ctx）

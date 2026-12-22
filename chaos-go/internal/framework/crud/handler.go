@@ -142,7 +142,7 @@ func (h *handler[T]) listAction(c *web.Context) {
 	var list []*T
 	total, err := pagination.Paginate[*T](base, &list, q)
 	if err != nil {
-		fail(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		failInternal(c, "查询", err)
 		return
 	}
 	var items any = list
@@ -188,12 +188,12 @@ func (h *handler[T]) createAction(c *web.Context) {
 	txBeginMs := time.Since(txStart).Milliseconds()
 	if err := tx.Create(ptr).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "创建失败: "+err.Error())
+		failInternal(c, "创建", err)
 		return
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "创建失败: "+err.Error())
+		failInternal(c, "创建", err)
 		return
 	}
 	slog.Debug("crud create: tx finished", "begin_ms", txBeginMs, "total_ms", time.Since(txStart).Milliseconds())
@@ -261,17 +261,17 @@ func (h *handler[T]) updateAction(c *web.Context) {
 	}
 	if err := tx.Model(&ptr).Updates(patch).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "更新失败: "+err.Error())
+		failInternal(c, "更新", err)
 		return
 	}
 	if err := tx.First(&ptr, "id = ?", idReq.ID).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "更新后重读失败: "+err.Error())
+		failInternal(c, "更新后重读", err)
 		return
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "更新失败: "+err.Error())
+		failInternal(c, "更新", err)
 		return
 	}
 	slog.Debug("crud update: tx committed", "begin_ms", txBeginMs, "total_ms", time.Since(txStart).Milliseconds())
@@ -300,12 +300,12 @@ func (h *handler[T]) deleteAction(c *web.Context) {
 	}
 	if err := tx.Delete(&ptr).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "删除失败: "+err.Error())
+		failInternal(c, "删除", err)
 		return
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "删除失败: "+err.Error())
+		failInternal(c, "删除", err)
 		return
 	}
 	// AfterDelete 放到 Commit 之后：hook 是副作用（停 daemon 转发 / 清理关联资源），
@@ -338,12 +338,12 @@ func (h *handler[T]) batchCreateAction(c *web.Context) {
 	tx := config.GetDB().Begin()
 	if err := tx.Create(&req.Items).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "批量创建失败: "+err.Error())
+		failInternal(c, "批量创建", err)
 		return
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "批量创建失败: "+err.Error())
+		failInternal(c, "批量创建", err)
 		return
 	}
 	var items any = req.Items
@@ -365,12 +365,12 @@ func (h *handler[T]) batchDeleteAction(c *web.Context) {
 	tx := config.GetDB().Begin()
 	if err := tx.Where("id IN ?", req.IDs).Delete(new(T)).Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "批量删除失败: "+err.Error())
+		failInternal(c, "批量删除", err)
 		return
 	}
 	if err := tx.Commit().Error; err != nil {
 		tx.Rollback()
-		fail(c, http.StatusInternalServerError, "批量删除失败: "+err.Error())
+		failInternal(c, "批量删除", err)
 		return
 	}
 	renv.Success(c, nil)

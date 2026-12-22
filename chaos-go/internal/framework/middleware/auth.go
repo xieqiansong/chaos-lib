@@ -1,9 +1,10 @@
 package middleware
 
 import (
-	"os"
+	"crypto/subtle"
 	"strings"
 
+	"chaos-go/internal/framework/config"
 	renv "chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/resp"
 	"chaos-go/internal/framework/web"
@@ -11,27 +12,23 @@ import (
 
 func AuthMiddleware() web.HandlerFunc {
 	return func(c *web.Context) {
-		expected := os.Getenv("CHAOS_API_TOKEN")
+		auth := config.GetConfig().Auth
+		expected := auth.EffectiveToken()
 		if expected == "" {
 			c.Next()
 			return
 		}
 		token := extractToken(c)
-		if token == "" || token != expected {
+		if token == "" || subtle.ConstantTimeCompare([]byte(token), []byte(expected)) != 1 {
 			resp.ErrorCode(c, resp.CodeUnauthorized, "未登录或凭证无效")
 			c.Abort()
 			return
 		}
 
-		if deny := os.Getenv("CHAOS_API_DENY_ACTIONS"); deny != "" {
-			act := actionName(c)
-			for _, d := range strings.Split(deny, ",") {
-				if strings.TrimSpace(d) != "" && strings.TrimSpace(d) == act {
-					resp.ErrorCode(c, resp.CodeForbidden, "无权限执行该操作")
-					c.Abort()
-					return
-				}
-			}
+		if auth.DenyAction(actionName(c)) {
+			resp.ErrorCode(c, resp.CodeForbidden, "无权限执行该操作")
+			c.Abort()
+			return
 		}
 		c.Next()
 	}

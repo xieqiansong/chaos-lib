@@ -177,6 +177,11 @@ func (w *responseWriter) Status() int {
 	return 0
 }
 
+// Written 报告响应是否已写出，供 recover 中间件避免重复写响应。
+func (w *responseWriter) Written() bool {
+	return w.written
+}
+
 func (w *responseWriter) Size() int {
 	return w.size
 }
