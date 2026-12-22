@@ -18,3 +18,7 @@ UPDATE service_registry SET exposure_node = provider_node WHERE expose_mode = 'r
 ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS device varchar(64) NOT NULL DEFAULT '';
 ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS node_id varchar(64) NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_bookmarks_device ON bookmarks(device);
+
+-- 2026-12-22 接口访问日志新增 request_id（贯穿响应/日志/apilog）并支持按 requestId 查询
+ALTER TABLE api_logs ADD COLUMN IF NOT EXISTS request_id varchar(64) NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_api_logs_request_id ON api_logs(request_id);

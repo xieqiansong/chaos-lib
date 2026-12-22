@@ -2,6 +2,7 @@ package svcpush
 
 import (
 	"context"
+	"time"
 
 	"chaos-go/internal/domain/svcregistry"
 	"chaos-go/internal/framework/plugin"
@@ -23,9 +24,11 @@ func init() {
 		},
 		Tasks: []scheduler.TaskSpec{
 			{
-				Name: "SVCPUSH 定时重推",
-				Cron: "0 * * * * *",
-				Run:  func(ctx context.Context) error { PushAll(); return nil },
+				Name:       "SVCPUSH 定时重推",
+				Cron:       "0 * * * * *",
+				Timeout:    30 * time.Second,
+				SkipIfBusy: true,
+				Run:        func(ctx context.Context) error { PushAll(); return nil },
 			},
 		},
 	})

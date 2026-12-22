@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/web"
 )
 
@@ -19,6 +20,7 @@ func Middleware() web.HandlerFunc {
 		start := time.Now()
 		c.Next()
 		rec := &ApiLog{
+			RequestID:  envelope.RequestID(c),
 			Path:       c.Request.URL.Path,
 			Method:     c.Request.Method,
 			StatusCode: c.Writer.Status(),
@@ -30,12 +32,26 @@ func Middleware() web.HandlerFunc {
 		if errs := c.Errors(); len(errs) > 0 {
 			rec.ErrorMsg = errs[0].Error()
 		}
+		if shouldWarnSlow(rec.LatencyMs) {
+			slog.Warn("慢请求",
+				"requestId", rec.RequestID,
+				"method", rec.Method,
+				"path", rec.Path,
+				"status", rec.StatusCode,
+				"latencyMs", rec.LatencyMs,
+			)
+		}
 		select {
 		case logCh <- rec:
 		default:
 
 		}
 	}
+}
+
+// shouldWarnSlow 根据 server.slow_request_ms 判定是否记录慢请求告警。
+func shouldWarnSlow(latencyMs int64) bool {
+	return latencyMs >= int64(config.GetConfig().Server.EffectiveSlowRequestMs())
 }
 
 var logCh = make(chan *ApiLog, 2000)

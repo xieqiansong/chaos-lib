@@ -4,6 +4,7 @@ import "chaos-go/internal/framework/crud"
 
 type ApiLog struct {
 	crud.BaseModel
+	RequestID  string `json:"RequestId" gorm:"size:64;index"`
 	Path       string `json:"Path"`
 	Method     string `json:"Method"`
 	StatusCode int    `json:"StatusCode"`

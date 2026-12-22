@@ -20,6 +20,7 @@
 - `server.host` - HTTP 服务地址（默认：`0.0.0.0`）
 - `server.port` - HTTP 服务端口（默认：`8080`）
 - `server.request_timeout_sec` - 单请求上下文超时秒数（默认：`60`；`<=0` 按默认值）
+- `server.slow_request_ms` - 慢请求日志告警阈值毫秒数（默认：`1000`；`<=0` 按默认值）
 
 #### auth - 接口鉴权
 

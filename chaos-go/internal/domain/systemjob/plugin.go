@@ -1,10 +1,12 @@
 package systemjob
 
 import (
+	"context"
+	"time"
+
 	"chaos-go/internal/framework/plugin"
 	"chaos-go/internal/framework/scheduler"
 	"chaos-go/internal/framework/web"
-	"context"
 )
 
 func init() {
@@ -22,6 +24,7 @@ func init() {
 			{
 				Name:       "日志清理",
 				Cron:       "0 0 */4 * * *",
+				Timeout:    30 * time.Second,
 				RunOnStart: false,
 				SkipIfBusy: true,
 				Run: func(ctx context.Context) error {

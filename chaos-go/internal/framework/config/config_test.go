@@ -63,6 +63,15 @@ func TestServerRequestTimeoutDefault(t *testing.T) {
 	}
 }
 
+func TestServerSlowRequestDefault(t *testing.T) {
+	if ms := (config.ServerConfig{}).EffectiveSlowRequestMs(); ms != 1000 {
+		t.Fatalf("默认慢请求阈值应为 1000ms，得到 %d", ms)
+	}
+	if ms := (config.ServerConfig{SlowRequestMs: 50}).EffectiveSlowRequestMs(); ms != 50 {
+		t.Fatalf("配置慢请求阈值应为 50ms，得到 %d", ms)
+	}
+}
+
 func TestPprofDefaultsLoopback(t *testing.T) {
 	if got := (&config.PprofConfig{}).GetAddress(); got != "127.0.0.1:6060" {
 		t.Fatalf("pprof 默认地址应为 127.0.0.1:6060，得到 %q", got)

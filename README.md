@@ -113,6 +113,8 @@ pnpm build      # 构建到 dist/
 |--------------------|------|--------|
 | `server.host` | HTTP 监听地址 | `0.0.0.0` |
 | `server.port` | HTTP 服务端口 | `8080` |
+| `server.request_timeout_sec` | 单请求上下文超时（秒） | `60` |
+| `server.slow_request_ms` | 慢请求日志告警阈值（毫秒） | `1000` |
 | `db.type` | 数据库类型：`postgres` / `sqlite` | `postgres` |
 | `db.host` / `db.port` / `db.user` / `db.password` / `db.name` / `db.sslmode` | PostgreSQL 连接（type=postgres 时生效） | `localhost` / `5432` / `postgres` / - / `chaos` / `disable` |
 | `db.path` | SQLite 文件路径（type=sqlite 时生效） | `data/chaos.db` |

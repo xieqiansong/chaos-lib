@@ -15,21 +15,21 @@ import (
 )
 
 type AppConfig struct {
-	Server     ServerConfig      `yaml:"server"`
-	Auth       AuthConfig        `yaml:"auth"`
-	Database   DatabaseConfig    `yaml:"db"`
-	Pprof      PprofConfig       `yaml:"pprof"`
-	Mqtt       MqttConfig        `yaml:"mqtt"`
-	Supabase   SupabaseConfig    `yaml:"supabase"`
-	Shareddata ShareddataConfig  `yaml:"shareddata"`
-	Portfwd    PortfwdConfig     `yaml:"portfwd"`
-	Log        LogConfig         `yaml:"log"`
-	Feature    FeatureConfig     `yaml:"feature"`
-	DeepSeek   DeepSeekConfig    `yaml:"deepseek"`
-	Baidu      BaiduConfig       `yaml:"baidu"`
-	Lucky      LuckyConfig       `yaml:"lucky"`
-	Stun       StunConfig        `yaml:"stun"`
-	Captcha    CaptchaConfig     `yaml:"captcha"`
+	Server     ServerConfig     `yaml:"server"`
+	Auth       AuthConfig       `yaml:"auth"`
+	Database   DatabaseConfig   `yaml:"db"`
+	Pprof      PprofConfig      `yaml:"pprof"`
+	Mqtt       MqttConfig       `yaml:"mqtt"`
+	Supabase   SupabaseConfig   `yaml:"supabase"`
+	Shareddata ShareddataConfig `yaml:"shareddata"`
+	Portfwd    PortfwdConfig    `yaml:"portfwd"`
+	Log        LogConfig        `yaml:"log"`
+	Feature    FeatureConfig    `yaml:"feature"`
+	DeepSeek   DeepSeekConfig   `yaml:"deepseek"`
+	Baidu      BaiduConfig      `yaml:"baidu"`
+	Lucky      LuckyConfig      `yaml:"lucky"`
+	Stun       StunConfig       `yaml:"stun"`
+	Captcha    CaptchaConfig    `yaml:"captcha"`
 }
 
 // PortfwdConfig 端口转发模块的全局配置。
@@ -50,6 +50,7 @@ type ServerConfig struct {
 	Host              string `yaml:"host"`
 	Port              int    `yaml:"port"`
 	RequestTimeoutSec int    `yaml:"request_timeout_sec"`
+	SlowRequestMs     int    `yaml:"slow_request_ms"`
 }
 
 // EffectiveRequestTimeout 返回单请求超时；未配置或非正数时默认 60 秒。
@@ -59,6 +60,14 @@ func (c ServerConfig) EffectiveRequestTimeout() time.Duration {
 		sec = 60
 	}
 	return time.Duration(sec) * time.Second
+}
+
+// EffectiveSlowRequestMs 返回慢请求告警阈值（毫秒）；未配置或非正数时默认 1000ms。
+func (c ServerConfig) EffectiveSlowRequestMs() int {
+	if c.SlowRequestMs <= 0 {
+		return 1000
+	}
+	return c.SlowRequestMs
 }
 
 // AuthConfig 接口访问鉴权配置；字段留空时回退同名环境变量，保持旧部署兼容。
