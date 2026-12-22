@@ -47,11 +47,14 @@ export default tseslint.config(
         },
     },
     {
-        files: ['**/*.test.ts', '**/*.spec.ts', 'vitest.config.js', 'eslint.config.js'],
+        files: ['**/*.test.ts', '**/*.spec.ts', 'vitest.config.js', 'eslint.config.js', 'scripts/**/*.mjs'],
         languageOptions: {
             globals: {
                 ...globals.node,
             },
+        },
+        rules: {
+            'no-undef': 'off',
         },
     },
 )

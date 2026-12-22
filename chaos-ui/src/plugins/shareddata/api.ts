@@ -44,8 +44,8 @@ export interface ShareddataApi {
     broadcast: (topic: string, payload: string) => Promise<SharedMessageDTO>
     /** 每个 Topic 最新一条：POST /api/v1/shareddata/listLatest */
     listLatest: (prefix?: string) => Promise<SharedMessageDTO[]>
-    /** 集群状态：POST /api/v1/shareddata/status */
-    status: () => Promise<ShareddataStatus>
+    /** 集群状态：POST /api/v1/shareddata/status（可选传入 AbortSignal 以便轮询/卸载时取消） */
+    status: (signal?: AbortSignal) => Promise<ShareddataStatus>
     /** 按 Topic 软删：POST /api/v1/shareddata/deleteTopic */
     deleteTopic: (topic: string) => Promise<{Topic: string; Deleted: number}>
 }
@@ -66,8 +66,8 @@ export const shareddataApi: ShareddataApi = {
         return action<SharedMessageDTO[]>(MODULE, 'listLatest', {Prefix: prefix ?? ''})
     },
 
-    status() {
-        return action<ShareddataStatus>(MODULE, 'status', {})
+    status(signal?: AbortSignal) {
+        return action<ShareddataStatus>(MODULE, 'status', {}, undefined, signal ? {signal} : undefined)
     },
 
     deleteTopic(topic: string) {

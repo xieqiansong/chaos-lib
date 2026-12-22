@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import {computed, defineAsyncComponent, onUnmounted, ref, watch} from 'vue'
+import {computed, defineAsyncComponent, onErrorCaptured, onUnmounted, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import Search from './views/Search.vue'
 import TerminalFrame from './components/TerminalFrame.vue'
 import PendingTaskBadge from './components/PendingTaskBadge.vue'
+import ErrorState from './components/ErrorState.vue'
+import {resolveErrorMessage} from '@/api/error'
 import {centerPanel, closeCenterPanel} from './utils/centerPanel'
 import {refreshPendingTasks} from './utils/pendingTasksStore'
 import {refreshTaskPlans} from './utils/taskPlansStore'
@@ -57,8 +59,23 @@ const breadcrumbs = computed(() =>
 // 全屏路由（大屏看板）脱离常规布局
 const isFullscreen = computed(() => route.meta.fullscreen === true)
 
-// 切换路由时收起中心面板
-watch(activePath, () => closeCenterPanel())
+// 路由级渲染兜底：子页面渲染/异步 setup 抛错时展示错误态，切换路由或点击重试后恢复
+const routeError = ref('')
+onErrorCaptured((err) => {
+  console.error('[chaos-ui] 页面渲染异常:', err)
+  routeError.value = resolveErrorMessage(err, '页面渲染失败')
+  return false
+})
+
+function retryRoute() {
+  routeError.value = ''
+}
+
+// 切换路由时收起中心面板并清除上一页的错误态
+watch(activePath, () => {
+  closeCenterPanel()
+  routeError.value = ''
+})
 
 // 中心面板（预览 / 复习）完成后刷新待办并关闭
 function onCenterReviewDone() {
@@ -74,7 +91,8 @@ onUnmounted(() => {
 
 <template>
   <div v-if="isFullscreen" class="board-layout">
-    <router-view/>
+    <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
+    <router-view v-else/>
   </div>
   <div v-else class="app-layout">
     <aside class="app-sidebar app-sidebar--frame">
@@ -157,7 +175,8 @@ onUnmounted(() => {
           </div>
         </header>
         <main class="app-content">
-          <router-view v-slot="{Component}">
+          <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
+          <router-view v-else v-slot="{Component}">
             <component :is="Component" :search-text="searchText"/>
           </router-view>
         </main>

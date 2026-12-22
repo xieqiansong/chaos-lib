@@ -34,6 +34,7 @@ import * as ElementPlusIcons from '@element-plus/icons-vue';
 import {collectIcons, installPlugins} from '@/plugins/registry';
 import {initTheme} from './theme';
 import {getHostname} from './utils/api';
+import {handleUncaughtError} from './utils/errorHandler';
 import {Buffer} from 'buffer';
 
 // polyform-tools 的 CSV 解析器依赖 Buffer（浏览器无内置），在此注入浏览器实现
@@ -42,6 +43,19 @@ import {Buffer} from 'buffer';
 initTheme();
 
 const app = createApp(App);
+
+// 全局兜底：组件内未捕获异常（async setup / 生命周期 / 监听器）统一提示一次，避免白屏无反馈
+app.config.errorHandler = (err, _instance, info) => {
+    console.error('[chaos-ui] Vue 组件异常', info, err);
+    handleUncaughtError(err, '页面');
+};
+
+// 未处理的 Promise rejection（多为 fire-and-forget 的接口调用）统一兜底提示
+window.addEventListener('unhandledrejection', (event) => {
+    if (handleUncaughtError(event.reason, '请求')) {
+        event.preventDefault();
+    }
+});
 
 // 全局注册用到的 Element Plus 图标（白名单），供路由 meta.icon 按名称动态渲染
 const usedIcons = {

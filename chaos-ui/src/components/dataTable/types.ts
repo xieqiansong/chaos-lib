@@ -41,13 +41,13 @@ export interface DataTableApiParams {
   page: number
   pageSize: number
   /** 仅含 searchable 列中已填写的字段 */
-  search: Record<string, any>
+  search: Record<string, unknown>
   sort?: { field: string; order: 'ascending' | 'descending' | null }
 }
 
 /** 服务端模式：响应约定 */
 export interface DataTableApiResult {
-  rows: any[]
+  rows: unknown[]
   total: number
 }
 

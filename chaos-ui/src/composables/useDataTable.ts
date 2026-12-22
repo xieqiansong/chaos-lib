@@ -7,22 +7,32 @@ import type {
   DataTableColumn,
 } from '@/components/dataTable/types'
 import {getPageSize, setPageSize} from '@/utils/pageSizeStorage'
+import {isCanceledError, resolveErrorMessage} from '@/api/error'
+
+type TableRow = unknown
 
 interface UseDataTableProps {
   columns: DataTableColumn[]
-  data?: any[]
+  data?: TableRow[]
   api?: (params: DataTableApiParams) => Promise<DataTableApiResult>
   pageSize?: number
   pageSizeOptions?: number[]
   /** 初始排序：首次取数即带上 sort 参数，无需用户点表头 */
   defaultSort?: { field: string; order: 'ascending' | 'descending' }
   /** 取数完成回调（每次 getData / 翻页 / 搜索 / 排序 / 刷新后均触发），参数为当前页行 */
-  onLoaded?: (rows: any[]) => void
+  onLoaded?: (rows: TableRow[]) => void
   /**
    * 每页条数持久化 key：传入后，初始 pageSize 从浏览器读取、用户改每页数量时写回。
    * 由调用方决定 key（如路由路径 = 每页各自记忆），不传则不持久化。
    */
   pageSizeStorageKey?: string
+}
+
+function fieldValue(row: TableRow, field: string): unknown {
+  if (row && typeof row === 'object') {
+    return (row as Record<string, unknown>)[field]
+  }
+  return undefined
 }
 
 export function useDataTable(props: UseDataTableProps) {
@@ -33,9 +43,11 @@ export function useDataTable(props: UseDataTableProps) {
       : props.pageSize ?? 10,
   )
   const total = ref(0)
-  const rows = ref<any[]>([])
+  const rows = ref<TableRow[]>([])
   const loading = ref(false)
-  const searchState = reactive<Record<string, any>>({})
+  /** 服务端模式取数失败时的错误（本地模式恒为 null）；视图据此展示错误态 + 重试 */
+  const error = ref<Error | null>(null)
+  const searchState = reactive<Record<string, unknown>>({})
   const sortState = ref<{ field: string; order: 'ascending' | 'descending' | null } | null>(
       props.defaultSort ? {field: props.defaultSort.field, order: props.defaultSort.order} : null,
   )
@@ -48,7 +60,7 @@ export function useDataTable(props: UseDataTableProps) {
     if (!(c.field in searchState)) searchState[c.field] = ''
   })
 
-  const tableData = computed(() => {
+  const tableData = computed<TableRow[]>(() => {
     if (apiMode.value) return rows.value
     // 本地模式：先按搜索过滤，再分页（排序交给 el-table 内置处理）
     let list = props.data ?? []
@@ -59,7 +71,7 @@ export function useDataTable(props: UseDataTableProps) {
     if (active.length) {
       list = list.filter((row) =>
         active.every((c) =>
-          String(row[c.field] ?? '')
+          String(fieldValue(row, c.field) ?? '')
             .toLowerCase()
             .includes(String(searchState[c.field]).toLowerCase()),
         ),
@@ -78,6 +90,7 @@ export function useDataTable(props: UseDataTableProps) {
     if (!apiMode.value) return
     const my = ++reqId
     loading.value = true
+    error.value = null
     try {
       const res = await props.api!({
         page: page.value,
@@ -94,8 +107,13 @@ export function useDataTable(props: UseDataTableProps) {
         return getData()
       }
       props.onLoaded?.(rows.value)
+    } catch (e: unknown) {
+      if (my !== reqId) return
+      // 主动取消不视为错误；其他错误转为组件内错误态（不再抛出，避免触发全局未捕获异常提示）
+      if (isCanceledError(e)) return
+      error.value = e instanceof Error ? e : new Error(resolveErrorMessage(e, '加载失败'))
     } finally {
-      loading.value = false
+      if (my === reqId) loading.value = false
     }
   }
 
@@ -142,6 +160,7 @@ export function useDataTable(props: UseDataTableProps) {
     pageSize,
     total,
     loading,
+    error,
     searchState,
     searchableColumns,
     tableData,

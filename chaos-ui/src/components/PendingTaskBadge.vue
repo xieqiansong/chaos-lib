@@ -1,44 +1,36 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref, watch} from 'vue'
+import {computed, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {Clock} from '@element-plus/icons-vue'
 import {action} from '@/utils/request'
+import type {PageResult} from '@/api/types'
+import {useQuery} from '@/composables/useQuery'
 import {pendingTasksVersion} from '@/utils/pendingTasksStore'
 
 // 页头「待办任务」入口：红色数量角标（同消息未读样式），点击进入待办任务页。
 // 数量取 /tasks/pending 分页响应的 total（与待办页同一口径，不含「提前查询」的未到点任务），
-// 30s 轮询兜底；完成 / 取消 / 延期 / 评分后由全局刷新信号即时同步，无需等下一轮轮询。
+// 30s 轮询兜底（页面隐藏时暂停、恢复可见立即补一次）；
+// 完成 / 取消 / 延期 / 评分后由全局刷新信号即时同步，无需等下一轮轮询。
 const POLL_INTERVAL = 30000
 const MAX_DISPLAY = 99
 
 const router = useRouter()
-const count = ref(0)
 
-let timer: ReturnType<typeof setInterval>
-let stopVersionWatch: () => void
-
-async function loadCount() {
-  try {
-    const result = await action('task-plans', 'tasks/pending')
-    count.value = result?.pagination?.total || 0
-  } catch (e) {
-    console.error(e)
-  }
-}
+const {data, refresh} = useQuery<PageResult<unknown>>({
+  key: 'pending-task-count',
+  fetcher: (signal) => action<PageResult<unknown>>(
+      'task-plans', 'tasks/pending', undefined, undefined, {signal},
+  ),
+  refetchInterval: POLL_INTERVAL,
+})
+const count = computed(() => data.value?.pagination?.total ?? 0)
 
 function openPendingTasks() {
   router.push('/pendingTask')
 }
 
-onMounted(() => {
-  loadCount()
-  timer = setInterval(loadCount, POLL_INTERVAL)
-  stopVersionWatch = watch(pendingTasksVersion, () => loadCount())
-})
-
-onUnmounted(() => {
-  clearInterval(timer)
-  stopVersionWatch?.()
+watch(pendingTasksVersion, () => {
+  void refresh()
 })
 </script>
 

@@ -9,7 +9,7 @@
     "prebuild": "node -e \"const fs=require('fs');const d='public/assets/monaco/min';if(!fs.existsSync(d))fs.cpSync('node_modules/monaco-editor/min',d,{recursive:true})\"",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-any-budget.mjs",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build"

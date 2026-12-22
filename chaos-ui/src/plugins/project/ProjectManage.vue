@@ -354,14 +354,16 @@ onMounted(async () => {
         :form="detailForm"
     >
       <template #footer>
-        <template v-if="detailItem?.Claimed">
-          <el-button size="small" @click="accessProject(detailItem); showDetail = false">访问</el-button>
-          <el-button size="small" @click="copyPath(detailItem); showDetail = false">复制路径</el-button>
-          <el-button size="small" @click="openMove(detailItem); showDetail = false">移动</el-button>
-          <el-button size="small" @click="openEditProject(detailItem); showDetail = false">编辑</el-button>
-          <el-button size="small" type="danger" @click="deleteProject(detailItem); showDetail = false">删除</el-button>
+        <template v-if="detailItem">
+          <template v-if="detailItem.Claimed">
+            <el-button size="small" @click="accessProject(detailItem); showDetail = false">访问</el-button>
+            <el-button size="small" @click="copyPath(detailItem); showDetail = false">复制路径</el-button>
+            <el-button size="small" @click="openMove(detailItem); showDetail = false">移动</el-button>
+            <el-button size="small" @click="openEditProject(detailItem); showDetail = false">编辑</el-button>
+            <el-button size="small" type="danger" @click="deleteProject(detailItem); showDetail = false">删除</el-button>
+          </template>
+          <el-button v-else type="success" size="small" @click="claimProject(detailItem); showDetail = false">认领</el-button>
         </template>
-        <el-button v-else type="success" size="small" @click="claimProject(detailItem); showDetail = false">认领</el-button>
         <el-button size="small" @click="showDetail = false">关闭</el-button>
       </template>
     </DataFormDialog>

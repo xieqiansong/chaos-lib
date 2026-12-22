@@ -12,12 +12,24 @@ import {
  * 避免各业务文件散落 import，统一从这里导出语义化方法。
  */
 
+// 同一错误文案在极短时间内重复弹出视为「同一操作被多处捕获」，展示一次即可。
+// 典型场景：请求层 401 已提示，页面 catch 又按同一 message 调用 showError。
+const ERROR_DEDUPE_MS = 800
+let lastErrorText = ''
+let lastErrorAt = 0
+
 export function showSuccess(message: string, options?: MessageOptions) {
-  return ElMessage.success({ message, ...options })
+  return ElMessage.success({message, ...options})
 }
 
 export function showError(message: string, options?: MessageOptions) {
-  return ElMessage.error({ message, ...options })
+  const now = Date.now()
+  if (message === lastErrorText && now - lastErrorAt < ERROR_DEDUPE_MS) {
+    return
+  }
+  lastErrorText = message
+  lastErrorAt = now
+  return ElMessage.error({message, ...options})
 }
 
 export function showWarning(message: string, options?: MessageOptions) {

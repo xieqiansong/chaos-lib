@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref} from 'vue'
+import {onMounted, onUnmounted, ref, watch} from 'vue'
 import {format} from 'date-fns'
 import {zhCN} from 'date-fns/locale'
 import {showError, prompt} from '@/utils/message'
 import {useRouter} from 'vue-router'
 import {action, buildEnvelope, default as request} from '@/utils/request'
+import {useQuery} from '@/composables/useQuery'
 
 const router = useRouter()
 
 const now = ref(new Date())
-let timer: ReturnType<typeof setInterval>
-let timeTimer: ReturnType<typeof setInterval>
-let weatherTimer: ReturnType<typeof setInterval>
+let timer: ReturnType<typeof setInterval> | undefined
 
 // 标准时钟偏移量（标准时间 - 本地时间），默认 0
 const timeOffset = ref(0)
@@ -79,25 +78,29 @@ function updateScreenRes() {
   screenRes.value = `${sw}×${sh} @ ${dpr.toFixed(2)}x`
 }
 
-// 标准时间校准：以后端 Date 头算偏移，本地走秒避免抖动
-async function syncTime() {
-  try {
+// 标准时间校准：以后端 Date 头算偏移，本地走秒避免抖动。
+// 每小时校准一次（useQuery 统一约定：隐藏暂停、恢复可见立即补一次、卸载取消）。
+const {data: timeOffsetData} = useQuery<number | null>({
+  key: 'board-time-offset',
+  fetcher: async (signal) => {
     // 经由统一 axios 实例（带拦截器）请求 v1 接口，仅取响应 Date 头作为标准时钟。
     const resp = await request.post(
         '/v1/task-plans/tasks/activeStats',
         buildEnvelope('task-plans', 'tasks/activeStats', {}, {}),
-        {headers: {'cache': 'no-store'}},
+        {headers: {'cache': 'no-store'}, signal},
     )
     const dateStr = resp.headers['date']
-    if (!dateStr) return
+    if (!dateStr) return null
     const serverMs = new Date(dateStr).getTime()
-    if (isNaN(serverMs)) return
-    timeOffset.value = serverMs - Date.now()
-    now.value = new Date(Date.now() + timeOffset.value)
-  } catch (e) {
-    // 拉取失败不修改
-  }
-}
+    return isNaN(serverMs) ? null : serverMs - Date.now()
+  },
+  refetchInterval: 60 * 60 * 1000,
+})
+watch(timeOffsetData, (offset) => {
+  if (typeof offset !== 'number') return
+  timeOffset.value = offset
+  now.value = new Date(Date.now() + offset)
+})
 
 // 默认位置成都市中心，如支持地理定位则优先使用
 const LOC_KEY = 'chaos_board_location'
@@ -160,28 +163,69 @@ async function getPosition(): Promise<GeoPos> {
   return pos
 }
 
-// 天气数据：后端代理请求，拉取失败不修改原值（不闪烁、无加载感）
-async function fetchWeatherNow(pos: GeoPos) {
-  try {
-    const data = await action<any>('proxy', 'weather', {}, {lat: pos.lat, lon: pos.lon})
-    if (data.status !== 0 || !data.result || !data.result.now) return
-    const now = data.result.now
-    weatherTemp.value = now.temp
-    weatherHumidity.value = now.rh
-    weatherDesc.value = now.text
-    // 区域名：手动设置（pos.name 存在）时保留；否则用百度返回的区域
-    if (!pos.name && data.result.location) {
-      const loc = data.result.location
-      weatherRegion.value = loc.name || loc.city || loc.province || '本地'
-    }
-  } catch (e) {
-    // 拉取失败不修改
+interface WeatherNow {
+  temp: number
+  rh: number
+  text: string
+}
+
+interface WeatherLocation {
+  name?: string
+  city?: string
+  province?: string
+}
+
+interface WeatherResponse {
+  status: number
+  result?: {
+    now?: WeatherNow
+    location?: WeatherLocation
   }
 }
 
-async function refreshWeather() {
-  const pos = await getPosition()
-  await fetchWeatherNow(pos)
+// 天气数据：后端代理请求，每 5 分钟刷新一次（失败保留原值，不闪烁）。
+const {data: weatherData, refresh: refreshWeather} = useQuery<{pos: GeoPos; data: WeatherResponse} | null>({
+  key: 'board-weather',
+  fetcher: async (signal) => {
+    const pos = await getPosition()
+    const data = await action<WeatherResponse>(
+        'proxy', 'weather', {}, {lat: pos.lat, lon: pos.lon}, {signal},
+    )
+    return {pos, data}
+  },
+  refetchInterval: 5 * 60 * 1000,
+})
+watch(weatherData, (payload) => {
+  if (!payload) return
+  const {pos, data} = payload
+  if (data.status !== 0 || !data.result || !data.result.now) return
+  const wNow = data.result.now
+  weatherTemp.value = wNow.temp
+  weatherHumidity.value = wNow.rh
+  weatherDesc.value = wNow.text
+  // 区域名：手动设置（pos.name 存在）时保留；否则用百度返回的区域
+  if (pos.name) {
+    weatherRegion.value = pos.name
+  } else if (data.result.location) {
+    const loc = data.result.location
+    weatherRegion.value = loc.name || loc.city || loc.province || '本地'
+  }
+})
+
+function parseCoord(text: string): {lat: number; lon: number} | null {
+  const parts = text.split(/[ ,，]+/).filter(Boolean).map(Number)
+  if (parts.length !== 2) return null
+  const [lat, lon] = parts
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null
+  return {lat, lon}
+}
+
+interface GeoResult {
+  latitude: number
+  longitude: number
+  name?: string
+  admin1?: string
 }
 
 // 手动设置位置：直接输入「纬度,经度」（如 30.57,104.07），也兼容输入城市名
@@ -200,64 +244,50 @@ async function setCity() {
     if (!text) return
 
     // 先尝试按「纬度,经度」解析
-    const parts = text.split(/[ ,，]+/).filter(Boolean).map(Number)
-    const isCoord = parts.length === 2 && parts.every(n => !isNaN(n)) &&
-        parts[0] >= -90 && parts[0] <= 90 && parts[1] >= -180 && parts[1] <= 180
+    const coord = parseCoord(text)
 
     let pos: GeoPos
-    if (isCoord) {
-      pos = {lat: parts[0], lon: parts[1], name: '手动设置'}
+    if (coord) {
+      pos = {...coord, name: '手动设置'}
     } else {
       // 否则当作城市名，用 Open-Meteo 地理编码解析
       const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(text)}&language=zh&count=1`
-      const data = await (await fetch(url)).json()
-      const r = data.results && data.results[0]
+      const data = await (await fetch(url)).json() as {results?: GeoResult[]}
+      const r = data.results?.[0]
       if (!r) {
         showError('未找到该城市，请换个名称或输入经纬度')
         return
       }
-      pos = {
-        lat: r.latitude,
-        lon: r.longitude,
-        name: (r.admin1 && r.name !== r.admin1) ? `${r.name}·${r.admin1}` : (r.name || text),
-      }
+      const name = (r.admin1 && r.name !== r.admin1) ? `${r.name}·${r.admin1}` : (r.name || text)
+      pos = {lat: r.latitude, lon: r.longitude, name}
     }
 
     cachedPos = pos
-    savePos({lat: pos.lat, lon: pos.lon, name: pos.name})
-    weatherRegion.value = pos.name
-    fetchWeatherNow(pos)
+    const posName = pos.name ?? ''
+    savePos({lat: pos.lat, lon: pos.lon, name: posName})
+    weatherRegion.value = posName
+    void refreshWeather()
   } catch (e) {
     // 取消或失败，忽略
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   document.addEventListener('fullscreenchange', onFullscreenChange)
   document.addEventListener('webkitfullscreenchange', onFullscreenChange)
   onFullscreenChange()
   updateScreenRes()
   now.value = new Date(Date.now() + timeOffset.value)
-  syncTime()
-  const pos = await getPosition()
-  if (pos.name) weatherRegion.value = pos.name
-  fetchWeatherNow(pos)
-  // 本地每秒走字（基于校准偏移）
+  // 本地每秒走字（基于校准偏移）；请求类轮询（时间校准 / 天气）由 useQuery 管理
   timer = setInterval(() => {
     now.value = new Date(Date.now() + timeOffset.value)
   }, 1000)
-  // 标准时间每小时校准一次
-  timeTimer = setInterval(syncTime, 60 * 60 * 1000)
-  // 天气每 5 分钟刷新一次
-  weatherTimer = setInterval(refreshWeather, 5 * 60 * 1000)
 })
 
 onUnmounted(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
-  clearInterval(timer)
-  clearInterval(timeTimer)
-  clearInterval(weatherTimer)
+  if (timer) clearInterval(timer)
 })
 </script>
 

@@ -29,7 +29,7 @@ describe('useDataTable', () => {
         table.searchState.Name = 'row-2'
         table.handleSearch()
         // row-2、row-20..row-25
-        expect(table.tableData.value.map((r) => r.Name)).toEqual([
+        expect((table.tableData.value as Array<{Name: string}>).map((r) => r.Name)).toEqual([
             'row-2', 'row-20', 'row-21', 'row-22', 'row-23', 'row-24', 'row-25',
         ])
         expect(table.total.value).toBe(7)
@@ -99,5 +99,25 @@ describe('useDataTable', () => {
         expect(table.pageSize.value).toBe(20)
         table.handleSizeChange(50)
         expect(localStorage.getItem('chaos:pagesize:/test')).toBe('50')
+    })
+
+    it('服务端取数失败：写入 error 不抛出，重试成功后清空错误并恢复数据', async () => {
+        let failNext = true
+        const api = vi.fn(async () => {
+            if (failNext) {
+                failNext = false
+                throw new Error('服务不可用')
+            }
+            return {rows: makeRows(1), total: 1}
+        })
+        const table = useDataTable({columns, api})
+        await table.getData()
+        expect(table.error.value?.message).toBe('服务不可用')
+        expect(table.loading.value).toBe(false)
+
+        await table.getData()
+        expect(table.error.value).toBeNull()
+        expect(table.tableData.value).toHaveLength(1)
+        expect(table.total.value).toBe(1)
     })
 })

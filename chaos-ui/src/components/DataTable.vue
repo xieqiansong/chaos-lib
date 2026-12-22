@@ -24,12 +24,14 @@ import {type RestApi} from '@/composables/useRestApi'
 import type {DataTableApiParams, DataTableApiResult, DataTableColumn, CrudAction, FormField} from '@/components/dataTable/types'
 import {CRUD_ACTION} from '@/components/dataTable/types'
 import DataFormDialog from '@/components/DataFormDialog.vue'
+import ErrorState from '@/components/ErrorState.vue'
+import {resolveErrorMessage} from '@/api/error'
 
 const props = withDefaults(
     defineProps<{
       columns: DataTableColumn[]
       /** 本地模式：直接传入数组 */
-      data?: any[]
+      data?: unknown[]
       /** 服务端模式：传入取数函数，或完整的 RestApi 对象（同时启用内置增删改查） */
       api?: {
         fetch: (params: DataTableApiParams) => Promise<DataTableApiResult>
@@ -79,6 +81,8 @@ const props = withDefaults(
        * - string：以该字符串为 key（如共享同组件多入口、动态路由忽略参数、同页多表格区分）。
        */
       persistPageSize?: boolean | string,
+      /** 空态文案（默认「暂无数据」），也可用 #empty 插槽自定义 */
+      emptyText?: string,
     }>(),
     {
       data: undefined,
@@ -94,6 +98,7 @@ const props = withDefaults(
       nameField: 'Name',
       enabledActions: () => [CRUD_ACTION.CREATE, CRUD_ACTION.VIEW, CRUD_ACTION.EDIT, CRUD_ACTION.DELETE],
       enabled: true,
+      emptyText: '暂无数据',
     },
 )
 
@@ -104,6 +109,7 @@ const fetchFn = computed(() =>
     typeof props.api === 'function' ? props.api : props.api ? props.api.fetch : undefined,
 )
 const crudMode = computed(() => isCrud.value && !!props.fields)
+const errorMessage = computed(() => (error.value ? resolveErrorMessage(error.value, '加载失败') : ''))
 
 // 每页条数持久化 key：默认按路由路径（各页面独立），可显式覆盖或关闭
 const route = useRoute()
@@ -123,6 +129,7 @@ const {
   pageSize,
   total,
   loading,
+  error,
   searchState,
   searchableColumns,
   tableData,
@@ -322,7 +329,15 @@ defineExpose({refresh, getData, handleSearch})
     </div>
   </section>
 
+  <!-- 三态约定：错误态（ErrorState + 重试）/ 加载态（v-loading）/ 空态（#empty 插槽） -->
+  <ErrorState
+    v-if="error"
+    title="数据加载失败"
+    :message="errorMessage"
+    @retry="getData"
+  />
   <el-table
+    v-else
     v-loading="loading"
     :data="tableData"
     :row-key="rowKey"
@@ -337,6 +352,12 @@ defineExpose({refresh, getData, handleSearch})
     @selection-change="(rows: any) => emit('selection-change', rows)"
     @row-click="(row: any, column: any, event: any) => emit('row-click', row, column, event)"
   >
+    <template #empty>
+      <slot name="empty">
+        <span class="datatable-empty">{{ emptyText }}</span>
+      </slot>
+    </template>
+
     <el-table-column
       v-if="selection"
       type="selection"
@@ -384,7 +405,7 @@ defineExpose({refresh, getData, handleSearch})
     </el-table-column>
   </el-table>
 
-  <div v-if="total > 0" class="pager">
+  <div v-if="!error && total > 0" class="pager">
     <el-pagination
       :current-page="page"
       :page-size="pageSize"

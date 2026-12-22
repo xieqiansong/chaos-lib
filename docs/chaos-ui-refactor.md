@@ -142,37 +142,40 @@
 
 #### P1.1 类型与契约
 
-- [ ] 新增共享类型（建议 `src/api/types.ts`）：`ApiResponse<T>`、`PageResult<T>`（`{ list, pagination: { total, page, pageSize } }`）、分页请求 meta 类型、`ID` 统一约定
-- [ ] `tsconfig` 分步开启 strict（每步独立提交，不得新增错误）：
-  - [ ] 第 1 步：`noImplicitAny`
-  - [ ] 第 2 步：`strictNullChecks`
-  - [ ] 第 3 步：`strict: true`；同时评估 `target` 从 `es5` 提升到现代基线（与 Vite 构建目标对齐）——target/lib 已在 P0 提前升至 ES2020
+- [x] 新增共享类型：`src/api/types.ts`（`ApiResponse<T>`、`PageResult<T>`、`Pagination`、`ActionMeta`、`EntityID`）+ `src/api/error.ts`（`ApiError` / `isApiError` / `isCanceledError` / `resolveErrorMessage`）
+- [x] `tsconfig` 开启 strict：
+  - [x] 第 1 步：`noImplicitAny`
+  - [x] 第 2 步：`strictNullChecks`
+  - [x] 第 3 步：`strict: true`；target/lib 已在 P0 提前升至 ES2020
+  - 说明：实测 `--strict` 全量仅 3 处错误（MobileBoard 2、ProjectManage 1），已合并为一次开启并修复，不拆空提交
 - [x] `env.d.ts` 去掉 `DefineComponent<{}, {}, any>` 这类兜底；确认 `vue-tsc` 能正确推导 `.vue`（P0 已完成）
-- [ ] 约定文档（写入本文件 §6 或 `AGENTS.md` 前端节，需评审）：
-  - [ ] 后端 snake_case、前端 camelCase，**只在各插件 `api.ts` 层转换**
-  - [ ] 类型从后端 Controller / VO 核实后手写（`openapi.yaml` 为冻结占位，本阶段不引入代码生成；后续如启用另开决策）
-  - [ ] 每个接口函数的入参、出参必须有明确 interface，不允许 `Promise<any>`
-- [ ] CI 棘轮：禁止新增 `any`（基于基线或 ESLint 规则）
+- [x] 约定写入 §6.1（前端底座约定，P1 冻结）：
+  - [x] 后端 snake_case、前端 camelCase，**只在各插件 `api.ts` 层转换**
+  - [x] 类型从后端 Controller / VO 核实后手写（`openapi.yaml` 为冻结占位，本阶段不引入代码生成；后续如启用另开决策）
+  - [x] 每个接口函数的入参、出参必须有明确 interface，不允许 `Promise<any>`（存量 `action` 默认泛型随 P3 各插件迁移收紧）
+- [x] CI 棘轮：新增 `chaos-ui/scripts/check-any-budget.mjs`（当前预算 176 行，随 `pnpm lint` 执行，只减不增）
 
 #### P1.2 请求层与错误处理
 
-- [ ] `utils/request.ts`：
-  - [ ] 支持 `AbortSignal`（`action` 配置透传 `signal`）
-  - [ ] 错误分层：拦截器只处理 401 / 网络 / 超时 / HTTP 非 2xx；业务错误 `code !== 0` 抛 `ApiError(message, code)`，**由调用方或 `useCrudAction` 单点提示**（二选一，写死约定）
-  - [ ] 统一错误对象类型，页面不再解析 `e?.message` 以外的字段
-- [ ] `useCrudAction`：明确失败提示语义（服务端 message 优先、仅提示一次），补单测覆盖"不重复提示"
-- [ ] `useRestApi`：去 `any`；分页参数与响应类型化；`ID` 字段归一保持兼容
-- [ ] `app.config.errorHandler` + 路由级错误兜底（组件渲染失败不白屏，展示错误占位并可刷新）
+- [x] `utils/request.ts`：
+  - [x] 支持 `AbortSignal`（`action(module, act, data, meta, {signal})` 透传）
+  - [x] 错误分层：拦截器只对 **401** 提示一次（清 token、跳登录、`notified=true`）；业务错误 `code !== 0`、HTTP 非 2xx、超时、网络、取消统一归一化为 `ApiError`，**不再自动弹 toast**，由调用方 / `useCrudAction` / 全局兜底单点提示
+  - [x] 统一错误对象类型：`ApiError` 含 `code / status / requestId / notified / cause`，页面统一用 `resolveErrorMessage()` 取文案
+- [x] `useCrudAction`：失败优先用 `ApiError / Error` 的 message，其次 `opts.error` 兜底；`notified` 错误（401/取消）跳过；单测覆盖"不重复提示"
+- [x] `useRestApi`：去 `any`；用 `ActionMeta` / `RawListResult<T>` 类型化分页参数与响应；`ID` 归一保持兼容（单测覆盖 meta 翻译、`Id` 归一、total 兜底）
+- [x] `app.config.errorHandler` + `window unhandledrejection` 全局兜底（`utils/errorHandler.ts`）+ `App.vue` 路由级 `onErrorCaptured` 错误占位（`components/ErrorState.vue`，可重试/切换路由恢复）
 
 #### P1.3 数据获取与通用能力
 
-- [ ] 新增轻量 `useQuery`（不引大库），提供：`data/loading/error`、按 key 缓存、手动失效、卸载/切换自动 abort、轮询在 `document.hidden` 时暂停且页面可见时立即补一次
-- [ ] 迁移 `MobileBoard`、`PendingTaskBadge`、`ShareddataSync` 的轮询到该约定（作为试点，先不改页面结构）
-- [ ] `useDataTable` 去 `any`，类型化 `rows`、搜索状态；评估卸载时 abort（`useDataTable` 已有 last-write-wins）
-- [ ] `DataTable` / `DataFormDialog` 补空态、加载态、错误态约定；不再由各页面手写三态
-- [ ] `pendingTasksStore` / `taskPlansStore` 保持轻量模块，语义写进约定（何时刷新、由谁触发）
+- [x] 新增轻量 `useQuery`（`src/composables/useQuery.ts`，不引大库）：`data/loading/error`、按 key 模块级缓存、`invalidateQuery` 手动失效、重新取数/卸载自动 abort、轮询在 `document.hidden` 暂停且恢复可见立即补一次、`stop()` 收尾
+- [x] 迁移 `MobileBoard`（时间校准 1h、天气 5min）、`PendingTaskBadge`（30s）、`ShareddataSync`（5s）的轮询到 `useQuery`（时钟走字 interval 属于 UI 计时，保留）
+- [x] `useDataTable` 去 `any`，类型化 `rows` / 搜索状态 / `onLoaded`，新增 `error` 状态（取数失败不再抛出，由视图展示错误态）；**评估结论：暂不加 abort**，保留 last-write-wins，等 P3 各 api 透传 signal 后再统一接入
+- [x] `DataTable` 补错误态（`ErrorState` + 重试）、加载态（`v-loading`）、空态（`#empty` 插槽 + `emptyText`，默认「暂无数据」）；`DataFormDialog` 维持 `saving` 加载态与 `required` 校验作为表单三态约定
+- [x] `pendingTasksStore` / `taskPlansStore` 保持轻量刷新信号，语义写入 §6.1（只发版本号，不缓存数据）
 
 **Exit**：`pnpm check` 全绿；strict 开启后无新增错误；重复提示有单测证伪；3 处轮询已按可见性暂停；样板插件开始迁移前底座 API 冻结（如有调整需评审）。
+
+> P1 完成情况（2026-12-22）：`pnpm check` 9.3s 全绿；`vue-tsc` 0 错误（`strict: true`）；ESLint 0 错误 / 206 告警；单测 7 文件 36 条全过。底座 API（`api/types`、`api/error`、`request.action`、`useQuery`、`useRestApi`、`useCrudAction`、`DataTable` 三态）冻结，P2/P3 按 §6.1 执行。
 
 ### P2 样板页（预估 4–6 人日）
 
@@ -315,13 +318,38 @@
 - **文档同步**：完成一批后更新 `docs/MODULE_INDEX.md` §5 存量偏离清单与本文件登记表；架构变化回写 `docs/architecture.md` §5。
 - **代码提交**：默认不自动提交 / 推送；提交信息 `<type>(ui): 中文说明`（`refactor` / `test` / `chore` / `fix`）。
 
+### 6.1 前端底座约定（P1 冻结，P2/P3 按此执行）
+
+1. **契约与命名**
+   - `src/api/types.ts` 是传输契约单一事实源（`ApiResponse` / `PageResult` / `Pagination` / `ActionMeta` / `EntityID`）；错误统一用 `src/api/error.ts` 的 `ApiError`。
+   - 后端 `snake_case`、前端 `camelCase`，转换只发生在各插件 `api.ts`；类型对照后端 Controller / VO 手写，`openapi.yaml` 冻结不引入生成。
+   - 新接口函数必须显式写出入参 / 返回类型（`Promise<明确类型>`）；`useRestApi<T>` 的 `create/update/remove` 返回后端回显对象类型，`remove` 为 `Promise<void>`。
+2. **错误与提示（一次操作只提示一次）**
+   - 请求层：拦截器只做契约校验与归一化；**仅 401** 清 token / 跳登录 / `showError` 并标 `notified`；其余错误一律 `reject ApiError`，不弹 toast。
+   - 调用方：写操作走 `useCrudAction().run(task, {error})`；手动 catch 用 `showError(resolveErrorMessage(e, '兜底'))`；已 `notified` 的错误跳过。
+   - 兜底：未捕获的 Promise rejection / 组件异常由 `utils/errorHandler.ts` 提示一次（取消类错误静默）；`showError` 对同文案 800ms 去重（应对存量页面重复 catch）。
+   - 请求取消由 `action(..., {signal})` 透传；取消不提示、不计错误。
+3. **数据获取（useQuery）**
+   - 轮询 / 共享查询走 `useQuery`：传 `key` 写缓存、`fetcher(signal)` 必须透传 signal、默认隐藏暂停且恢复可见立即补一次、卸载自动 abort/stop。
+   - 一次性且不轮询的页面取数仍可保留原生写法（不强制迁移）；P3 迁移页面时优先收敛到 `useQuery` 或 `useDataTable`。
+   - 错误只写入 `error`/错误态，不在 composable 内弹 toast。
+4. **列表与表单三态**
+   - `DataTable`：加载态 `v-loading`、错误态 `ErrorState` + 重试、空态 `#empty` 插槽（`emptyText` 默认「暂无数据」）；页面不再手写空/错/加载占位。
+   - `DataFormDialog`：`saving` 控制保存中按钮态；必填校验由 `fields.required` + `DataTable`/页面提交前检查承担。
+   - 列表取数失败进 `useDataTable.error`，不向全局抛出；本地数据模式无错误态。
+5. **刷新信号 store**
+   - `pendingTasksStore` / `taskPlansStore` 只保存版本号（`pendingTasksVersion` / `taskPlansVersion`），不缓存业务数据。
+   - 触发方：完成 / 取消 / 评分 / 延期 / 复习等写操作成功后调用 `refreshPendingTasks()` / `refreshTaskPlans()`；消费方：`watch(version, () => refresh())` 重新取数（`PendingTaskBadge`、`PendingTask`、`TaskPlan`）。
+6. **`any` 棘轮**
+   - `scripts/check-any-budget.mjs` 预算随 `pnpm lint` 执行，当前 176 行；只减不增，清理后同步下调预算，P3 清零后改为 0。
+
 ---
 
 ## 7. 风险与边界
 
 | 风险 | 应对 |
 |---|---|
-| 开 `strict` 一次性报错过多 | 分三步开启（`noImplicitAny` → `strictNullChecks` → `strict`），每步独立 PR；存量用棘轮门禁，不追求一步到位 |
+| 开 `strict` 一次性报错过多 | 实测 strict 全量仅 3 处错误，已一次开启并修复；此后以 `strict: true` 为基线，禁止回退关闭 |
 | 拆分巨型页面引入行为回归 | 每拆一步一个 commit；关键逻辑先抽 composable 并补单测；人工冒烟覆盖主路径 |
 | 修复"双 toast"改变用户感知 | 只去重、不改变成功/失败提示的文案与时机；单测覆盖 |
 | 重构与性能优化交叉导致难定位 | 性能优化全部放 P4，之前只记录数据不动加载策略 |
@@ -336,30 +364,31 @@
 
 | 项 | 改造前 | P0 后 | P1 后 | P3 后 | P4 后 |
 |---|---|---|---|---|---|
-| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | | | |
-| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | | | |
-| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | | | |
-| 无 `api.ts` 页面插件数 | 5 | 5 | | | |
-| `utils/api.ts` 引用数 | 4 | 4 | | | |
-| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | | | |
-| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | | | |
-| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | | | |
-| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | | | |
-| 单测数量 | 0 | 22（4 个文件） | | | |
-| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | | | |
+| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | | |
+| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | | |
+| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | | |
+| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | | |
+| `utils/api.ts` 引用数 | 4 | 4 | 4 | | |
+| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | | |
+| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | | |
+| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | | |
+| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | | |
+| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | | |
+| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | | |
 
 > 首屏统计口径：`dist/index.html` 中非 Monaco 的 `<script src>`、`modulepreload`、样式链接的 gzip 之和。
 > P0 基线观察（留待 P4 处理）：`echarts-*.js`（gzip 174.7 KB）被 `modulepreload` 提前加载；`index.html` body 无条件加载 `monaco/min/vs/loader.js`；`dist` 中 Monaco 静态资源约 15 MB。
-> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196）。
+> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179）。
 
 ### 8.2 关键文件索引
 
-- 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`
+- 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`
+- 契约与错误：`src/api/types.ts`、`src/api/error.ts`、`src/utils/errorHandler.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
 - 插件骨架：`src/plugins/registry.ts`、`src/plugins/index.ts`、`src/plugins/types.ts`、`src/plugins/echarts/`
-- 请求与状态：`src/utils/request.ts`、`src/utils/api.ts`（退役目标）、`src/utils/message.ts`、`src/composables/useRestApi.ts`、`useDataTable.ts`、`useCrudAction.ts`、`src/utils/pendingTasksStore.ts`、`taskPlansStore.ts`
-- 公共组件：`src/components/DataTable.vue`、`DataFormDialog.vue`、`ReviewDialog.vue`、`MonacoEditor.vue`、`MonacoDiffEditor.vue`、`CenterPreview.vue`、`TerminalFrame.vue`、`PendingTaskBadge.vue`
+- 请求与状态：`src/utils/request.ts`、`src/utils/api.ts`（退役目标）、`src/utils/message.ts`、`src/composables/useRestApi.ts`、`useDataTable.ts`、`useCrudAction.ts`、`useQuery.ts`、`src/utils/pendingTasksStore.ts`、`taskPlansStore.ts`
+- 公共组件：`src/components/DataTable.vue`、`DataFormDialog.vue`、`ErrorState.vue`、`ReviewDialog.vue`、`MonacoEditor.vue`、`MonacoDiffEditor.vue`、`CenterPreview.vue`、`TerminalFrame.vue`、`PendingTaskBadge.vue`
 - 应用级页面：`src/views/Home.vue`、`MobileBoard.vue`、`Search.vue`、`Example.vue`
 - 规范文档：`AGENTS.md`（前端节）、`docs/architecture.md` §5、`docs/MODULE_INDEX.md` §5
 - 部署回归：`scripts/chaos.deploy.ps1`（本专题不主动执行）
@@ -370,5 +399,6 @@
 |---|---|
 | 2026-12-22 | 初版：现状基线、五阶段计划、单插件达标清单与批次划分 |
 | 2026-12-22 | P0 完成：ESLint 10 + vue-tsc + Vitest + ui-ci；类型错误 100→0、lint 错误 23→0；22 条单测；首屏 JS gzip 350.9 KB；`pnpm check` 8.5s 全绿。附带修复类型基线（target/lib→ES2020、skipLibCheck、DataTable/FormField 类型声明、env.d.ts），清理 3 处 console.log；发现 sshconn 测试连接响应读取错位（标注待 P3-1） |
+| 2026-12-22 | P1 完成：新增 `api/types.ts` + `api/error.ts`；`strict: true`（0 错误）；请求层 ApiError 归一化 + 401 单点提示 + AbortSignal，业务错误不再自动弹 toast；`useCrudAction`/`useRestApi` 类型化与单点提示；`useQuery`（缓存/失效/取消/可见性轮询）+ 3 处轮询试点迁移；`DataTable` 三态（ErrorState/加载/空态）+ `useDataTable.error`；全局错误兜底 + 路由级错误占位；any 棘轮（176 行预算）；单测 36 条；`pnpm check` 9.3s 全绿。注意：请求层不再自动弹业务错误，静默 catch 的页面在 P3 迁移时统一补错误态 |
 
 > AI生成

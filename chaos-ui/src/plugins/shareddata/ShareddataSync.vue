@@ -1,20 +1,25 @@
 <script setup lang="ts">
 // 数据共享中心（shareddata）前端界面：状态面板（多 Provider 聚合）+ 消息列表 + 广播表单。
 // 后端接口走 shareddata 4 个业务接口（broadcast / listLatest / status / deleteTopic）。
-import {onMounted, onUnmounted, ref, computed} from 'vue'
+import {ref, computed} from 'vue'
 import {useCrudAction} from '@/composables/useCrudAction'
+import {useQuery} from '@/composables/useQuery'
 import {showWarning, showSuccess, showError} from '@/utils/message'
 import DataTable from '@/components/DataTable.vue'
 import {CRUD_ACTION, type DataTableColumn} from '@/components/dataTable/types'
 import {shareddataApi, type ShareddataStatus, type ProviderStatus} from './api'
 
-const status = ref<ShareddataStatus | null>(null)
+// 状态面板每 5s 轮询：页面隐藏时暂停、恢复可见立即补一次、卸载自动取消（useQuery 统一约定）
+const {data: status} = useQuery<ShareddataStatus>({
+    key: 'shareddata-status',
+    fetcher: (signal) => shareddataApi.status(signal),
+    refetchInterval: 5000,
+})
 // 平铺广播表单
 const topic = ref('broadcast')
 const payload = ref('')
 const {running: sending, run} = useCrudAction()
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
-let timer: number | undefined
 
 // ---- 状态面板聚合 ----
 const providers = computed<[string, ProviderStatus][]>(() => {
@@ -84,23 +89,6 @@ function truncate(text: string, max = 60): string {
     if (!text) return ''
     return text.length > max ? text.slice(0, max) + '…' : text
 }
-
-async function refreshStatus() {
-    try {
-        status.value = await shareddataApi.status()
-    } catch {
-        status.value = null
-    }
-}
-
-onMounted(() => {
-    refreshStatus()
-    timer = window.setInterval(refreshStatus, 5000)
-})
-
-onUnmounted(() => {
-    if (timer) window.clearInterval(timer)
-})
 
 // 广播：走 shareddataApi.broadcast → POST /api/v1/shareddata/broadcast
 async function doBroadcast() {
