@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/httpclient"
 	renv "chaos-go/internal/framework/resp"
@@ -22,7 +23,7 @@ func GetDeepSeekBalance(c *web.Context) {
 	}
 	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, deepseekBalanceURL, nil)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "创建请求失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	req.Header.Set("Accept", "application/json")
@@ -30,13 +31,13 @@ func GetDeepSeekBalance(c *web.Context) {
 	client := httpclient.New(0)
 	resp, err := client.Do(req)
 	if err != nil {
-		renv.Error(c, http.StatusBadGateway, "请求 DeepSeek 失败: "+err.Error())
+		httpx.UpstreamError(c, err)
 		return
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "读取响应失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	if resp.StatusCode != http.StatusOK {

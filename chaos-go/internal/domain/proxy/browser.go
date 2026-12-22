@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/pagination"
@@ -47,7 +48,7 @@ func GetBrowserHistories(c *web.Context) {
 	var histories []BrowserHistory
 	total, err := pagination.Paginate(base, &histories, q)
 	if err != nil {
-		renv.Error(c, 500, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 
@@ -72,7 +73,7 @@ func SaveBrowserHistory(c *web.Context) {
 	}
 	res := config.GetDB().Debug().Clauses(clause.OnConflict{UpdateAll: true}).Create(&histories)
 	if err := res.Error; err != nil {
-		renv.Error(c, 500, "数据库写入失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, nil)
@@ -105,7 +106,7 @@ func SaveBrowserHistoryVisits(c *web.Context) {
 	}
 	res := config.GetDB().Clauses(clause.OnConflict{UpdateAll: true}).Create(&uniqueList)
 	if err := res.Error; err != nil {
-		renv.Error(c, 500, "数据库写入失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, nil)

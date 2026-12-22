@@ -23,6 +23,10 @@ type Opts[T any] struct {
 
 	Sortable []string
 
+	// Filterable 允许 list 的 filter 使用的列名（snake_case）；
+	// 未配置时按模型列推导，未在白名单中的列一律拒绝。
+	Filterable []string
+
 	Protected []string
 
 	// DefaultOrder 前端未传 sort 参数时的兜底排序，格式同 SQL ORDER BY（如 "sort_order ASC, id ASC"）。

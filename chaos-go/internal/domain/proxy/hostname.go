@@ -1,8 +1,8 @@
 package proxy
 
 import (
+	"chaos-go/internal/framework/httpx"
 	renv "chaos-go/internal/framework/resp"
-	"net/http"
 	"os"
 	"os/user"
 	"strings"
@@ -13,7 +13,7 @@ import (
 func GetHostname(c *web.Context) {
 	host, err := os.Hostname()
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "获取主机名失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	username := ""

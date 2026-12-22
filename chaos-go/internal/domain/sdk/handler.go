@@ -17,7 +17,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/list", func(c *web.Context) {
 		result, err := SdkVersions()
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		renv.Success(c, result)
@@ -56,7 +56,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/listSources", func(c *web.Context) {
 		srcs, err := ListSdkSources()
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		renv.Success(c, srcs)

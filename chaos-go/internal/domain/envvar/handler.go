@@ -1,6 +1,7 @@
 package envvar
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -22,7 +23,7 @@ func RegisterV1(rg *web.RouterGroup) {
 		}
 		resp, err := Load(req.Scope)
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		renv.Success(c, resp)
@@ -41,7 +42,7 @@ func RegisterV1(rg *web.RouterGroup) {
 		warnings, err := ApplyPatch(&req)
 		slog.Info("[envvar] PATCH /env-variables/patch 端到端耗时", "ms", time.Since(t0).Milliseconds(), "hasErr", err != nil)
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		logWarnings("局部更新环境变量", warnings)
@@ -55,7 +56,7 @@ func RegisterV1(rg *web.RouterGroup) {
 		}
 		warnings, err := ReplaceAll(&req)
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		logWarnings("整体替换环境变量", warnings)
@@ -64,7 +65,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/sync", func(c *web.Context) {
 		warnings, err := Sync()
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		logWarnings("同步环境变量", warnings)
@@ -84,7 +85,7 @@ func RegisterV1(rg *web.RouterGroup) {
 				renv.Error(c, http.StatusNotFound, "快照不存在")
 				return
 			}
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		renv.Success(c, detail)

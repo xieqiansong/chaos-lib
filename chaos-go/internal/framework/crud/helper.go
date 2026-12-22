@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync"
 
 	"chaos-go/internal/framework/envelope"
 	renv "chaos-go/internal/framework/resp"
 	"chaos-go/internal/framework/web"
+	"gorm.io/gorm/schema"
 )
 
 func firstElem(v any) any {
@@ -47,4 +49,28 @@ func camelToSnake(s string) string {
 		out = append(out, r)
 	}
 	return strings.ToLower(string(out))
+}
+
+// buildFilterable 生成 filter 列名白名单：显式配置优先，否则从 T 的 GORM 模型列推导。
+// 白名单只来自代码定义，不受客户端输入影响，从而防止列名拼接注入。
+func buildFilterable[T any](explicit []string) map[string]struct{} {
+	out := make(map[string]struct{})
+	if len(explicit) > 0 {
+		for _, col := range explicit {
+			if col = strings.ToLower(camelToSnake(strings.TrimSpace(col))); col != "" {
+				out[col] = struct{}{}
+			}
+		}
+		return out
+	}
+	s, err := schema.Parse(new(T), &sync.Map{}, schema.NamingStrategy{})
+	if err != nil {
+		return out
+	}
+	for _, f := range s.Fields {
+		if f.DBName != "" {
+			out[strings.ToLower(f.DBName)] = struct{}{}
+		}
+	}
+	return out
 }

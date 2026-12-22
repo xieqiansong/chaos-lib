@@ -28,10 +28,10 @@ db:
   # sqlite 模式下的数据库文件路径（相对程序运行目录，目录会自动创建）
   path: "data/chaos.db"
 
-# pprof 性能分析
+# pprof 性能分析（默认仅监听本机回环地址；监听非回环地址会输出告警）
 pprof:
   enabled: false
-  host: "localhost"
+  host: "127.0.0.1"
   port: 6060
 
 # 日志（按天自动轮转，文件名形如 logs/app-2026-12-09.log）

@@ -24,7 +24,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/list", func(c *web.Context) {
 		items, err := ListFilesWithSnapshot()
 		if err != nil {
-			renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+			httpx.InternalError(c, err)
 			return
 		}
 		renv.Success(c, items)
@@ -160,7 +160,7 @@ func quickEditErr(c *web.Context, err error) {
 		errors.Is(err, ErrInvalidPath), errors.Is(err, ErrContentTooLarge):
 		renv.Error(c, http.StatusBadRequest, err.Error())
 	default:
-		renv.Error(c, http.StatusInternalServerError, err.Error())
+		httpx.InternalError(c, err)
 	}
 }
 

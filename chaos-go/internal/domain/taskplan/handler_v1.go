@@ -211,7 +211,7 @@ func aiReviewScoreV1(c *web.Context) {
 			renv.Error(c, http.StatusBadRequest, err.Error())
 			return
 		}
-		renv.Error(c, http.StatusBadGateway, err.Error())
+		httpx.UpstreamError(c, err)
 		return
 	}
 	renv.Success(c, score)

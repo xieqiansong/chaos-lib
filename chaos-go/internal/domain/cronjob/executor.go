@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"chaos-go/internal/framework/config"
@@ -43,7 +44,14 @@ func truncate(s string, max int) string {
 	return s[:max] + fmt.Sprintf("\n... (截断，总长 %d 字符)", len(s))
 }
 
+var runningJobs sync.Map
+
 func ExecuteJob(job *CronJob) (*CronJobRun, error) {
+	if _, loaded := runningJobs.LoadOrStore(job.ID, struct{}{}); loaded {
+		return nil, ErrJobRunning
+	}
+	defer runningJobs.Delete(job.ID)
+
 	started := time.Now()
 	output, errMsg, success := runAction(job)
 	finished := time.Now()

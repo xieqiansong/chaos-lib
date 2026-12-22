@@ -50,6 +50,10 @@ func Run(webFS fs.FS) error {
 	config.InitLog()
 	slog.Info("日志初始化完成")
 
+	if cfg.Auth.EffectiveToken() == "" {
+		slog.Warn("接口鉴权未启用：auth.token 与 CHAOS_API_TOKEN 均为空")
+	}
+
 	db := config.GetDB()
 	if db == nil {
 		slog.Error("数据库连接失败，跳过自动迁移（依赖数据库的接口将报错）")
@@ -123,6 +127,9 @@ func setupPprof(cfg *config.PprofConfig) {
 	if !cfg.Enabled {
 		slog.Info("Pprof 已禁用")
 		return
+	}
+	if !cfg.IsLoopback() {
+		slog.Warn("Pprof 监听非回环地址，存在信息暴露风险", "addr", cfg.GetAddress())
 	}
 
 	go func() {

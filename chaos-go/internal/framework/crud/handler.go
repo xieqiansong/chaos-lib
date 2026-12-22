@@ -16,7 +16,8 @@ import (
 )
 
 type handler[T any] struct {
-	opts Opts[T]
+	opts       Opts[T]
+	filterable map[string]struct{}
 }
 
 func (h *handler[T]) sortable(field string) bool {
@@ -61,7 +62,7 @@ type listMeta struct {
 }
 
 func RegisterActions[T any](rg *web.RouterGroup, prefix string, opts Opts[T], toggle *ToggleOpts) *web.RouterGroup {
-	h := &handler[T]{opts: opts}
+	h := &handler[T]{opts: opts, filterable: buildFilterable[T](opts.Filterable)}
 	g := rg.Group("/" + prefix)
 	if opts.V1ListHandler != nil {
 
@@ -121,9 +122,15 @@ func (h *handler[T]) listAction(c *web.Context) {
 		}
 	}
 	for k, v := range meta.Filter {
-		if v != nil {
-			base = base.Where(k+" = ?", v)
+		if v == nil {
+			continue
 		}
+		col := strings.ToLower(camelToSnake(strings.TrimSpace(k)))
+		if _, ok := h.filterable[col]; !ok {
+			fail(c, http.StatusBadRequest, "不支持的过滤字段: "+k)
+			return
+		}
+		base = base.Where(col+" = ?", v)
 	}
 	if sf := meta.Sort; sf != "" && h.sortable(sf) {
 		dir := "ASC"

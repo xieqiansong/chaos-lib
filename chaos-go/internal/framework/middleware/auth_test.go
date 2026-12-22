@@ -62,3 +62,23 @@ func TestAuthMiddleware(t *testing.T) {
 		t.Fatalf("被禁 action 应返回 40300，得到 %v", rec.Body.String())
 	}
 }
+
+func TestAuthMiddlewareDisabledWithoutToken(t *testing.T) {
+	t.Setenv("CHAOS_API_TOKEN", "")
+	t.Setenv("CHAOS_API_DENY_ACTIONS", "")
+
+	r := web.NewRouter()
+	g := r.Group("/api/v1")
+	g.Use(AuthMiddleware())
+	ran := false
+	g.POST("/demo/get", func(c *web.Context) {
+		ran = true
+		c.JSON(http.StatusOK, map[string]int{"code": 0})
+	})
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/demo/get", nil))
+	if !ran {
+		t.Fatalf("未配置 token 时应放行请求（启动时输出告警），得到 %s", rec.Body.String())
+	}
+}

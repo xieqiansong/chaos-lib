@@ -1,6 +1,7 @@
 package dbmonitor
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"errors"
 	"net/http"
 
@@ -50,7 +51,7 @@ func listTablesV1(c *web.Context) {
 	}
 	items, total, err := ListTableStats(m.Name, m.Sort, m.Order, q)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, pagination.New(items, total, q))
@@ -72,7 +73,7 @@ func getTableV1(c *web.Context) {
 		case errors.Is(err, ErrTableNotFound):
 			renv.Error(c, http.StatusNotFound, "表不存在")
 		default:
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 		}
 		return
 	}
@@ -82,7 +83,7 @@ func getTableV1(c *web.Context) {
 func GetOverview(c *web.Context) {
 	ov, err := Overview()
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, ov)
@@ -92,7 +93,7 @@ func ListTables(c *web.Context) {
 	q := pagination.Parse(c)
 	items, total, err := ListTableStats(c.Query("name"), c.Query("sort"), c.Query("order"), q)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, pagination.New(items, total, q))
@@ -107,7 +108,7 @@ func GetTableDetail(c *web.Context) {
 		case errors.Is(err, ErrTableNotFound):
 			renv.Error(c, http.StatusNotFound, "表不存在")
 		default:
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 		}
 		return
 	}

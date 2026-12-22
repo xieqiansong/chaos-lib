@@ -35,7 +35,7 @@
 #### pprof - 性能分析
 
 - `pprof.enabled` - 是否启用 pprof（默认：`false`）
-- `pprof.host` / `pprof.port` - pprof 地址（默认：`localhost:6060`）
+- `pprof.host` / `pprof.port` - pprof 地址（默认：`127.0.0.1:6060`；监听非回环地址时启动会输出告警）
 
 #### log - 日志配置
 

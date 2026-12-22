@@ -21,7 +21,7 @@ func GetTaskDailyStats(c *web.Context) {
 	}
 	points, err := DailyStats(days)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, points)
@@ -35,7 +35,7 @@ func GetTaskActiveStats(c *web.Context) {
 	}
 	points, err := ActiveStats(start, end)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, points)

@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/datacache"
 	"chaos-go/internal/framework/envelope"
@@ -111,7 +112,7 @@ func SaveBookmarks(c *web.Context) {
 		return nil
 	})
 	if err != nil {
-		renv.Error(c, 500, "数据库写入失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 
@@ -170,7 +171,7 @@ func GetFrequentBookmarks(c *web.Context) {
 	var items []FrequentBookmark
 	total, err := pagination.Paginate(base, &items, q)
 	if err != nil {
-		renv.Error(c, 500, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 
@@ -260,7 +261,7 @@ func GetStaleBookmarks(c *web.Context) {
 	}
 	var rows []staleBookmarkRow
 	if err := base.Scan(&rows).Error; err != nil {
-		renv.Error(c, 500, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 
@@ -271,7 +272,7 @@ func GetStaleBookmarks(c *web.Context) {
 	}
 	var all []Bookmark
 	if err := allDB.Find(&all).Error; err != nil {
-		renv.Error(c, 500, "查询书签失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	byNodeID := make(map[string]Bookmark, len(all))
@@ -321,7 +322,7 @@ func GetBookmarkTree(c *web.Context) {
 	}
 	var flat []Bookmark
 	if err := db.Order("sort_index ASC").Find(&flat).Error; err != nil {
-		renv.Error(c, 500, "查询书签失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 

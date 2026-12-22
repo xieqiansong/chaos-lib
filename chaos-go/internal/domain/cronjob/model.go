@@ -9,6 +9,8 @@ import (
 
 var ErrJobNotFound = errors.New("cronjob: 定时任务不存在")
 
+var ErrJobRunning = errors.New("cronjob: 任务正在执行中")
+
 var ErrDBUnavailable = errors.New("cronjob: database unavailable")
 
 type ActionType string

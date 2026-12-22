@@ -116,7 +116,7 @@ pnpm build      # 构建到 dist/
 | `db.type` | 数据库类型：`postgres` / `sqlite` | `postgres` |
 | `db.host` / `db.port` / `db.user` / `db.password` / `db.name` / `db.sslmode` | PostgreSQL 连接（type=postgres 时生效） | `localhost` / `5432` / `postgres` / - / `chaos` / `disable` |
 | `db.path` | SQLite 文件路径（type=sqlite 时生效） | `data/chaos.db` |
-| `pprof.enabled` / `pprof.host` / `pprof.port` | 性能分析开关与地址 | `false` / `localhost` / `6060` |
+| `pprof.enabled` / `pprof.host` / `pprof.port` | 性能分析开关与地址 | `false` / `127.0.0.1` / `6060` |
 | `log.level` | 日志级别 | `info` |
 | `log.file_path` / `log.to_file` / `log.to_console` | 日志文件基础路径与输出开关（文件名自动追加 `-YYYY-MM-DD`） | `logs/app.log` / `true` / `true` |
 | `log.retention_days` | 日志保留天数（`0` 或负数不清理） | `15` |
@@ -221,3 +221,5 @@ chaos-lib/
 ## License
 
 [MIT](LICENSE)
+
+> AI生成

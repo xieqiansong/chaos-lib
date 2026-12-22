@@ -1,6 +1,7 @@
 package project
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"errors"
 	"net/http"
 	"strconv"
@@ -56,7 +57,7 @@ func listProjects(c *web.Context) {
 			renv.Error(c, http.StatusNotFound, "项目组不存在")
 			return
 		}
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 
@@ -94,7 +95,7 @@ func projectMoveV1(c *web.Context) {
 		case errors.Is(err, ErrInvalidPath):
 			renv.Error(c, http.StatusBadRequest, err.Error())
 		default:
-			renv.Error(c, http.StatusInternalServerError, err.Error())
+			httpx.InternalError(c, err)
 		}
 		return
 	}
@@ -111,7 +112,7 @@ func projectAccessV1(c *web.Context) {
 			renv.Error(c, http.StatusNotFound, "项目不存在")
 			return
 		}
-		renv.Error(c, http.StatusInternalServerError, "更新访问时间失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, nil)

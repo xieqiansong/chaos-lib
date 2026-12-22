@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -113,6 +115,16 @@ type PprofConfig struct {
 	Enabled bool   `yaml:"enabled"`
 	Host    string `yaml:"host"`
 	Port    int    `yaml:"port"`
+}
+
+// IsLoopback 判断 pprof 监听地址是否仅本机回环（未配置时按 127.0.0.1 处理）。
+func (c *PprofConfig) IsLoopback() bool {
+	host := strings.TrimSpace(c.Host)
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	return ip != nil && ip.IsLoopback()
 }
 
 type SupabaseConfig struct {
@@ -272,7 +284,7 @@ func defaultConfig() *AppConfig {
 	return &AppConfig{
 		Server:   ServerConfig{Host: "0.0.0.0", Port: 8080},
 		Database: DatabaseConfig{Type: "postgres", Host: "localhost", Port: 5432, User: "postgres", DBName: "chaos", SSLMode: "disable", Path: "chaos.db"},
-		Pprof:    PprofConfig{Host: "localhost", Port: 6060},
+		Pprof:    PprofConfig{Host: "127.0.0.1", Port: 6060},
 		Supabase: SupabaseConfig{Schema: "public", TimeoutSec: 15},
 		Log:      LogConfig{Level: "info", FilePath: "logs/app.log", RetentionDays: 15},
 		Feature:  FeatureConfig{FileLink: true},
@@ -352,7 +364,15 @@ func (c *ServerConfig) GetAddress() string {
 }
 
 func (c *PprofConfig) GetAddress() string {
-	return fmt.Sprintf("%s:%d", c.Host, c.Port)
+	host := strings.TrimSpace(c.Host)
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	port := c.Port
+	if port <= 0 {
+		port = 6060
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 func InitLog() {

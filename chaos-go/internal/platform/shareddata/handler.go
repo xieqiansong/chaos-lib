@@ -1,6 +1,7 @@
 package shareddata
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"context"
 	"net/http"
 
@@ -54,7 +55,7 @@ func handlerBroadcast(c *web.Context) {
 
 	rec, err := s.Broadcast(context.Background(), req.Topic, req.Payload)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "广播失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, toDTO(*rec, s.NodeID()))
@@ -85,7 +86,7 @@ func handlerWebhookIn(c *web.Context) {
 
 	rec, err := s.Ingest(context.Background(), req.Topic, req.Payload, req.NodeID, req.MsgID)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "入站失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, toDTO(*rec, s.NodeID()))
@@ -108,7 +109,7 @@ func handlerListLatest(c *web.Context) {
 
 	msgs, err := s.ListLatestPerChannel(req.Prefix)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, toDTOs(msgs, s.NodeID()))
@@ -153,7 +154,7 @@ func handlerDeleteTopic(c *web.Context) {
 
 	deleted, err := s.SoftDeleteTopic(req.Topic)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "删除失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, map[string]any{"Topic": req.Topic, "Deleted": deleted})

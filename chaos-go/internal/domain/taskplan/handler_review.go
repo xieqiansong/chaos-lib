@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"chaos-go/internal/framework/httpx"
 	"errors"
 	"net/http"
 
@@ -21,7 +22,7 @@ func GetTaskPlanRaw(c *web.Context) {
 			renv.Error(c, http.StatusNotFound, err.Error())
 			return
 		}
-		renv.Error(c, http.StatusBadGateway, err.Error())
+		httpx.UpstreamError(c, err)
 		return
 	}
 	renv.Success(c, raw)

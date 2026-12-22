@@ -62,3 +62,15 @@ func TestServerRequestTimeoutDefault(t *testing.T) {
 		t.Fatalf("配置超时应为 5s，得到 %v", d)
 	}
 }
+
+func TestPprofDefaultsLoopback(t *testing.T) {
+	if got := (&config.PprofConfig{}).GetAddress(); got != "127.0.0.1:6060" {
+		t.Fatalf("pprof 默认地址应为 127.0.0.1:6060，得到 %q", got)
+	}
+	if !(&config.PprofConfig{}).IsLoopback() || !(&config.PprofConfig{Host: "localhost"}).IsLoopback() || !(&config.PprofConfig{Host: "::1"}).IsLoopback() {
+		t.Fatalf("回环地址判断不正确")
+	}
+	if (&config.PprofConfig{Host: "0.0.0.0"}).IsLoopback() || (&config.PprofConfig{Host: "192.168.1.10"}).IsLoopback() {
+		t.Fatalf("非回环地址不应判为 loopback")
+	}
+}

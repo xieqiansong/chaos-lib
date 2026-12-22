@@ -15,6 +15,7 @@ import (
 
 var jobErrRules = []httpx.ErrRule{
 	{Err: ErrJobNotFound, Status: http.StatusNotFound, Msg: "定时任务不存在"},
+	{Err: ErrJobRunning, Status: http.StatusConflict, Msg: "任务正在执行中，请稍后再试"},
 }
 
 var cronJobOpts = crud.Opts[CronJob]{
@@ -89,7 +90,7 @@ func runsV1(c *web.Context) {
 	}
 	list, total, err := FindRuns(req.ID, q)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, pagination.New(list, total, q))

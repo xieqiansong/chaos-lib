@@ -31,7 +31,7 @@ func CreateTaskPlan(c *web.Context) {
 func ListTaskPlans(c *web.Context) {
 	plans, err := ListPlans(c.Query("planType"), c.Query("status"))
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, plans)
@@ -40,7 +40,7 @@ func ListTaskPlans(c *web.Context) {
 func GetTaskPlanTree(c *web.Context) {
 	tree, err := PlanTree(c.Query("search"))
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, tree)
@@ -216,7 +216,7 @@ func GetPendingTasks(c *web.Context) {
 
 	result, total, err := QueryPendingTasks(now, early, planID, name, lastReviewDaysAgo, c.Query("sort"), c.Query("order"), q)
 	if err != nil {
-		renv.Error(c, http.StatusInternalServerError, "查询失败: "+err.Error())
+		httpx.InternalError(c, err)
 		return
 	}
 	renv.Success(c, pagination.New(result, total, q))
