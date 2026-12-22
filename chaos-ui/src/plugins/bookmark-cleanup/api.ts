@@ -21,14 +21,30 @@ export interface StaleBookmarkApi {
     fetch: (days: number) => (params: DataTableApiParams) => Promise<{rows: StaleBookmark[]; total: number}>
 }
 
+/** 本浏览器设备 id（扩展侧持久生成）；旧版扩展不支持该指令时返回空。 */
+let cachedDeviceId: string | null = null
+
+async function getExtensionDeviceId(): Promise<string> {
+    if (cachedDeviceId !== null) return cachedDeviceId
+    try {
+        const res = await sendExtensionCommand<{deviceId: string}>({type: 'bookmarks:deviceId'})
+        cachedDeviceId = res?.deviceId || ''
+    } catch {
+        cachedDeviceId = '' // 旧版扩展：不带 device，由后端按最近同步设备兜底
+    }
+    return cachedDeviceId
+}
+
 export const staleBookmarkApi: StaleBookmarkApi = {
     fetch(days: number) {
-        return (params: DataTableApiParams) => {
+        return async (params: DataTableApiParams) => {
             const meta: Record<string, any> = {
                 page: params.page,
                 page_size: params.pageSize,
                 days,
             }
+            const device = await getExtensionDeviceId()
+            if (device) meta.device = device
             const search = params.search?.title || params.search?.url
             if (search) meta.search = search
             return action<any>('proxy', 'bookmarks/stale', {}, meta).then((res: any) => ({

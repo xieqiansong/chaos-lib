@@ -2,12 +2,15 @@ package proxy
 
 import (
 	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/datacache"
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/pagination"
 	renv "chaos-go/internal/framework/resp"
 	"chaos-go/internal/framework/web"
+	"log/slog"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -22,14 +25,19 @@ func ilikeOp(db *gorm.DB) string {
 	return "LIKE"
 }
 
+// Bookmark 与业务返回的 id 语义区分：
+//  - ID：设备维度的复合主键 "<device>:<节点id>"，避免多浏览器原生 id 冲突互相覆盖；
+//  - NodeID：浏览器原生书签节点 id，返回给前端做 move/remove 等扩展操作。
 type Bookmark struct {
-	ID        string `gorm:"primaryKey"`
-	ParentID  string ``
-	Title     string ``
-	URL       string ``
-	IsFolder  bool   ``
-	SortIndex int    ``
-	DateAdded int64  ``
+	ID        string `gorm:"primaryKey;size:128"` // "<device>:<节点id>"
+	Device    string `gorm:"index;size:64"`
+	NodeID    string
+	ParentID  string
+	Title     string
+	URL       string
+	IsFolder  bool
+	SortIndex int
+	DateAdded int64
 }
 
 type FrequentBookmark struct {
@@ -51,7 +59,21 @@ type BookmarkNode struct {
 	Children  []*BookmarkNode `json:"children,omitempty"`
 }
 
+type saveBookmarksMeta struct {
+	Device string `json:"device"`
+}
+
+// SaveBookmarks 按设备全量替换：同一设备的书签树在事务内先删后插，
+// 浏览器里已删除/重建的节点不再残留为僵尸数据；同时清理历史无设备维度的旧数据。
 func SaveBookmarks(c *web.Context) {
+	var meta saveBookmarksMeta
+	envelope.GetMeta(c, &meta)
+	device := strings.TrimSpace(meta.Device)
+	if device == "" {
+		renv.Error(c, 400, "缺少 device 元数据，请升级浏览器扩展后再同步书签")
+		return
+	}
+
 	var items []Bookmark
 	if err := envelope.Bind(c, &items); err != nil {
 		renv.Error(c, 400, err.Error())
@@ -61,24 +83,82 @@ func SaveBookmarks(c *web.Context) {
 		renv.Error(c, 400, "数组不能为空")
 		return
 	}
-	res := config.GetDB().Clauses(clause.OnConflict{UpdateAll: true}).Create(&items)
-	if err := res.Error; err != nil {
+
+	// 入库前归一化：合成设备维度主键，NodeID 保留浏览器原生 id。
+	for i := range items {
+		it := &items[i]
+		it.Device = device
+		it.NodeID = it.ID
+		it.ID = device + ":" + it.NodeID
+	}
+
+	err := config.GetDB().Transaction(func(tx *gorm.DB) error {
+		// 清理本设备旧数据，顺带一次性清理历史无设备维度的旧数据（device=''）。
+		if err := tx.Where("device = ? OR device = ?", device, "").Delete(&Bookmark{}).Error; err != nil {
+			return err
+		}
+		// 保留旧实现分批写入习惯，避免 SQLite 参数上限。
+		const batch = 256
+		for i := 0; i < len(items); i += batch {
+			end := i + batch
+			if end > len(items) {
+				end = len(items)
+			}
+			if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(items[i:end]).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		renv.Error(c, 500, "数据库写入失败: "+err.Error())
 		return
 	}
+
+	saveLastDevice(device)
 	renv.Success(c, nil)
+}
+
+const bookmarksDeviceCategory = "proxy.bookmarks"
+const bookmarksLastDeviceKey = "lastDevice"
+
+// saveLastDevice 记录最近一次同步书签的设备，供无 device 入参的查询兜底。
+func saveLastDevice(device string) {
+	if prev, err := datacache.Get(bookmarksDeviceCategory, bookmarksLastDeviceKey); err == nil && prev != nil && string(prev.Value) == device {
+		return
+	}
+	if err := datacache.Set(bookmarksDeviceCategory, bookmarksLastDeviceKey, []byte(device), "text", "none", nil); err != nil {
+		slog.Warn("记录 lastDevice 失败", "err", err)
+	}
+}
+
+// resolveDevice 优先取显式传入的 device（meta 已转 query），否则用最近同步的设备。
+func resolveDevice(c *web.Context) string {
+	if d := strings.TrimSpace(c.Query("device")); d != "" {
+		return d
+	}
+	if row, err := datacache.Get(bookmarksDeviceCategory, bookmarksLastDeviceKey); err == nil && row != nil {
+		if d := strings.TrimSpace(string(row.Value)); d != "" {
+			return d
+		}
+	}
+	return ""
 }
 
 func GetFrequentBookmarks(c *web.Context) {
 	q := pagination.Parse(c)
 	search := c.Query("search")
+	device := resolveDevice(c)
 
 	base := config.GetDB().
 		Table("bookmarks b").
-		Select("MAX(b.id) AS id, MAX(b.title) AS title, b.url AS url, h.visit_count AS visit_count, h.last_visit_time AS last_visit_time").
+		Select("MAX(b.node_id) AS id, MAX(b.title) AS title, b.url AS url, h.visit_count AS visit_count, h.last_visit_time AS last_visit_time").
 		Joins("JOIN browser_histories h ON b.url = h.url").
-		Where("b.url <> '' AND h.visit_count > 0").
+		Where("b.url <> '' AND b.node_id <> '' AND h.visit_count > 0").
 		Group("b.url, h.visit_count, h.last_visit_time")
+	if device != "" {
+		base = base.Where("b.device = ?", device)
+	}
 
 	if search != "" {
 		like := "%" + search + "%"
@@ -129,12 +209,13 @@ func chromeMillisToTime(ms int64) time.Time {
 	return time.UnixMilli(ms)
 }
 
-func isUnderArchive(id string, byID map[string]Bookmark) bool {
+// isUnderArchive 判断节点是否已在「归档」目录树内（同设备目录链上行追溯）。
+func isUnderArchive(nodeID string, byNodeID map[string]Bookmark) bool {
 	seen := make(map[string]bool)
-	cur := id
+	cur := nodeID
 	for cur != "" && !seen[cur] {
 		seen[cur] = true
-		n, ok := byID[cur]
+		n, ok := byNodeID[cur]
 		if !ok {
 			return false
 		}
@@ -152,6 +233,7 @@ const archiveRootTitle = "归档"
 func GetStaleBookmarks(c *web.Context) {
 	q := pagination.Parse(c)
 	search := c.Query("search")
+	device := resolveDevice(c)
 
 	days := 90
 	if raw := c.Query("days"); raw != "" {
@@ -164,10 +246,13 @@ func GetStaleBookmarks(c *web.Context) {
 	// 两个时间都早于阈值，等价于 max(两者) 早于阈值；LEFT JOIN 兼容无历史记录的书签。
 	base := config.GetDB().
 		Table("bookmarks b").
-		Select("b.id AS id, b.parent_id AS parent_id, b.title AS title, b.url AS url, b.date_added AS date_added, COALESCE(h.last_visit_time, 0) AS last_visit_time, COALESCE(h.visit_count, 0) AS visit_count").
+		Select("b.node_id AS id, b.parent_id AS parent_id, b.title AS title, b.url AS url, b.date_added AS date_added, COALESCE(h.last_visit_time, 0) AS last_visit_time, COALESCE(h.visit_count, 0) AS visit_count").
 		Joins("LEFT JOIN browser_histories h ON b.url = h.url").
-		Where("b.url <> ''").
+		Where("b.url <> '' AND b.node_id <> ''").
 		Where("b.date_added < ? AND COALESCE(h.last_visit_time, 0) < ?", cutoff, cutoff)
+	if device != "" {
+		base = base.Where("b.device = ?", device)
+	}
 	if search != "" {
 		like := "%" + search + "%"
 		op := ilikeOp(config.GetDB())
@@ -179,20 +264,24 @@ func GetStaleBookmarks(c *web.Context) {
 		return
 	}
 
-	// 书签目录映射：用于排除已经在「归档」目录树里的节点。
+	// 书签目录映射（限定同设备）：用于排除已经在「归档」目录树里的节点，按原生节点 id 索引。
+	allDB := config.GetDB()
+	if device != "" {
+		allDB = allDB.Where("device = ?", device)
+	}
 	var all []Bookmark
-	if err := config.GetDB().Find(&all).Error; err != nil {
+	if err := allDB.Find(&all).Error; err != nil {
 		renv.Error(c, 500, "查询书签失败: "+err.Error())
 		return
 	}
-	byID := make(map[string]Bookmark, len(all))
+	byNodeID := make(map[string]Bookmark, len(all))
 	for _, b := range all {
-		byID[b.ID] = b
+		byNodeID[b.NodeID] = b
 	}
 
 	items := make([]StaleBookmark, 0, len(rows))
 	for _, r := range rows {
-		if isUnderArchive(r.ID, byID) {
+		if isUnderArchive(r.ID, byNodeID) {
 			continue
 		}
 		last := int64(r.LastVisitTime)
@@ -225,17 +314,23 @@ func GetStaleBookmarks(c *web.Context) {
 }
 
 func GetBookmarkTree(c *web.Context) {
+	device := resolveDevice(c)
+	db := config.GetDB()
+	if device != "" {
+		db = db.Where("device = ?", device)
+	}
 	var flat []Bookmark
-	if err := config.GetDB().Order("sort_index ASC").Find(&flat).Error; err != nil {
+	if err := db.Order("sort_index ASC").Find(&flat).Error; err != nil {
 		renv.Error(c, 500, "查询书签失败: "+err.Error())
 		return
 	}
 
+	// 按 NodeID（浏览器原生 id）建树，保证前端拿到的 id 可直接用于扩展操作。
 	nodeMap := make(map[string]*BookmarkNode, len(flat))
 	for i := range flat {
 		b := &flat[i]
-		nodeMap[b.ID] = &BookmarkNode{
-			ID:        b.ID,
+		nodeMap[b.NodeID] = &BookmarkNode{
+			ID:        b.NodeID,
 			ParentID:  b.ParentID,
 			Title:     b.Title,
 			URL:       b.URL,

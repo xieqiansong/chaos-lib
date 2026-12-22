@@ -1,7 +1,7 @@
 // @ts-ignore
 import browser from "webextension-polyfill";
 import {saveBrowserHistoryRecently, saveBrowserHistoryInstant} from "./background/browser-history-backup";
-import {saveBookmarks} from "@/entrypoints/background/bookmark-backup";
+import {getDeviceId, saveBookmarks} from "@/entrypoints/background/bookmark-backup";
 import {action} from "@/utils/request";
 
 // 诊断埋点：把 alarm 触发/结果写入 storage，避免 SW 被杀后错误丢失、无法排查。
@@ -152,6 +152,12 @@ async function handleCommand(cmd: any): Promise<any> {
                 }
                 const node = await browser.bookmarks.move(String(targetId), destination)
                 result = {...result, type: "bookmarks:moved", echo: node};
+                break;
+            }
+            case "bookmarks:deviceId": {
+                // 供 chaos-ui 页面查询当前设备 id，使书签列表限定本设备，避免多浏览器数据互相污染。
+                const deviceId = await getDeviceId();
+                result = {...result, type: "bookmarks:deviceId", echo: {deviceId}};
                 break;
             }
             case "bookmarks:sync": {

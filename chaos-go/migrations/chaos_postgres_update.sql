@@ -12,3 +12,9 @@ ALTER TABLE service_registry ADD COLUMN IF NOT EXISTS expose_mode varchar(16) NO
 -- 2026-12-10 服务注册拆分「服务节点（地址）」与「暴露节点（node_id）」
 ALTER TABLE service_registry ADD COLUMN IF NOT EXISTS exposure_node varchar(64) NOT NULL DEFAULT '';
 UPDATE service_registry SET exposure_node = provider_node WHERE expose_mode = 'remote' AND exposure_node = '';
+
+-- 2026-12-21 书签同步改为按设备全量替换：主键语义变为 "<device>:<节点id>"，新增 device 与 node_id 列；
+-- 存量数据（device=''）会在扩展新版本首次同步时整体清理重建，无需手动迁移数据。
+ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS device varchar(64) NOT NULL DEFAULT '';
+ALTER TABLE bookmarks ADD COLUMN IF NOT EXISTS node_id varchar(64) NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_bookmarks_device ON bookmarks(device);

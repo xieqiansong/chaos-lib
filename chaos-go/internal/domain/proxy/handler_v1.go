@@ -23,7 +23,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	bh.POST("/saveVisits", SaveBrowserHistoryVisits)
 
 	bm := g.Group("/bookmarks")
-	bm.POST("/getTree", GetBookmarkTree)
+	bm.POST("/getTree", func(c *web.Context) { metaToQuery(c); GetBookmarkTree(c) })
 	bm.POST("/frequent", func(c *web.Context) { metaToQuery(c); GetFrequentBookmarks(c) })
 	bm.POST("/stale", func(c *web.Context) { metaToQuery(c); GetStaleBookmarks(c) })
 	bm.POST("/save", SaveBookmarks)
