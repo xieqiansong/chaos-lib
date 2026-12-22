@@ -1,3 +1,5 @@
+// Package dashboard 仅作为元数据空壳插件登记，用于插件清单/前端入口展示。
+// 看板统计接口分别落在 internal/domain/taskplan（统计接口）等模块中，本包未注册任何路由。
 package dashboard
 
 import "chaos-go/internal/framework/plugin"

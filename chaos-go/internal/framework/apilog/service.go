@@ -1,11 +1,13 @@
 package apilog
 
 import (
-	"chaos-go/internal/framework/config"
-	"chaos-go/internal/framework/web"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
+
+	"chaos-go/internal/framework/config"
+	"chaos-go/internal/framework/web"
 )
 
 func Middleware() web.HandlerFunc {
@@ -49,14 +51,10 @@ func flushLoop() {
 		if len(batch) == 0 {
 			return
 		}
-		db := config.GetDB()
-		if db == nil {
-
-			batch = batch[:0]
-			return
-		}
-		if err := db.Create(batch).Error; err != nil {
-			slog.Error("api 日志批量落库失败", "err", err)
+		if err := insertLogs(batch); err != nil {
+			if !errors.Is(err, config.ErrDBUnavailable) {
+				slog.Error("api 日志批量落库失败", "err", err)
+			}
 		}
 		batch = batch[:0]
 	}

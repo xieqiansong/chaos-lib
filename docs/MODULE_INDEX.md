@@ -88,8 +88,10 @@
 以下为代码仍偏离 `AGENTS.md` 的结构性事实，改动相关模块前先确认；文档之间已对齐，不再列为差异。
 
 - **前端插件契约**：`polyform` / `proxy` / `quickedit` / `sdk` / `taskplan` 缺 `api.ts`，少量接口仍留在 `src/utils/api.ts`；`src/utils/polyform*.ts` 是业务逻辑却放在通用目录；`src/components/` 混入 `TaskPlanForm.vue`、`RatingDialog.vue` 等业务组件。
-- **空壳后端插件**：`dashboard` / `polyform` / `sshconn` 只有 `plugin.go`，能力分别落在 `domain/taskplan`（统计）、前端格式转换工具、`domain/portfwd`（SSH 接口）。
-- **插件注册位置**：21 个注册点中，`framework/dbmonitor` 与 `framework/datacache` 的 `plugin.Register` 写在 `handler.go`、没有 `plugin.go`，与 `AGENTS.md` 的约定不符；其余 19 个都在 `plugin.go`。
+- **元数据空壳后端插件（有意保留）**：`dashboard` / `polyform` / `sshconn` 仅登记插件元数据（包级注释已说明），能力分别落在 `domain/taskplan`（统计）、前端格式转换工具、`domain/portfwd`（SSH 接口）；不注册路由与模型。
+- **插件注册位置（已收敛）**：全部注册点均在各自包的 `plugin.go`（含框架 `dbmonitor`/`datacache` 与 `captcha`）。
 - **重复文件**：`chaos-ui/src/views/Search.vue` 与 `chaos-browser-extension/entrypoints/newtab/Search.vue`（及 `search-engine-dropdown.ts`）同源重复；`chaos-go/cmd/test/` 下被忽略的一次性脚本与 `cmd/tcp_over_websockets/` 功能相近。
-- **命名不一致**：后端 `dict` ↔ 前端 `datadict`；`handler_v1.go`、`repo_postgres.go` 等文件命名变体；前端路由 camelCase（`/dataDict`、`/standardData`、`/taskPlan`）与后端全小写模块名不同。
+- **命名不一致**：后端 `dict` ↔ 前端 `datadict`；`repo_postgres.go` 等文件命名变体；前端路由 camelCase（`/dataDict`、`/standardData`、`/taskPlan`）与后端全小写模块名不同。
 - **历史草案**：`docs/接口规范.md` 是落地前的设计草稿，非当前契约；部分代码注释仍称其位于仓库根。
+
+> AI生成
