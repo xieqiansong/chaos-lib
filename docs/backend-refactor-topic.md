@@ -1,0 +1,245 @@
+# 后端专题：基线收敛与质量重建（chaos-go）
+
+> 状态：待评审｜盘点基线：2026-12-22｜范围：`chaos-go` 后端（`internal/`、`pkg/tools`、`cmd/`）
+> 相关文档：`AGENTS.md`（硬性规则）、`docs/architecture.md`（架构机制）、`docs/MODULE_INDEX.md`（模块索引）。
+> 本文件是本次后端专题的唯一入口与任务清单，阶段完成后回写状态与基线数据。
+
+## 0. 一句话方向
+
+**先修地基和回归网，再按模块逐个收敛结构**；不做一次性大爆炸重写，不改变对外接口契约、数据库表结构与前端/扩展行为。
+
+原因：当前后端约 1.66 万行 `internal/` 代码没有任何业务测试，同时 `config.GetDB()` 全局单例散落各层、`go build ./...` 当前还是红的。此时最大的风险不是"代码旧"，而是**改错了发现不了**。因此顺序必须是：构建可用 → 可测试 → 高危安全项清零 → 按批次收敛 → 契约测试兜底 → 文档固化。
+
+## 1. 现状基线（洞察依据）
+
+> 数据来自 2026-12-22 工作区快照。工作区存在未提交改动（`proxy/bookmark.go`、`proxy/handler_v1.go`、前端插件、migrations、扩展），涉及模块盘点时已按当前文件计。
+
+### 1.1 规模盘点
+
+- Go 文件 197 个、约 2.2 万行；其中 `internal/` 约 1.66 万行，`cmd/` 约 3.5 千行（`cmd/natter` 2470、`cmd/tcp_over_websockets` 354、`cmd/test` 475、`cmd/migrate` 178、`cmd/server` 67）。
+- 注册插件 **26 个**：业务 18 + 框架 2（`datacache`、`dbmonitor`）+ 平台 6（`shareddata`、`daemon`、`stunpf`、`stunsync`、`svcpull`、`svcpush`）。
+- `internal/domain` 18 个：`taskplan`(2564)、`portfwd`(1497)、`proxy`(1066)、`items`(881)、`envvar`(653)、`cronjob`(626)、`quickedit`(624)、`project`(473)、`sdk`(419)、`svcregistry`(357)、`captcha`(334)、`dict`(279)、`filelink`(209)、`standarddata`(105)、`systemjob`(95)、`dashboard`(12)、`polyform`(12)、`sshconn`(12)。
+- `internal/platform` 8 个：`shareddata`(1566)、`svcpull`(515)、`daemon`(418)、`stunpf`(270)、`supabase`(223)、`stunsync`(157)、`svcpush`(153)、`deepseek`(93)。
+- `internal/framework` 16 个：`config`(553)、`dbmonitor`(613)、`crud`(442)、`web`(322)、`plugin`(155)、`scheduler`(147)、`envelope`(151)、其余基件（`apilog`、`resp`、`httpx`、`router`、`routehub`、`pagination`、`middleware`、`memcache`、`datacache`）。
+- 超大文件（>500 行）：`internal/domain/taskplan/service.go` 1109、`internal/domain/portfwd/forwarder.go` 596；>450 行：`taskplan/repository.go` 499、`svcpull/svcpull.go` 481、`shareddata/mqttprovider.go` 463、`proxy/favicon.go` 456。
+
+### 1.2 工程基线
+
+| 项 | 现状 |
+|---|---|
+| `go build ./...` | **失败**：`cmd/test/test.go` 仍 import 已删除的 `chaos-go/internal/proxy`、`chaos-go/models`、`chaos-go/tools` |
+| 自动测试 | `internal/` 下 0 个 `_test.go`；仅 `.scratch/` 下 3 个一次性验证脚本（`verify_junction_test.go`、`verify_native_tools_test.go`、`verify_recycle_test.go`） |
+| CI | `.github/workflows/` 仅 `sync-mirror.yml`，无 build / vet / test 门禁 |
+| 死代码/重复 | `cmd/test` 与 `cmd/test/tcp_over_ws` 用途与 `cmd/tcp_over_websockets` 重叠；`.scratch/` 临时脚本留在工程内 |
+| 文档漂移 | `MODULE_INDEX.md` 记 16 业务 / 5 平台 / 21 插件，实际 18 / 8 / 26；缺 `captcha`、`svcregistry`、`shareddata`、`svcpull`、`svcpush`、`daemon` 落点 |
+
+### 1.3 架构偏离（对照 `AGENTS.md`）
+
+| 项 | 现状 |
+|---|---|
+| `config.GetDB()` 漏出 repository | 业务/平台层共 **23 处**、分布 6 个文件：`proxy/bookmark.go`(7)、`proxy/browser.go`(4)、`stunpf/stunpf.go`(4)、`svcpull/svcpull.go`(3)、`daemon/build.go`(2)、`daemon/plugin.go`(1)、`apilog/service.go`(1)、`systemjob/systemjob.go`(1)；另有 framework 内部（`crud/handler.go` 8、`datacache/repository.go` 2、`dbmonitor` 2）与 `app.go` 1 |
+| 重复判空包装 | 每个模块各写一份 `db()` 判空（如 `taskplan/repository.go`、`quickedit`、`items` 等） |
+| 大文件/职责混杂 | `taskplan`（service 1109、repository 499、handler.go 与 handler_v1.go 并存）、`portfwd/forwarder.go` 596、`proxy/favicon.go` 456、`shareddata/mqttprovider.go` 463 |
+| 插件注册位置 | `framework/datacache` 与 `framework/dbmonitor` 的 `plugin.Register` 写在 `handler.go`，无 `plugin.go` |
+| 请求绑定双轨 | `envelope.Bind` 51 处，业务代码仍有 10 处直接 `ShouldBindJSON`（`taskplan/handler.go` 6、`captcha/handler.go` 4），绕过统一信封解析 |
+| 空壳插件 | `dashboard` / `polyform` / `sshconn` 仅 `plugin.go` 12 行，能力散在别处 |
+| 命名/文件变体 | `handler_v1.go`、`repo_postgres.go` 等命名与基线不统一 |
+
+### 1.4 安全与可靠性（需在 P0/P1 优先处理）
+
+| 编号 | 问题 | 位置 |
+|---|---|---|
+| S1（高） | `crud` 列表接口把客户端 `meta.Filter` 的**键名**直接拼入 `Where(k + " = ?", v)`，无列名白名单；`Like`/`Sort` 仅部分受限 | `internal/framework/crud/handler.go:114-131` |
+| S2 | 业务错误大量使用 `err.Error()` 原文（全工程 116 处 `err.Error()`，其中 `crud/handler.go`、`taskplan/handler.go` 等直接拼进响应文案，如 `"查询失败: "+err.Error()`） | `crud/handler.go:145` 等 |
+| S3 | 鉴权仅单个静态 token、`!=` 比较（非常量时间）；`CHAOS_API_TOKEN` / `CHAOS_API_DENY_ACTIONS` 走 `os.Getenv` 而非配置加载 | `internal/framework/middleware/auth.go:14-35` |
+| S4 | pprof 独立端口默认无鉴权，与业务服务同机暴露 | `internal/app/app.go:122-131` |
+| S5 | 无统一 `recover` 中间件：仅 `cmd/server/main.go`、`scheduler`、`svcpush` 三处各自 recover，handler panic 无统一 500 信封与日志 | 中间件目录仅 `auth.go` |
+| S6 | 31 处 `context.Background()/TODO()`，service/repo 不接 `ctx`，无法取消/超时；28 处散落 `http.Client/NewRequest/ListenAndServe` | 见附录 A |
+| S7 | 测试不可注入：`config.dbInstance` 为包级全局（`config/config.go:18,102`） | `internal/framework/config/config.go` |
+
+## 2. 专题目标与量化验收
+
+| 指标 | 现状 | 目标 |
+|---|---|---|
+| `go build ./...` | 失败 | 通过 |
+| `go vet ./...` | 未执行 | 通过并纳入 CI |
+| CI 门禁 | 无 | build + vet + test，失败即红 |
+| 自动测试 | `internal/` 0 个测试文件 | 18 个域模块核心接口有契约测试，关键 service 有单测 |
+| repository 外 `config.GetDB()` | 业务/平台 23 处 | 0（framework 自身与组合根除外） |
+| 业务代码 `ShouldBindJSON` | 10 处 | 0（统一 `envelope.Bind`） |
+| 对外错误原文透出 | 多处 | 0（外部只给固定文案 + requestId，原文进日志） |
+| `crud` 客户端列名拼接 | 有（S1） | 白名单校验 + 回归测试 |
+| 统一 panic 信封 | 无 | 有 |
+| >500 行业务文件 | 2 个 | 0（或书面说明例外） |
+| 文档偏差 | MODULE_INDEX 缺 6 个模块、数量不符 | 与代码一致 |
+| 接口契约覆盖 | 0 | 全量 `/api/v1/*` 路由有响应 schema 断言 |
+
+## 3. 范围与非目标
+
+**做：** `chaos-go` 内部的工程基线、框架硬伤、安全项、模块分层收敛、测试与契约、可观测性、文档对齐。
+
+**不做（除非单独确认）：**
+- 不改对外接口路径、字段名、分页结构、错误码语义与前端/扩展/直达脚本的调用方式。
+- 不换技术栈（继续 `net/http` 自研框架 + GORM + PostgreSQL/SQLite）。
+- 不改数据库表结构与存量数据；如需迁移只追加 `migrations/chaos_postgres_update.sql`。
+- 不批量改写前端、浏览器扩展、`cmd/natter` 等辅助二进制（除非模块重构连带清理）。
+- 不做"按层一次性全量替换"（先改完所有 handler 再改所有 service 之类），一律按模块纵向切片。
+
+## 4. 分阶段路线图
+
+### 阶段 0：止血与基线冻结（P0）
+
+| 编号 | 任务 | 说明 | 验收 |
+|---|---|---|---|
+| P0-1 | 恢复构建 | 删除或归档 `cmd/test` 失效入口；确认 `cmd/test/tcp_over_ws` 与 `cmd/tcp_over_websockets` 保留关系 | `go build ./...` 成功 |
+| P0-2 | 建立 CI 门禁 | 新增 `.github/workflows/ci.yml`：`go build ./...`、`go vet ./...`、`go test ./...` | PR/推送即校验 |
+| P0-3 | 基线快照 | 导出当前 `/api/v1/*` 路由清单、关键接口响应样例、`err.Error()` 使用清单，作为重构前对照；确认工作区未提交改动归属（proxy/bookmark 相关） | 清单入 `docs/` 或 `.temp/`，经确认 |
+| P0-4 | 清理临时物 | `.scratch/` 归档出工程或不纳入构建；删除未引用的一次性脚本 | 仓库无残留临时包 |
+
+### 阶段 1：可测试与框架地基（P1）
+
+| 编号 | 任务 | 说明 |
+|---|---|---|
+| P1-1 | DB 可注入 | 保留 `config.GetDB()` 兼容路径，新增测试注入入口（`SetDBForTest` / 接口）；把各模块重复的 `db()` 判空收敛到单一 helper；`GetDB()` 只允许在 repository 与 `app` 出现 |
+| P1-2 | 上下文与生命周期 | service/repository 逐步接 `ctx context.Context`（按模块随 P3 推进）；统一 `framework/httpclient`（超时、连接复用、默认头）；长驻 goroutine 纳入插件 `Stop`（cancel + wait，避免泄漏） |
+| P1-3 | 中间件链 | 补齐 `recover`（统一 500 信封 + requestId + 日志）、请求超时；鉴权配置从 `os.Getenv` 收敛到配置加载（保留环境变量兼容） |
+| P1-4 | 错误模型 | 统一 `httpx.MapError`；内部错误不返回原文，对外固定文案 + `requestId` 便于排查；核对 `resp` 错误码映射 |
+| P1-5 | 绑定统一 | 业务代码 `ShouldBindJSON` 改为 `envelope.Bind`，处理 `handler.go` 中手写校验分支 |
+| P1-6 | 框架小修 | `web` / `router`：静态资源缓存头、方法不匹配、NoRoute 行为、gzip 边界；补 `httptest` 测试辅助 |
+
+**退出标准：** 任一模块可在 SQLite 内存库上起测试；panic 返回标准信封；CI 绿灯。
+
+### 阶段 2：安全与可靠性（P2）
+
+| 编号 | 任务 | 说明 |
+|---|---|---|
+| P2-1 | 修复 S1（高） | `crud` 增加 `Filterable`（未配置则拒绝未知列）；`Like` / `Sort` / `Filter` 统一白名单；补注入回归用例（不展开测试载荷细节的公开文档） |
+| P2-2 | 鉴权加固 | `subtle.ConstantTimeCompare`；token 为空时明确告警或按配置策略决定放行/拒绝；deny 列表校验逻辑单测 |
+| P2-3 | pprof 收敛 | 默认仅监听 `127.0.0.1`，开启时要求显式配置；配置文档同步 |
+| P2-4 | 敏感信息核对 | `sshconn` 等接口脱敏回归；错误/日志脱敏检查；确认 `configs/` 与 `.env` 忽略规则 |
+| P2-5 | 可靠性复核 | 手写事务边界（不把不可回滚副作用留在事务内）；SQLite 写锁与并发；定时任务/端口转发/服务同步重复触发的幂等；`go test -race` |
+
+**退出标准：** 高危项清零、有回归用例；`go test -race ./...` 通过。
+
+### 阶段 3：模块收敛（P3，主体，按批次）
+
+每批按同一流程：**补现状用例 → 重构 → 验证 → 一次提交 → 回写索引**。
+
+| 批次 | 模块 | 规模/重点 | 主要动作 |
+|---|---|---|---|
+| A | `taskplan` | 2564 行、service 1109、handler.go + handler_v1.go 并存、6 处 `ShouldBindJSON` | 拆 service（CRUD / 状态流转 / 树 / 统计 / FSRS 分文件）；统一 handler 入口与绑定；repository 判空收敛；补核心接口契约测试 |
+| B | `proxy` | 1066 行；`bookmark.go` + `browser.go` 直接 `GetDB` 11 处；favicon 456 | 数据访问收进 repository；拆 favicon 缓存/抓取；注意工作区已有书签整理改动（先确定提交或隔离） |
+| C | `portfwd` | 1497 行；forwarder 596；repository `GetDB` 9 处；SSH 并发与生命周期 | 拆 forwarder（连接管理 / local / remote / direct / 自愈）；转发状态机单测（用假 SSH 接口）；goroutine 回收 |
+| D | 同步链路：`shareddata` + `svcregistry` + `svcpull` + `svcpush` + `daemon` + `stunpf` + `stunsync` | `shareddata` 1566（mqttprovider 463）；`svcpull` 515；`GetDB` 泄漏集中 | `shareddata` 拆 Provider/MQTT/HTTP/仓储；`svcpull`/`daemon` 外部 IO 抽接口；`GetDB` 只留 repository；周期任务与 Stop 生命周期核对 |
+| E | 常规 CRUD 模块：`captcha`、`cronjob`、`dict`、`envvar`、`filelink`、`items`、`project`、`quickedit`、`sdk`、`standarddata`、`systemjob` | 短模块为主，`captcha` 有 4 处 `ShouldBindJSON` | 批量收口：统一 `envelope.Bind`、handler 瘦身、repository 只进模型、dto 规范；补表驱动/契约测试 |
+| F | 框架/空壳：`dashboard`、`polyform`、`sshconn`、`datacache`、`dbmonitor`、`apilog` | 空壳 3 个；datacache/dbmonitor 注册位置不合规 | 空壳归并或补实说明；插件注册迁到 `plugin.go`；`apilog`/`systemjob` 的 `GetDB` 收口 |
+| G | 清理与边界 | `cmd/test`、`cmd/natter`、`cmd/tcp_over_websockets`、`pkg/tools`、`.scratch` | 去重保留；`pkg/tools` 分组与文档；删除临时文件 |
+
+**单批退出标准：** 该模块 repository 外 `GetDB` 为 0；无 >500 行新文件（存量超限的拆分）；对外路由/字段/错误码不变；新增测试通过；`MODULE_INDEX.md` 对应行已更新。
+
+### 阶段 4：契约测试与回归网（P4，与 P3 并行）
+
+| 编号 | 任务 | 说明 |
+|---|---|---|
+| P4-1 | 全量接口契约测试 | 用 `httptest` + SQLite 内存库（自动迁移）覆盖 `/api/v1/*`：校验信封结构、`data` 字段集合与类型、分页结构、常见错误码 |
+| P4-2 | repository 双后端 | 关键查询在 SQLite 与 PostgreSQL 上各跑一遍（CI 可仅 SQLite，发布前 PG） |
+| P4-3 | 关键 service 单测 | FSRS、任务树、转发规则推断、同步计算、识别参数校验等纯逻辑 |
+| P4-4 | 覆盖率基线 | 先记录现状再定门槛：建议 `internal/` 起步 30%–40%，核心模块 ≥60%，逐步提升 |
+| P4-5 | 冒烟脚本 | 保留一份只读优先的接口冒烟脚本，重构每批后执行 |
+
+### 阶段 5：性能与可观测性（P5，可后置）
+
+- 建基准：记录关键接口耗时、慢 SQL、内存/goroutine 基线（pprof + `api_logs`）。
+- 查询优化：N+1、缺失索引（`dbmonitor` 可直接查）、大表分页。
+- 观测：`requestId` 贯穿响应—日志—`apilog`；慢请求阈值日志；日志默认脱敏。
+- 后台任务：核对所有 `TaskSpec` 的 `Timeout`、`SkipIfBusy`、panic 恢复与日志。
+
+### 阶段 6：文档与规范固化（P6）
+
+- 用代码反向更新：`docs/MODULE_INDEX.md`（18 业务 / 8 平台 / 16 框架 / 26 插件，补齐缺失模块）、`docs/architecture.md`、`AGENTS.md`、`README.md` 中的数字与落点。
+- 本文件更新为最终状态、基线数字与遗留项。
+- 将验收指标写入提交/评审检查清单，防止再次漂移。
+
+## 5. 执行原则
+
+1. **契约不变**：接口路径、JSON 字段、分页结构、错误码、数据库表不改；确需破坏性变更单独立项、单独确认。
+2. **纵向切片**：一次只做一个批次；该批先写"冻结现状"用例，再改内部实现。
+3. **可回退**：每批独立提交，提交信息沿用 `<type>(<module>): 中文说明`；不把多个模块混在一个提交里（延续"代码改动默认不提交，需明确要求再操作"的约定）。
+4. **先量后改**：每阶段结束记录指标（附录 A 清单勾选），不靠主观判断"好多了"。
+5. **缺陷先登记**：发现但暂不修的问题写入本文件"附录 B 遗留清单"，不夹带在无关批次里。
+
+## 6. 风险与应对
+
+| 风险 | 应对 |
+|---|---|
+| 无测试下改出回归 | 先建基线与契约测试，再动代码；每批跑完全量测试与冒烟 |
+| 误改对外契约 | P4 契约断言 + 变更前对接口快照 diff；破坏性需求单列清单 |
+| SSH / MQTT / 定时器等 IO 难测 | 抽接口、纯逻辑与 adapter 分离；用假实现在测试中驱动 |
+| 范围膨胀成"重写" | 批次门禁、阶段退出标准、非目标清单；超范围需求新开专题 |
+| 文档再次失真 | 每批提交附带 `MODULE_INDEX.md` 对应行更新；CI 可加文档/路由一致性检查 |
+| 长驻 goroutine / 停止逻辑引入新泄漏 | 插件 `Stop` 统一 cancel+wait；`-race` 与退出测试 |
+
+## 7. 交付物
+
+| 交付 | 时机 |
+|---|---|
+| 本专题文档 `docs/backend-refactor-topic.md` | 本次 |
+| P0：构建恢复 + CI + 基线清单 | 阶段 0 |
+| P1/P2：框架改造、安全回归用例 | 阶段 1–2 |
+| P3 每批：模块重构 diff + 测试 + 索引更新 | 阶段 3 逐批 |
+| P4：接口契约测试集与覆盖率报告 | 阶段 4 |
+| P5：性能与可观测性基线报告 | 阶段 5 |
+| P6：对齐后的 `MODULE_INDEX.md` / `architecture.md` / `AGENTS.md` / 本文件终稿 | 收尾 |
+
+## 附录 A：基线明细
+
+### A1. `config.GetDB()` 出现位置（业务/平台层，不含 framework 自身与 `app`）
+
+| 文件 | 次数 | 处理批次 |
+|---|---|---|
+| `internal/domain/proxy/bookmark.go` | 7 | B |
+| `internal/domain/proxy/browser.go` | 4 | B |
+| `internal/platform/stunpf/stunpf.go` | 4 | D |
+| `internal/platform/svcpull/svcpull.go` | 3 | D |
+| `internal/platform/daemon/build.go` | 2 | D |
+| `internal/platform/daemon/plugin.go` | 1 | D |
+| `internal/framework/apilog/service.go` | 1 | F |
+| `internal/domain/systemjob/systemjob.go` | 1 | F |
+
+> 其余在 framework 内部（`crud/handler.go` 8、`datacache/repository.go` 2、`dbmonitor` 2）与 `app.go` 1，属基线允许/组合根范围，改造时评估是否收口。
+
+### A2. 超大文件（>450 行，不含 `cmd/`）
+
+| 行数 | 文件 | 批次 |
+|---|---|---|
+| 1109 | `internal/domain/taskplan/service.go` | A |
+| 596 | `internal/domain/portfwd/forwarder.go` | C |
+| 499 | `internal/domain/taskplan/repository.go` | A |
+| 481 | `internal/platform/svcpull/svcpull.go` | D |
+| 463 | `internal/platform/shareddata/mqttprovider.go` | D |
+| 456 | `internal/domain/proxy/favicon.go` | B |
+
+### A3. 业务代码中 `ShouldBindJSON` 位置
+
+- `internal/domain/taskplan/handler.go:19, 68, 164, 234, 253, 269`
+- `internal/domain/captcha/handler.go:44, 88, 139, 178`
+- （另：`envelope.go:74` 与 `web.go:118` 是框架兼容实现，保留）
+
+### A4. `context.Background()/TODO()` 位置
+
+共 31 处（`app.go`、`cronjob/executor.go`、`portfwd/client.go`、`portfwd/forwarder.go` ×5、`portfwd/service.go` ×3、`proxy/favicon.go`、`systemjob`、`scheduler`、`daemon/plugin.go` ×7、`shareddata` ×4、`stunsync`、`svcpull`、`svcpush`、`pkg/tools/port_forwarding.go`）。随 P1-2 与 P3 逐批接 `ctx`。
+
+### A5. 已知偏离（`MODULE_INDEX.md` §5 相关）
+
+- 空壳插件：`dashboard`、`polyform`、`sshconn`。
+- 插件注册位置：`framework/datacache`、`framework/dbmonitor` 注册写在 `handler.go`。
+- 文档口径：`MODULE_INDEX.md` 计 16 业务 / 5 平台 / 21 插件，实际 18 / 8 / 26；缺 `captcha`、`svcregistry`、`shareddata`、`svcpull`、`svcpush`、`daemon`。
+- `docs/接口规范.md` 为历史草案，不是当前契约。
+
+## 附录 B：遗留清单（过程中登记，随进展更新）
+
+| 编号 | 发现日期 | 模块 | 描述 | 状态 |
+|---|---|---|---|---|
+| — | — | — | 待填写 | — |
+
+> AI生成

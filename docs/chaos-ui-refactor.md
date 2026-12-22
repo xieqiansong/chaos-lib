@@ -1,0 +1,364 @@
+# chaos-ui 前端优化与重构专题（实施方案 + 任务清单）
+
+> 范围：仅 `chaos-ui`。后端 `chaos-go`、浏览器扩展 `chaos-browser-extension` 不在本专题内。
+> 节奏：稳。护栏先行、小步分批、每批可独立合入与回滚、重构不改行为。
+> 制定日期：2026-12-22。与 `AGENTS.md` 冲突时以 `AGENTS.md` 为权威。
+
+## 1. 一句话方向
+
+**契约先行、底座收敛、插件分批迁移的渐进式重构，不推倒重来，不换技术栈。**
+
+`chaos-ui` 的插件化骨架（`registerPlugin` + 路由聚合 + `DataTable` / `useCrudAction`）已经成型，是资产；主要债集中在三处：
+
+1. **类型与契约约束弱**：`tsconfig` 未开 `strict`、`target: es5`，无 `vue-tsc` / lint / test，`any` 约 195 处，5 个插件没有 `api.ts`，旧 `utils/api.ts` 仍在被引用。
+2. **底座能力散落**：无请求取消、无全局错误捕获、错误提示可能重复、轮询不感知页面可见性、页面切换全量重拉。
+3. **巨型单文件页面**：最大页面 708 行，表格 / 表单 / 弹窗 / 业务逻辑 / 样式混在一起，改动风险高。
+
+先立护栏，再收敛底座与契约，然后用 3 个样板页立标杆，最后按插件分批迁移，性能优化放到最后收口。
+
+### 明确不做
+
+- 不换框架和组件库（保持 Vue 3 + TypeScript + Vite + Element Plus + ECharts + Monaco）。
+- 不改后端接口与响应结构（除非联调发现契约缺陷，另开单处理）。
+- 不顺手加功能、不改视觉风格；本专题是**行为等价重构**。
+- 不同时引入 Pinia / TanStack Query 等大件（现有响应式模块够用；确有需要再单独决策）。
+- 不同时动 `chaos-browser-extension`。
+
+---
+
+## 2. 现状基线（2026-12-22 代码实测）
+
+### 2.1 规模
+
+| 项 | 数值 |
+|---|---|
+| `src` 文件数 | 111 |
+| `src` 代码行数（vue + ts） | 13,808 |
+| 前端插件 | 20 个页面插件 + 1 个能力插件（`echarts`） |
+| 应用级页面（`views`） | Home 446 行、MobileBoard 415 行、Search 114 行、Example 24 行 |
+| 通用组件（`components`） | 18 个文件；最大 ReviewDialog 510 行、DataTable 425 行 |
+| 构建产物 | `dist` 17.3 MB（其中 `public` 下 Monaco 静态资源约 15 MB） |
+
+### 2.2 质量与底座基线
+
+| 指标 | 现状 | 备注 |
+|---|---|---|
+| TypeScript `strict` | 未开启（`target: es5`） | `tsconfig.json` 无 strict 相关项 |
+| `vue-tsc` / typecheck 脚本 | 无 | `package.json` 只有 dev / build / preview |
+| ESLint / Stylelint / Prettier | 无 | 无任何配置文件 |
+| 单元测试 | 无 | 无 vitest 依赖与配置 |
+| CI | 仅 `sync-mirror.yml` | 无构建 / 类型 / lint / 测试门禁 |
+| `any` 数量（按行计） | 195 处 | 含 `api.ts` 与 `.vue` 模板逻辑 |
+| 无 `api.ts` 的页面插件 | 5 个：`taskplan`、`sdk`、`quickedit`、`polyform`、`proxy` | `echarts` 为能力插件不要求；`polyform` 若确认纯本地转换可在清单登记豁免 |
+| 旧 `utils/api.ts` | 12 个导出函数；被 4 处引用 | `main.ts`、`views/Home.vue`、`sdk/Sdk.vue`、`taskplan/PendingTask.vue` |
+| 未使用 `DataTable` 的插件 | 6 个：`dashboard`、`envvar`、`polyform`、`quickedit`、`sdk`、`proxy` | 需逐个确认是否合理（编辑器 / 看板 / 只读占位） |
+| 未使用 `useCrudAction` 的插件 | 11 个：`cronjob`、`datacache`、`datadict`、`dbmonitor`、`filelink`、`portfwd`、`proxy`、`quickedit`、`sshconn`、`standarddata`、`svcregistry` | 部分为只读页（N/A），需逐个核实 |
+| 直接 `ElMessage` / `ElMessageBox` | 0 处 | 现状已合规，保持 |
+| `console.log` / TODO / FIXME | `console.log` 3 处（均在 `TaskPlan.vue`），TODO/FIXME 0 | 收尾清零 |
+| 全局错误处理 | 无 `app.config.errorHandler` / `onErrorCaptured` | 需补 |
+| 请求取消 | 无 `AbortController` / `signal` | `useDataTable` 有 last-write-wins 保护，但不取消旧请求 |
+| 路由缓存 | 无 `keep-alive` | 页面切换即重新取数，迁移时再评估是否需要 |
+| 轮询 | `MobileBoard`（3 个 interval）、`PendingTaskBadge`、`ShareddataSync`（5s） | 未判断 `document.hidden` |
+| 错误提示 | 拦截器 `showError` 后 reject；`useCrudAction` 传 `error` 时可能再次 `showError` | 存在二次提示风险，P1 修复 |
+| 性能基线（gzip / 首屏 / LCP / 构建耗时） | 待 P0 实测 | 先量再改，不凭感觉优化 |
+
+### 2.3 插件级基线
+
+`any` 按行计（含该插件全部 `.vue` / `.ts`）；`DT` = 使用 `DataTable`，`Crud` = 使用 `useCrudAction`。
+
+| 插件 | 文件数 | 行数 | 主页面行数 | `api.ts` | `any` | DT | Crud | 备注 |
+|---|---|---|---|---|---|---|---|---|
+| bookmark-cleanup | 3 | 636 | 410 | 有 | 8 | 是 | 是 | 新插件，基线较好 |
+| cronjob | 3 | 375 | 300 | 有 | 8 | 是 | 否 | 含定时预览防抖 |
+| dashboard | 3 | 182 | 121 | 有 | 3 | 否 | 否 | 图表页 |
+| datacache | 3 | 103 | 46 | 有 | 0 | 是 | 否 | 最轻 |
+| datadict | 3 | 303 | 175 | 有 | 9 | 是 | 否 | 标准 CRUD，样板 1 |
+| dbmonitor | 3 | 303 | 233 | 有 | 6 | 是 | 否 | 只读为主 |
+| echarts | 1 | 30 | - | - | 0 | - | - | 能力插件，不参与迁移 |
+| envvar | 3 | 543 | 490 | 有 | 0 | 否 | 是 | 双栏树编辑，较重 |
+| filelink | 3 | 130 | 89 | 有 | 1 | 是 | 否 | 轻 |
+| items | 3 | 654 | 483 | 有 | 24 | 是 | 是 | `any` 最多，页面大 |
+| polyform | 2 | 501 | 486 | 无 | 3 | 否 | 否 | 依赖 polyform-tools |
+| portfwd | 3 | 208 | 152 | 有 | 6 | 是 | 否 | 状态展示 |
+| project | 4 | 432 | 365 | 有 | 8 | 是 | 是 | 左右双表 |
+| proxy | 2 | 54 | 32 | 无 | 0 | 否 | 否 | 隐藏页、只读占位，与 Home 共用旧 api |
+| quickedit | 2 | 524 | 508 | 无 | 1 | 否 | 否 | Monaco 编辑器，样板 3 |
+| sdk | 2 | 360 | 345 | 无 | 5 | 否 | 是 | 旧 api 混用 |
+| shareddata | 3 | 375 | 296 | 有 | 3 | 是 | 是 | 5s 轮询 |
+| sshconn | 3 | 131 | 69 | 有 | 3 | 是 | 否 | 轻 |
+| standarddata | 3 | 121 | 50 | 有 | 3 | 是 | 否 | 轻 |
+| svcregistry | 3 | 139 | 91 | 有 | 5 | 是 | 否 | |
+| taskplan | 3 | 1,232 | 708 | 无 | 8 | 是 | 是 | 最大插件，样板 2 |
+
+---
+
+## 3. 目标指标（北极星与验收线）
+
+| 指标 | 现状 | 目标 | 检查方式 |
+|---|---|---|---|
+| `vue-tsc` 错误数 | 待 P0 实测 | 0 | `pnpm typecheck` |
+| TS `strict` | 未开启 | 开启（分步：`noImplicitAny` → `strictNullChecks` → `strict`） | `tsconfig.json` + CI |
+| `any` | 195 处 | 0（`src` 内不再新增；存量清零） | `rg '\bany\b' chaos-ui/src`，CI 棘轮门禁 |
+| 无 `api.ts` 的页面插件 | 5 | 0（`polyform` 若为纯本地转换则登记豁免） | 目录检查 |
+| 旧 `utils/api.ts` | 存在，4 处引用 | 删除，引用清零 | 全局搜索 |
+| ESLint / 单元测试 / CI 门禁 | 无 | 有，且 `build + typecheck + lint + test` 全绿 | `.github/workflows/ui-ci.yml` |
+| 单文件最大行数（`.vue`） | 708 | ≤ 400（超出必须拆子组件或 composable） | P0 后立规则，CI 可选脚本检查 |
+| `console.log` / TODO / FIXME | 3 / 0 / 0 | 0 | 全局搜索 |
+| 全局错误处理 / 请求取消 / 轮询可见性 | 无 | 有 | 代码检查 + 单测 |
+| 重复错误提示 | 存在风险 | 一次操作只提示一次 | 单测 + 手测 |
+| 性能基线 | 待实测 | 首屏 JS gzip 与路由 chunk 设定预算，不高于基线 | 见 P4 |
+| 每批插件回归 | - | 达标清单全项通过 + 本地冒烟 | 见 §5 |
+
+---
+
+## 4. 阶段计划（含任务清单）
+
+预估人日为参考值，按实际评审与联调调整；硬性要求是**每阶段的退出条件（Exit）未满足不进入下一阶段**。
+
+### P0 护栏与基线（预估 3–5 人日）
+
+目标：先能证明"没改坏"，且不改任何业务行为。
+
+- [ ] 引入 ESLint（`eslint` + `eslint-plugin-vue` + `@typescript-eslint`，最小规则集：推荐规则 + 未使用变量 + 禁止显式 `any` 视为 warn，存量先全局 off 或 ignore 清单）
+- [ ] 引入 `vue-tsc`，新增脚本：`typecheck`、`lint`、`test`、`check`（串联）
+- [ ] 引入 Vitest（`vitest` + `happy-dom` 或 `jsdom`），补首批单测：
+  - [ ] `plugins/registry`：重复登记 / 缺失依赖 / 循环依赖 / 拓扑排序 / 路由与图标聚合
+  - [ ] `utils/request`：信封构造、成功解包、业务错误 reject
+  - [ ] `composables/useDataTable`：分页 / 搜索 / 排序 / last-write-wins
+  - [ ] `composables/useCrudAction`：确认取消、成功回调、失败提示
+- [ ] 新增 CI：`.github/workflows/ui-ci.yml`（在 `chaos-ui` 下执行 install → lint → typecheck → test → build；PR 与 push 触发）
+- [ ] 记录基线到本文档 §8.1：`vue-tsc` 错误数、ESLint 告警数、`pnpm build` 耗时、产物总大小、首屏 JS gzip、各路由 chunk 大小
+- [ ] 清理明显噪声：`TaskPlan.vue` 3 处 `console.log`（行为无变化，先删或降为 dev 开关）
+- [ ] 约定提交规范：`<type>(ui): 中文说明`（如 `refactor(ui): taskplan 拆分任务树组件`）
+
+**Exit**：CI 全绿；基线数据进文档；`pnpm build` 与改造前产物一致（只增测试与配置，不改业务代码）。
+
+### P1 契约层与底座收敛（预估 5–8 人日）
+
+目标：把"字段与错误"的约束从运行期前移到编译期与单点。
+
+#### P1.1 类型与契约
+
+- [ ] 新增共享类型（建议 `src/api/types.ts`）：`ApiResponse<T>`、`PageResult<T>`（`{ list, pagination: { total, page, pageSize } }`）、分页请求 meta 类型、`ID` 统一约定
+- [ ] `tsconfig` 分步开启 strict（每步独立提交，不得新增错误）：
+  - [ ] 第 1 步：`noImplicitAny`
+  - [ ] 第 2 步：`strictNullChecks`
+  - [ ] 第 3 步：`strict: true`；同时评估 `target` 从 `es5` 提升到现代基线（与 Vite 构建目标对齐）
+- [ ] `env.d.ts` 去掉 `DefineComponent<{}, {}, any>` 这类兜底；确认 `vue-tsc` 能正确推导 `.vue`
+- [ ] 约定文档（写入本文件 §6 或 `AGENTS.md` 前端节，需评审）：
+  - [ ] 后端 snake_case、前端 camelCase，**只在各插件 `api.ts` 层转换**
+  - [ ] 类型从后端 Controller / VO 核实后手写（`openapi.yaml` 为冻结占位，本阶段不引入代码生成；后续如启用另开决策）
+  - [ ] 每个接口函数的入参、出参必须有明确 interface，不允许 `Promise<any>`
+- [ ] CI 棘轮：禁止新增 `any`（基于基线或 ESLint 规则）
+
+#### P1.2 请求层与错误处理
+
+- [ ] `utils/request.ts`：
+  - [ ] 支持 `AbortSignal`（`action` 配置透传 `signal`）
+  - [ ] 错误分层：拦截器只处理 401 / 网络 / 超时 / HTTP 非 2xx；业务错误 `code !== 0` 抛 `ApiError(message, code)`，**由调用方或 `useCrudAction` 单点提示**（二选一，写死约定）
+  - [ ] 统一错误对象类型，页面不再解析 `e?.message` 以外的字段
+- [ ] `useCrudAction`：明确失败提示语义（服务端 message 优先、仅提示一次），补单测覆盖"不重复提示"
+- [ ] `useRestApi`：去 `any`；分页参数与响应类型化；`ID` 字段归一保持兼容
+- [ ] `app.config.errorHandler` + 路由级错误兜底（组件渲染失败不白屏，展示错误占位并可刷新）
+
+#### P1.3 数据获取与通用能力
+
+- [ ] 新增轻量 `useQuery`（不引大库），提供：`data/loading/error`、按 key 缓存、手动失效、卸载/切换自动 abort、轮询在 `document.hidden` 时暂停且页面可见时立即补一次
+- [ ] 迁移 `MobileBoard`、`PendingTaskBadge`、`ShareddataSync` 的轮询到该约定（作为试点，先不改页面结构）
+- [ ] `useDataTable` 去 `any`，类型化 `rows`、搜索状态；评估卸载时 abort（`useDataTable` 已有 last-write-wins）
+- [ ] `DataTable` / `DataFormDialog` 补空态、加载态、错误态约定；不再由各页面手写三态
+- [ ] `pendingTasksStore` / `taskPlansStore` 保持轻量模块，语义写进约定（何时刷新、由谁触发）
+
+**Exit**：`pnpm check` 全绿；strict 开启后无新增错误；重复提示有单测证伪；3 处轮询已按可见性暂停；样板插件开始迁移前底座 API 冻结（如有调整需评审）。
+
+### P2 样板页（预估 4–6 人日）
+
+用 3 个页面覆盖三种典型形态，跑通"达标清单"，形成可复制的模板与 PR 范本。
+
+- [ ] 样板 1（标准 CRUD）：`datadict`
+  - [ ] `api.ts` 完整类型化（9 处 `any` 清零）
+  - [ ] 写操作收敛到 `useCrudAction`
+  - [ ] 列表继续用 `DataTable`，三态补齐
+  - [ ] 页面拆分（若超 400 行：表单/项列表分组件）
+  - [ ] 补 API 层单测（请求参数构造 / 契约字段）
+- [ ] 样板 2（高频交互）：`taskplan`（`TaskPlan.vue` 708 行）
+  - [ ] 新建 `api.ts`，迁出 `PendingTask.vue` 对 `utils/api.ts` 的引用（`batchPostponeTasks`）
+  - [ ] 拆分子组件 / composable（任务树、筛选、表单、批量操作），主文件 ≤ 400 行
+  - [ ] 删除 3 处 `console.log`
+  - [ ] 保留现有交互与快捷操作，行为等价
+  - [ ] 补 composable 单测（展开/收起、筛选、批量延期参数）
+- [ ] 样板 3（重编辑器）：`quickedit`
+  - [ ] 新建 `api.ts`，把 `QuickEdit.vue` 里直接调用 `action('quick-edits', ...)` 的 8 处请求全部收敛并类型化
+  - [ ] 确认 Monaco 仅在本路由加载（不进入首屏）
+  - [ ] 与 `utils/api.ts` 无引用
+  - [ ] 补 API 层单测
+- [ ] 每个样板：
+  - [ ] 达标清单（§5）全项勾选
+  - [ ] 本地栈人工冒烟通过（起栈需先征得同意）
+  - [ ] 作为后续批次的范本，把模式写回本文件 §5
+
+**Exit**：3 个样板合入；`pnpm check` 全绿；本地冒烟无回归；`utils/api.ts` 引用数从 4 降到 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`）。
+
+### P3 插件分批迁移（预估 10–15 人日，按批独立合入）
+
+每批流程固定：
+
+1. 先补特征测试 / 类型基线，再改代码；
+2. 插件内小步提交，每步 `typecheck` + 单测通过；
+3. 整页 `pnpm build` + 本地人工冒烟（列表、搜索、分页、增删改、权限/危险操作确认）；
+4. 达标清单（§5）勾完再进入下一批；
+5. 同步更新 `docs/MODULE_INDEX.md` §5 存量偏离清单（减少一项是一项）。
+
+- [ ] **批 1｜低复杂度（4 个）**：`datacache`、`standarddata`、`filelink`、`sshconn`
+  - [ ] 补齐类型化 `api.ts`（已有则清 `any`）
+  - [ ] 写操作核实并收敛到 `useCrudAction`
+  - [ ] 达标清单 + 冒烟
+- [ ] **批 2｜工具与读多写少（4 个）**：`dashboard`、`dbmonitor`、`svcregistry`、`portfwd`
+  - [ ] `dashboard`：图表组件保持懒加载，明确是否用 `DataTable`（不用需在清单注明理由）
+  - [ ] `dbmonitor`：只读接口类型化，确认无写操作（N/A 登记）
+  - [ ] `svcregistry` / `portfwd`：表单校验与状态展示拆分，轮询改走 `useQuery`
+  - [ ] 达标清单 + 冒烟
+- [ ] **批 3｜标准 CRUD（4 个）**：`sdk`、`cronjob`、`project`、`shareddata`
+  - [ ] `sdk`：新建 `api.ts`，从 `utils/api.ts` 迁出 sdk 接口
+  - [ ] `cronjob`：预览防抖保留，写操作收敛
+  - [ ] `project`：左右双表保持行为不变，`onLoaded` 逻辑抽 composable
+  - [ ] `shareddata`：5s 轮询改走 `useQuery`（隐藏暂停、卸载 abort）
+  - [ ] 达标清单 + 冒烟
+- [ ] **批 4｜重页面（4 个）**：`items`、`bookmark-cleanup`、`envvar`、`polyform`
+  - [ ] `items`：24 处 `any` 清零，483 行拆分
+  - [ ] `bookmark-cleanup`：410 行拆分，保持归档逻辑不变
+  - [ ] `envvar`：自动保存定时器清理与卸载行为核实，双栏树拆组件
+  - [ ] `polyform`：确认无后端接口（纯本地转换），不强行建空 `api.ts`，在达标清单登记 N/A；`utils/polyform*` 归属再评估
+  - [ ] 达标清单 + 冒烟
+- [ ] **批 5｜应用级与壳层收口**
+  - [ ] `proxy`：新建 `api.ts`（或明确无接口，仅路由占位）
+  - [ ] `views/Home.vue`：从 `utils/api.ts` 迁出书签/历史/主机名接口，446 行拆分（书签栏、常用、历史）
+  - [ ] `main.ts`：迁移 `getHostname` 引用
+  - [ ] **删除 `utils/api.ts`**，全局引用清零
+  - [ ] 公共组件：`DataTable`、`ReviewDialog`（510 行拆分）、`DataFormDialog`、`CenterPreview` 的类型化与三态收口
+  - [ ] `views/MobileBoard.vue`（415 行）轮询/全屏逻辑收口；`views/Search.vue` 类型化
+
+**Exit**：20 个页面插件全部勾完达标清单；`utils/api.ts` 删除；无 `api.ts` 页面插件仅剩登记豁免的 `polyform`（或已补）；`any` 清零；`pnpm check` 全绿；本地主要页面人工回归通过。
+
+### P4 性能与体验收口（预估 2–4 人日）
+
+目标：在功能与结构稳定后，用数据做优化，不靠体感。
+
+- [ ] 采集改造前后对比：产物总大小、各路由 chunk、首屏 JS gzip、LCP（本地 Lighthouse）、`pnpm build` 耗时
+- [ ] Element Plus 图标：移除 `main.ts` 的 `import * as ElementPlusIcons` 全量导入，改为按 `collectIcons()` 结果显式映射（保持"路由写图标名即可用"的开发体验）
+- [ ] Monaco：确认仅编辑器路由加载；`public/assets/monaco` 体积与缓存策略核实，worker 按需加载；首屏不引入
+- [ ] ECharts：维持 `manualChunks` 拆分，确认仅图表页加载
+- [ ] 路由级预取（菜单 hover / 可见时 prefetch）——先度量再决定是否开启
+- [ ] 建立性能预算（首屏 JS gzip、最大 chunk），写入 CI 或构建脚本提示（超标告警不阻塞，先观察）
+- [ ] 清理：`console.log`、无用导出、废弃组件、死路由；核对 README / `docs/architecture.md` / `docs/MODULE_INDEX.md` 中的前端描述
+- [ ] 评估是否保留 `keep-alive`（仅在度量证明收益时开启，默认不开）
+
+**Exit**：性能数据不劣于基线且有明确收益；文档与代码一致；所有清理项为 0。
+
+---
+
+## 5. 单插件达标清单（DoD，逐个插件复制勾选）
+
+> 只读页可在 3、6 项登记 N/A 并写明理由；有例外必须在 PR 说明。
+
+- [ ] 1. 存在 `api.ts`，独占该插件类型与请求函数；无 `@/utils/api` 引用（确认无后端接口的纯本地页可登记 N/A，不建空文件）
+- [ ] 2. 无显式 `any`；入参/出参、行数据类型完整（`Promise<any>` 视为失败）
+- [ ] 3. 写操作走 `useCrudAction().run()`；危险操作带二次确认；无手写 try/catch + toast + refresh 骨架
+- [ ] 4. 无直接 `ElMessage` / `ElMessageBox` 引用（走 `utils/message.ts`）
+- [ ] 5. 列表使用 `DataTable`（不用需登记理由）；分页/搜索/排序走 `useDataTable`
+- [ ] 6. 主 `.vue` ≤ 400 行；超出部分拆为子组件或 composable
+- [ ] 7. 请求/轮询在卸载与路由切换时可取消或暂停；轮询在页面隐藏时暂停
+- [ ] 8. 加载态、空态、错误态齐全；表单校验完整
+- [ ] 9. 无 `console.log`、无注释掉的死代码
+- [ ] 10. 有测试兜底：`api.ts` 参数构造/类型契约单测，或关键逻辑抽成 composable 后单测（简单只读页可登记豁免）
+- [ ] 11. `pnpm check`（lint + typecheck + test + build）全绿
+- [ ] 12. 本地栈人工冒烟通过：列表、筛选、分页、详情、增删改、危险操作（起栈前先沟通同意）
+
+### 逐插件迁移登记表（执行时勾选并填日期）
+
+| 插件 | 批次 | 主要债（基线） | 达标 | 冒烟 | 完成日期 | 备注 |
+|---|---|---|---|---|---|---|
+| datadict | P2 样板 | 9 any；未用 useCrudAction | [ ] | [ ] | | |
+| taskplan | P2 样板 | 无 api.ts；708 行；3 console.log | [ ] | [ ] | | |
+| quickedit | P2 样板 | 无 api.ts；508 行；未用 DataTable | [ ] | [ ] | | |
+| datacache | P3-1 | 未用 useCrudAction（核实） | [ ] | [ ] | | |
+| standarddata | P3-1 | 3 any；未用 useCrudAction | [ ] | [ ] | | |
+| filelink | P3-1 | 1 any；未用 useCrudAction | [ ] | [ ] | | |
+| sshconn | P3-1 | 3 any；未用 useCrudAction | [ ] | [ ] | | |
+| dashboard | P3-2 | 无 DataTable（图表页） | [ ] | [ ] | | |
+| dbmonitor | P3-2 | 6 any；只读为主 | [ ] | [ ] | | |
+| svcregistry | P3-2 | 5 any；未用 useCrudAction | [ ] | [ ] | | |
+| portfwd | P3-2 | 6 any；未用 useCrudAction | [ ] | [ ] | | |
+| sdk | P3-3 | 无 api.ts；无 DataTable；5 any | [ ] | [ ] | | |
+| cronjob | P3-3 | 8 any；未用 useCrudAction | [ ] | [ ] | | |
+| project | P3-3 | 8 any；左右双表耦合 | [ ] | [ ] | | |
+| shareddata | P3-3 | 3 any；5s 轮询 | [ ] | [ ] | | |
+| items | P3-4 | 24 any；483 行 | [ ] | [ ] | | |
+| bookmark-cleanup | P3-4 | 8 any；410 行 | [ ] | [ ] | | |
+| envvar | P3-4 | 490 行；未用 DataTable（编辑器页） | [ ] | [ ] | | |
+| polyform | P3-4 | 纯本地转换、无后端接口；486 行；未用 DataTable | [ ] | [ ] | | |
+| proxy | P3-5 | 无 api.ts；隐藏只读页 | [ ] | [ ] | | |
+
+---
+
+## 6. 执行约定（稳的做法）
+
+- **每批一个独立 PR / 提交序列**，按插件拆分 commit；任意单个插件可单独回退。
+- **行为等价**：重构不顺手改交互、文案、接口字段；发现缺陷先记录，另开修复。
+- **先测后改**：P0 后新代码必须带对应单测或登记豁免；改 composable 必须先补测试。
+- **CI 门禁**：`lint`、`typecheck`、`test`、`build` 全绿才合入；`any` 棘轮只降不升。
+- **棘轮思路**：存量指标写入基线，CI 用差值门禁（不许新增），批次内逐步清零，避免"一次开 strict 导致大爆炸 PR"。
+- **本地回归**：需要后端本地栈；起栈、重启、部署前先沟通并取得同意，不在未确认时操作系统服务。
+- **文档同步**：完成一批后更新 `docs/MODULE_INDEX.md` §5 存量偏离清单与本文件登记表；架构变化回写 `docs/architecture.md` §5。
+- **代码提交**：默认不自动提交 / 推送；提交信息 `<type>(ui): 中文说明`（`refactor` / `test` / `chore` / `fix`）。
+
+---
+
+## 7. 风险与边界
+
+| 风险 | 应对 |
+|---|---|
+| 开 `strict` 一次性报错过多 | 分三步开启（`noImplicitAny` → `strictNullChecks` → `strict`），每步独立 PR；存量用棘轮门禁，不追求一步到位 |
+| 拆分巨型页面引入行为回归 | 每拆一步一个 commit；关键逻辑先抽 composable 并补单测；人工冒烟覆盖主路径 |
+| 修复"双 toast"改变用户感知 | 只去重、不改变成功/失败提示的文案与时机；单测覆盖 |
+| 重构与性能优化交叉导致难定位 | 性能优化全部放 P4，之前只记录数据不动加载策略 |
+| 范围蔓延（顺手改后端 / 扩展 / 加功能） | 明确不做清单；发现跨端问题另开单，不在本专题内处理 |
+| 本地栈不可用导致回归阻塞 | 先完成不依赖运行时的静态任务（类型、单测、拆分），动态冒烟排到栈可用时统一补；不擅自起服务 |
+
+---
+
+## 8. 附录
+
+### 8.1 基线记录（P0 实测后填写）
+
+| 项 | 改造前 | P0 后 | P1 后 | P3 后 | P4 后 |
+|---|---|---|---|---|---|
+| `vue-tsc` 错误数 | 待测 | | | | |
+| ESLint 告警/错误数 | 待测 | | | | |
+| `rg '\bany\b' chaos-ui/src` 行数 | 195 | | | | |
+| 无 `api.ts` 页面插件数 | 5 | | | | |
+| `utils/api.ts` 引用数 | 4 | | | | |
+| `pnpm build` 耗时（s） | 待测 | | | | |
+| 产物总大小（MB） | 17.3 | | | | |
+| 首屏 JS gzip（KB） | 待测 | | | | |
+| 最大单文件行数 | 708 | | | | |
+| 单测数量 | 0 | | | | |
+
+### 8.2 关键文件索引
+
+- 配置：`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/package.json`
+- 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
+- 插件骨架：`src/plugins/registry.ts`、`src/plugins/index.ts`、`src/plugins/types.ts`、`src/plugins/echarts/`
+- 请求与状态：`src/utils/request.ts`、`src/utils/api.ts`（退役目标）、`src/utils/message.ts`、`src/composables/useRestApi.ts`、`useDataTable.ts`、`useCrudAction.ts`、`src/utils/pendingTasksStore.ts`、`taskPlansStore.ts`
+- 公共组件：`src/components/DataTable.vue`、`DataFormDialog.vue`、`ReviewDialog.vue`、`MonacoEditor.vue`、`MonacoDiffEditor.vue`、`CenterPreview.vue`、`TerminalFrame.vue`、`PendingTaskBadge.vue`
+- 应用级页面：`src/views/Home.vue`、`MobileBoard.vue`、`Search.vue`、`Example.vue`
+- 规范文档：`AGENTS.md`（前端节）、`docs/architecture.md` §5、`docs/MODULE_INDEX.md` §5
+- 部署回归：`scripts/chaos.deploy.ps1`（本专题不主动执行）
+
+### 8.3 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-12-22 | 初版：现状基线、五阶段计划、单插件达标清单与批次划分 |
+
+> AI生成
