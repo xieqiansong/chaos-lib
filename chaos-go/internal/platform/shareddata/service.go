@@ -121,9 +121,13 @@ func (s *Service) startProvider(p SyncProvider) {
 	}()
 }
 
-// Stop 优雅关闭所有 Provider，等待 goroutine 退出（最长 10 秒）。
+// Stop 优雅关闭所有 Provider，等待 goroutine 退出（最长 10 秒）。可重复调用。
 func (s *Service) Stop() {
-	s.cancel()
+	if s.cancel != nil {
+		s.cancel()
+	} else {
+		return
+	}
 	done := make(chan struct{})
 	go func() { s.wg.Wait(); close(done) }()
 
@@ -225,8 +229,9 @@ func (s *Service) dispatchToProviders(ctx context.Context, rec *SharedMessage, m
 			continue
 		}
 
-		rec.Provider = p.Name()
-		if err := p.Send(ctx, rec); err != nil {
+		outbound := *rec
+		outbound.Provider = p.Name()
+		if err := p.Send(ctx, &outbound); err != nil {
 			slog.Warn("shareddata: provider 出站发送失败（本地已落库）",
 				"topic", rec.Topic, "provider", p.Name(), "err", err)
 			continue
@@ -235,6 +240,9 @@ func (s *Service) dispatchToProviders(ctx context.Context, rec *SharedMessage, m
 		sentTo++
 
 		if markProvider {
+			if rec.Provider == "" {
+				rec.Provider = p.Name()
+			}
 			// 反向标记本地 DB 的 provider 字段（保留第一个成功发出的渠道，后续不覆盖）
 			if err := s.repo.MarkProvider(rec.MsgID, p.Name()); err != nil {
 				slog.Debug("shareddata: MarkProvider 失败（可能已是多渠道到达覆盖）", "err", err)

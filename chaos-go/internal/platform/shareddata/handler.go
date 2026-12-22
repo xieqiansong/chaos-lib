@@ -2,7 +2,6 @@ package shareddata
 
 import (
 	"chaos-go/internal/framework/httpx"
-	"context"
 	"net/http"
 
 	"chaos-go/internal/framework/envelope"
@@ -53,7 +52,7 @@ func handlerBroadcast(c *web.Context) {
 		return
 	}
 
-	rec, err := s.Broadcast(context.Background(), req.Topic, req.Payload)
+	rec, err := s.Broadcast(c.Request.Context(), req.Topic, req.Payload)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -84,7 +83,7 @@ func handlerWebhookIn(c *web.Context) {
 		return
 	}
 
-	rec, err := s.Ingest(context.Background(), req.Topic, req.Payload, req.NodeID, req.MsgID)
+	rec, err := s.Ingest(c.Request.Context(), req.Topic, req.Payload, req.NodeID, req.MsgID)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
