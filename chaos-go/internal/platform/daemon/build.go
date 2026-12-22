@@ -4,8 +4,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-
-	"chaos-go/internal/framework/config"
 )
 
 // BuildSyncRequest assembles the authoritative rule snapshot from the DB.
@@ -19,29 +17,8 @@ import (
 // daemon.BuildSyncRequest() relies on GuardSshConnDeletion at rule-edit time
 // to prevent deletion of SSH connections that are in use.
 func BuildSyncRequest() (SyncRequest, error) {
-	db := config.GetDB()
-	if db == nil {
-		return SyncRequest{}, ErrDBUnavailable
-	}
-
-	// Step 1: get enabled port_forwarding rules
-	// 必须显式过滤 is_deleted：Table() + 匿名结构体不会触发 GORM 的软删除条件，
-	// 否则已删除但 status 仍为 true 的规则会被一直推给 daemon 变成僵尸转发。
-	type pfRow struct {
-		ID              int    `gorm:"column:id"`
-		Name            string `gorm:"column:name"`
-		Direction       string `gorm:"column:direction"`
-		Port            int    `gorm:"column:port"`
-		BindAddress     string `gorm:"column:bind_address"`
-		TargetHost      string `gorm:"column:target_host"`
-		TargetPort      int    `gorm:"column:target_port"`
-		SshConnectionId int    `gorm:"column:ssh_connection_id"`
-	}
-	var rows []pfRow
-	if err := db.Table("port_forwarding").
-		Where("status = ? AND is_deleted = 0", true).
-		Order("sort_order ASC, id ASC").
-		Find(&rows).Error; err != nil {
+	rows, err := loadEnabledPortForwards()
+	if err != nil {
 		return SyncRequest{}, err
 	}
 
@@ -58,19 +35,8 @@ func BuildSyncRequest() (SyncRequest, error) {
 		}
 
 		if r.Direction != DirectionDirect {
-			type sshRow struct {
-				Host       string `gorm:"column:host"`
-				Port       int    `gorm:"column:port"`
-				Username   string `gorm:"column:username"`
-				AuthType   string `gorm:"column:auth_type"`
-				Password   string `gorm:"column:password"`
-				PrivateKey string `gorm:"column:private_key"`
-				Passphrase string `gorm:"column:passphrase"`
-			}
-			var conn sshRow
-			if err := db.Table("ssh_connections").
-				Where("id = ? AND is_deleted = 0", r.SshConnectionId).
-				First(&conn).Error; err != nil {
+			conn, ok, err := findSSHCredential(r.SshConnectionId)
+			if err != nil || !ok {
 				slog.Warn("BuildSyncRequest: SSH connection missing, skipping rule",
 					"ruleId", r.ID, "sshConnId", r.SshConnectionId, "err", err)
 				continue
@@ -117,10 +83,3 @@ func normalizeSshPort(port int) int {
 	}
 	return port
 }
-
-// ErrDBUnavailable is returned when config.GetDB() returns nil.
-var ErrDBUnavailable = errDBUnavailable{}
-
-type errDBUnavailable struct{}
-
-func (errDBUnavailable) Error() string { return "daemon: db unavailable" }

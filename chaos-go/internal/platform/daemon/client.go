@@ -11,6 +11,13 @@ import (
 	"time"
 )
 
+// Client 抽象 daemon 侧可调用的 HTTP 能力，便于测试注入假实现；*DaemonClient 实现该接口。
+type Client interface {
+	Healthz(ctx context.Context) error
+	Sync(ctx context.Context, req SyncRequest) (SyncResponse, error)
+	Status(ctx context.Context) (StatusResponse, error)
+}
+
 // DaemonClient talks to chaos-daemon over local HTTP (default 127.0.0.1:31100).
 // Local-only bind keeps this secure without extra auth.
 type DaemonClient struct {

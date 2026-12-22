@@ -45,8 +45,7 @@ func enabled() bool {
 }
 
 func run() {
-	db := config.GetDB()
-	if db == nil {
+	if !dbAvailable() {
 		slog.Warn("stun 端口转发同步跳过", "reason", "数据库不可用")
 		return
 	}
@@ -103,14 +102,8 @@ func removeSelfStunForward(name string) {
 	if name == "" {
 		return
 	}
-	db := config.GetDB()
-	if db == nil {
-		return
-	}
-	var rule portfwd.PortForwarding
-	err := db.Where("name = ? AND source = ? AND direction = ?",
-		name, portfwd.SourceStun, portfwd.DirectionDirect).First(&rule).Error
-	if err != nil {
+	rule, found := findStunDirectForward(name)
+	if !found {
 		return
 	}
 
@@ -124,7 +117,7 @@ func removeSelfStunForward(name string) {
 		}
 	}
 
-	if err := db.Delete(&rule).Error; err != nil {
+	if err := deleteForward(rule); err != nil {
 		slog.Error("stunpf: 删除本机 STUN 转发失败", "name", name, "err", err)
 		return
 	}
@@ -136,8 +129,7 @@ func removeSelfStunForward(name string) {
 }
 
 func handleEntry(e *stunEntry) {
-	db := config.GetDB()
-	if db == nil {
+	if !dbAvailable() {
 		return
 	}
 
@@ -163,15 +155,11 @@ func handleEntry(e *stunEntry) {
 		return
 	}
 
-	var rule portfwd.PortForwarding
-	found := false
-	if err := db.Where("name = ?", e.Name).First(&rule).Error; err == nil {
-		found = true
-	}
+	rule, found := findForwardByName(e.Name)
 
 	if !found {
 		// 自动创建 direct 转发（监听内网 TargetPort，转发到公网 PublicHost:PublicPort）
-		rule = portfwd.PortForwarding{
+		newRule := portfwd.PortForwarding{
 			Name:            e.Name,
 			Direction:       portfwd.DirectionDirect,
 			Port:            targetPort,
@@ -183,7 +171,7 @@ func handleEntry(e *stunEntry) {
 			Source:          portfwd.SourceStun,
 			Remark:          fmt.Sprintf("[STUN] %s → %s:%d (public)", e.Name, e.PublicHost, publicPort),
 		}
-		if err := db.Create(&rule).Error; err != nil {
+		if err := createForward(&newRule); err != nil {
 			slog.Error("stunpf: 创建 direct 转发失败", "name", e.Name, "err", err)
 			return
 		}
@@ -220,7 +208,7 @@ func handleEntry(e *stunEntry) {
 		return
 	}
 
-	if err := db.Save(&rule).Error; err != nil {
+	if err := saveForward(rule); err != nil {
 		slog.Error("stunpf: 更新 direct 转发失败", "name", e.Name, "err", err)
 		return
 	}
@@ -243,7 +231,7 @@ func handleEntry(e *stunEntry) {
 		}
 	}
 	if configuredEnabled {
-		if err := portfwd.GlobalPortForwarder.AddForward(nil, &rule, nil, nil); err != nil {
+		if err := portfwd.GlobalPortForwarder.AddForward(nil, rule, nil, nil); err != nil {
 			slog.Error("stunpf: 重启转发失败", "name", e.Name, "err", err)
 			return
 		}
@@ -254,20 +242,12 @@ func handleEntry(e *stunEntry) {
 // adoptLegacyStunRules 回填历史 STUN 自动规则的来源标记。
 // 早期版本没有 source 字段，这里按自动生成时固定的备注前缀识别；手动规则不会命中。
 func adoptLegacyStunRules() {
-	db := config.GetDB()
-	if db == nil {
+	count, err := updateLegacyStunSource()
+	if err != nil {
+		slog.Warn("stunpf: 回填存量规则来源失败", "err", err)
 		return
 	}
-	res := db.Model(&portfwd.PortForwarding{}).
-		Where("direction = ?", portfwd.DirectionDirect).
-		Where("(source = ? OR source = '' OR source IS NULL)", portfwd.SourceManual).
-		Where("(remark LIKE ? OR name LIKE ?)", "[STUN]%", "stun.%").
-		Update("source", portfwd.SourceStun)
-	if res.Error != nil {
-		slog.Warn("stunpf: 回填存量规则来源失败", "err", res.Error)
-		return
-	}
-	if res.RowsAffected > 0 {
-		slog.Info("stunpf: 已回填存量 STUN 规则来源", "count", res.RowsAffected)
+	if count > 0 {
+		slog.Info("stunpf: 已回填存量 STUN 规则来源", "count", count)
 	}
 }

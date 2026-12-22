@@ -12,7 +12,7 @@ import (
 
 // GlobalClient is set in Start() when daemon_addr is configured.
 // All callers check for nil before invoking — nil means "daemon disabled".
-var GlobalClient *DaemonClient
+var GlobalClient Client
 
 // DoSync triggers one BuildSyncRequest + daemon.Sync cycle.
 // Safe to call from any goroutine. No-op if daemon is disabled or unreachable.
@@ -97,27 +97,13 @@ func doStatus(ctx context.Context) {
 		slog.Debug("daemon plugin: status fetch failed", "err", err)
 		return
 	}
-	db := config.GetDB()
-	if db == nil {
-		return
-	}
 	// Build rule_id → last_error map for rules daemon knows about.
 	// Rules absent from daemon snapshot should have last_error cleared.
 	rules := make(map[int]string, len(resp.Rules))
 	for _, s := range resp.Rules {
 		rules[s.RuleID] = s.LastError
 	}
-	// Always write the observed last_error (including empty = cleared).
-	// Raw SQL — avoid importing portfwd package (prevents import cycle).
-	for ruleID, lastErr := range rules {
-		res := db.Table("port_forwarding").
-			Where("id = ?", ruleID).
-			Update("last_error", lastErr)
-		if res.Error != nil {
-			slog.Warn("daemon plugin: status writeback failed",
-				"ruleId", ruleID, "err", res.Error)
-		}
-	}
+	updateForwardLastErrors(rules)
 }
 
 func init() {
