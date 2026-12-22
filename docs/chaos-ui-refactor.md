@@ -241,15 +241,17 @@
   - [x] `envvar`：逻辑抽 `useEnvVars.ts`（`Environment.vue` 490→278 行）+ 纯函数 `envHelpers.ts`；**修复自动保存生命周期**：`saveTimers` 记录 scope/key，`onUnmounted` 冲刷未触发防抖保存；子项 blur 改 `flushAutoSave` 避免与定时器重复提交；api 单测 3 条 + helpers 单测 3 条；无 DataTable 理由：双栏树编辑器
   - [x] `polyform`：逻辑抽 `usePolyform.ts` + `polyformFormat.ts`（`Polyform.vue` 486→339 行）；3 处 catch `any` 清零；确认纯本地转换无后端接口，不建空 `api.ts`（DoD 1 N/A 登记）；`guessFormat` 单测 2 条；无 DataTable 理由：编辑器页
   - [x] 达标清单第 1–11 项 + 本批单测 18 条；冒烟第 12 项待本地栈
-- [ ] **批 5｜应用级与壳层收口**
-  - [ ] `proxy`：新建 `api.ts`（或明确无接口，仅路由占位）
-  - [ ] `views/Home.vue`：从 `utils/api.ts` 迁出书签/历史/主机名接口，446 行拆分（书签栏、常用、历史）
-  - [ ] `main.ts`：迁移 `getHostname` 引用
-  - [ ] **删除 `utils/api.ts`**，全局引用清零
-  - [ ] 公共组件：`DataTable`、`ReviewDialog`（510 行拆分）、`DataFormDialog`、`CenterPreview` 的类型化与三态收口
-  - [ ] `views/MobileBoard.vue`（415 行）轮询/全屏逻辑收口；`views/Search.vue` 类型化
+- [x] **批 5｜应用级与壳层收口**（静态验收完成，冒烟待执行）
+  - [x] `proxy`：新建 `api.ts`（hostname / 浏览器历史 / 常用书签 / 书签树），`BrowserHistory.vue` 维持只读占位；api 单测 4 条
+  - [x] `views/Home.vue`：改用 `plugins/proxy/api` + `useHome.ts` + `homeHelpers.ts`，446→322 行；修复搜索防抖里 `loadFrequent` 重复调用与定时器卸载清理；单测 `homeHelpers.test.ts` 3 条
+  - [x] `main.ts`：`getHostname` 迁到 `plugins/proxy/api`；`Window.Buffer` 增加类型声明；图标组件 `comp as Component`；`main.ts` 内 `any` 清零
+  - [x] **删除 `utils/api.ts`**（旧聚合接口退役），全局引用 0
+  - [x] 公共组件：`DataTable` 去 17 处 `any` + CRUD 逻辑抽 `useDataTableCrud.ts`（448→377 行，单测 4 条）；`ReviewDialog` 拆 `useReviewDialog.ts` + `ReviewAiPanel.vue`（510→239 行，ai/review 接口迁入 `taskplan/api.ts`）；`CenterPreview` 改用 `getTaskPlanRaw`；`DataFormDialog` 用 `FormValue`；`TaskPlanForm` 用 `TaskPlanTree`；`BookmarkMenu` 用 `BookmarkTreeNode`；图表 / Monaco / extension 宽泛类型改最小接口声明
+  - [x] `MobileBoard.vue` 全屏逻辑抽 `useMobileBoardScreen.ts`（448→386 行）；`App.vue` 清理未使用的命令面板死代码（402→389 行）；`Search.vue` 复核类型已满足 strict（无改动）；`src` 全量 `any`=0（含 `request.action` 默认泛型改为 `unknown`）
 
 **Exit**：20 个页面插件全部勾完达标清单；`utils/api.ts` 删除；无 `api.ts` 页面插件仅剩登记豁免的 `polyform`（或已补）；`any` 清零；`pnpm check` 全绿；本地主要页面人工回归通过。
+
+> P3 完成情况（2026-12-22，静态验收）：20 个页面插件「达标」列全部勾选；`utils/api.ts` 已删除；`api.ts` 仅剩 `echarts`（能力插件）与 `polyform`（纯本地豁免）；`src` 内 `any`=0（预算 0）；`pnpm check` 全绿（34 文件 133 条单测）。**本地人工冒烟（P2 样板 + P3 全部插件/应用页）待后端并行改造稳定后统一执行**；ESLint 仍有 27 条告警（`vue/no-mutating-props` 17、未使用变量 10），留待 P4 清理。
 
 ### P4 性能与体验收口（预估 2–4 人日）
 
@@ -318,7 +320,7 @@
 | bookmark-cleanup | P3-4 | 8 any；410 行 | [x] | [ ] | | 静态验收完成；`any`=0；`BookmarkCleanup.vue` 213 行（`useBookmarkCleanup.ts`）；api 单测 6 条 |
 | envvar | P3-4 | 490 行；未用 DataTable（编辑器页） | [x] | [ ] | | 静态验收完成；`Environment.vue` 278 行（`useEnvVars.ts`）；卸载冲刷防抖保存；api+helpers 单测 6 条；无 DataTable 理由：双栏树编辑器 |
 | polyform | P3-4 | 纯本地转换、无后端接口；486 行；未用 DataTable | [x] | [ ] | | 静态验收完成；`any`=0；`Polyform.vue` 339 行（`usePolyform.ts`）；无 `api.ts`（纯本地 N/A）；`guessFormat` 单测 2 条 |
-| proxy | P3-5 | 无 api.ts；隐藏只读页 | [ ] | [ ] | | |
+| proxy | P3-5 | 无 api.ts；隐藏只读页 | [x] | [ ] | | 静态验收完成；新建 `api.ts`（hostname/历史/书签）+ 单测 4 条；页面保持只读占位 |
 
 ---
 
@@ -379,33 +381,34 @@
 
 | 项 | 改造前 | P0 后 | P1 后 | P2 后 | P3 后 | P4 后 |
 |---|---|---|---|---|---|---|
-| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | 0 | | |
-| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | 0 错误 / 187 告警（any 160、mutating-props 17、unused 10） | | |
-| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | 158（预算上限 158；3 个样板插件内 0） | | |
-| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | 3（剩 `sdk`、`polyform`*、`proxy`；*polyform 待确认豁免） | | |
-| `utils/api.ts` 引用数 | 4 | 4 | 4 | 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`） | | |
-| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | 1.75（`pnpm check` 串联合计 9.3s） | | |
-| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | 17.33 | | |
-| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | 352.3（另 CSS 13.9；raw JS 1052.7） | | |
-| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | 510（ReviewDialog.vue；样板页 ≤239） | | |
-| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | 63（12 个文件） | | |
-| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | 同 P0 + any 预算下调至 158 | | |
+| `vue-tsc` 错误数 | 100（src 37 + node_modules 63） | 0 | 0（`strict: true`） | 0 | 0 | |
+| ESLint 告警/错误数 | 23 错误 / 208 告警（any 198、unused 10） | 0 错误 / 223 告警（any 196、mutating-props 17、unused 10） | 0 错误 / 206 告警（any 179、mutating-props 17、unused 10） | 0 错误 / 187 告警（any 160、mutating-props 17、unused 10） | 0 错误 / 27 告警（mutating-props 17、unused 10） | |
+| `rg '\bany\b' chaos-ui/src` 行数 | 195 | 193 | 176（预算上限 176） | 158（预算上限 158；3 个样板插件内 0） | 0（预算上限 0） | |
+| 无 `api.ts` 页面插件数 | 5 | 5 | 5 | 3（剩 `sdk`、`polyform`*、`proxy`；*polyform 待确认豁免） | 0（`echarts` 能力插件；`polyform` 纯本地豁免登记） | |
+| `utils/api.ts` 引用数 | 4 | 4 | 4 | 3（剩 `main.ts`、`Home.vue`、`sdk/Sdk.vue`） | 0（文件已删除） | |
+| `pnpm build` 耗时（s） | 约 1.9（P0 实测） | 1.87（`pnpm check` 串联合计 8.5s） | 1.76（`pnpm check` 串联合计 9.3s） | 1.75（`pnpm check` 串联合计 9.3s） | 1.85 | |
+| 产物总大小（MB） | 17.3 | 17.32（`public` Monaco 约 14.99） | 17.32 | 17.33 | 17.34 | |
+| 首屏 JS gzip（KB） | 待测 | 350.9（另 CSS 13.6；raw JS 1048.8） | 352.3（另 CSS 13.9；raw JS 1052.8） | 352.3（另 CSS 13.9；raw JS 1052.7） | 352.8（另 CSS 13.9；raw JS 1052.8） | |
+| 最大单文件行数 | 708 | 702（TaskPlan.vue，已清 3 处 console.log） | 702 | 510（ReviewDialog.vue；样板页 ≤239） | 389（App.vue；全部 `.vue` ≤400） | |
+| 单测数量 | 0 | 22（4 个文件） | 36（7 个文件） | 63（12 个文件） | 133（34 个文件） | |
+| CI 门禁 | 无 | `.github/workflows/ui-ci.yml`（lint/typecheck/test/build） | 同 P0 + any 预算门禁（lint 内） | 同 P0 + any 预算下调至 158 | 同 P0 + any 预算锁定 0 | |
 
 > 首屏统计口径：`dist/index.html` 中非 Monaco 的 `<script src>`、`modulepreload`、样式链接的 gzip 之和。
 > P0 基线观察（留待 P4 处理）：`echarts-*.js`（gzip 174.7 KB）被 `modulepreload` 提前加载；`index.html` body 无条件加载 `monaco/min/vs/loader.js`；`dist` 中 Monaco 静态资源约 15 MB。
-> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176→158）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179→160）。
+> `any` 两个口径：`rg '\bany\b'` 按行数计（195→193→176→158→66→0）；ESLint `@typescript-eslint/no-explicit-any` 按出现次数计（198→196→179→160→107→0）。
 
 ### 8.2 关键文件索引
 
 - 配置：`chaos-ui/package.json`、`chaos-ui/tsconfig.json`、`chaos-ui/vite.config.js`、`chaos-ui/eslint.config.js`、`chaos-ui/vitest.config.js`、`chaos-ui/scripts/check-any-budget.mjs`、`.github/workflows/ui-ci.yml`
-- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`、`src/plugins/sdk/api.test.ts`、`src/plugins/cronjob/api.test.ts`、`src/plugins/project/api.test.ts`、`src/plugins/project/useProjectSelection.test.ts`、`src/plugins/shareddata/api.test.ts`、`src/plugins/items/api.test.ts`、`src/plugins/bookmark-cleanup/api.test.ts`、`src/plugins/envvar/api.test.ts`、`src/plugins/envvar/envHelpers.test.ts`、`src/plugins/polyform/polyformFormat.test.ts`
+- 单测：`src/plugins/registry.test.ts`、`src/utils/request.test.ts`、`src/utils/message.test.ts`、`src/composables/useDataTable.test.ts`、`src/composables/useCrudAction.test.ts`、`src/composables/useRestApi.test.ts`、`src/composables/useQuery.test.ts`、`src/composables/useFormDefaults.test.ts`、`src/plugins/datadict/api.test.ts`、`src/plugins/quickedit/api.test.ts`、`src/plugins/taskplan/api.test.ts`、`src/plugins/taskplan/taskPlanTree.test.ts`、`src/plugins/taskplan/pendingTaskQuery.test.ts`、`src/plugins/datacache/api.test.ts`、`src/plugins/standarddata/api.test.ts`、`src/plugins/filelink/api.test.ts`、`src/plugins/sshconn/api.test.ts`、`src/plugins/dashboard/api.test.ts`、`src/plugins/dbmonitor/api.test.ts`、`src/plugins/svcregistry/api.test.ts`、`src/plugins/portfwd/api.test.ts`、`src/plugins/sdk/api.test.ts`、`src/plugins/cronjob/api.test.ts`、`src/plugins/project/api.test.ts`、`src/plugins/project/useProjectSelection.test.ts`、`src/plugins/shareddata/api.test.ts`、`src/plugins/items/api.test.ts`、`src/plugins/bookmark-cleanup/api.test.ts`、`src/plugins/envvar/api.test.ts`、`src/plugins/envvar/envHelpers.test.ts`、`src/plugins/polyform/polyformFormat.test.ts`、`src/plugins/proxy/api.test.ts`、`src/views/homeHelpers.test.ts`、`src/composables/useDataTableCrud.test.ts`
+- 批 5 拆分/新增文件：`src/plugins/proxy/api.ts`、`src/views/useHome.ts`、`src/views/homeHelpers.ts`、`src/views/useMobileBoardScreen.ts`、`src/components/useReviewDialog.ts`、`src/components/ReviewAiPanel.vue`、`src/composables/useDataTableCrud.ts`、`src/types/monaco.d.ts`
 - 批 3 拆分文件：`src/plugins/sdk/api.ts`、`src/plugins/project/useProjectSelection.ts`、`src/plugins/project/projectQuery.ts`
 - 批 4 拆分文件：`src/plugins/items/useItems.ts`、`src/plugins/bookmark-cleanup/useBookmarkCleanup.ts`、`src/plugins/envvar/useEnvVars.ts`、`src/plugins/envvar/envHelpers.ts`、`src/plugins/polyform/usePolyform.ts`、`src/plugins/polyform/polyformFormat.ts`
 - 样板页拆分文件：`src/plugins/taskplan/api.ts`、`useTaskPlan.ts`、`usePendingTask.ts`、`taskPlanTree.ts`、`pendingTaskQuery.ts`；`src/plugins/quickedit/api.ts`、`useQuickEdit.ts`
 - 契约与错误：`src/api/types.ts`、`src/api/error.ts`、`src/utils/errorHandler.ts`
 - 入口与壳层：`chaos-ui/src/main.ts`、`App.vue`、`router/index.ts`、`theme.ts`、`tokens.css`、`style.css`
 - 插件骨架：`src/plugins/registry.ts`、`src/plugins/index.ts`、`src/plugins/types.ts`、`src/plugins/echarts/`
-- 请求与状态：`src/utils/request.ts`、`src/utils/api.ts`（退役目标）、`src/utils/message.ts`、`src/composables/useRestApi.ts`、`useDataTable.ts`、`useCrudAction.ts`、`useQuery.ts`、`src/utils/pendingTasksStore.ts`、`taskPlansStore.ts`
+- 请求与状态：`src/utils/request.ts`、`src/utils/message.ts`、`src/composables/useRestApi.ts`、`useDataTable.ts`、`useCrudAction.ts`、`useQuery.ts`、`useDataTableCrud.ts`、`useFormDefaults.ts`、`src/utils/pendingTasksStore.ts`、`taskPlansStore.ts`（`src/utils/api.ts` 已删除）
 - 公共组件：`src/components/DataTable.vue`、`DataFormDialog.vue`、`ErrorState.vue`、`ReviewDialog.vue`、`MonacoEditor.vue`、`MonacoDiffEditor.vue`、`CenterPreview.vue`、`TerminalFrame.vue`、`PendingTaskBadge.vue`
 - 应用级页面：`src/views/Home.vue`、`MobileBoard.vue`、`Search.vue`、`Example.vue`
 - 规范文档：`AGENTS.md`（前端节）、`docs/architecture.md` §5、`docs/MODULE_INDEX.md` §5
@@ -423,5 +426,6 @@
 | 2026-12-22 | P3 批 2 完成（静态验收，冒烟待执行）：`dashboard`/`dbmonitor`/`svcregistry`/`portfwd` 清 `any`（4 插件内 0）并补 api 单测 11 条；`dashboard` 图表组件异步懒加载 + 贡献统计错误态；`dbmonitor` 只读（DoD 3 N/A）；`svcregistry` 补齐底座 `FormField.validate` / `max`（`validateFormFields` 接入 DataTable 提交校验、`DataFormDialog` 透传 max，单测 3 条），ServiceKey 正则校验与端口上限真正生效；`portfwd` `#Status` 开关走 `useCrudAction`、`Running` 类型补齐、`setStatus` 返回 `PortForward`；本批 4 页均无轮询（useQuery N/A 登记）；全仓 any 151→128（预算 128），单测 21 文件 87 条；`pnpm check` 10.4s 全绿（warnings 181→157） |
 | 2026-12-22 | P3 批 3 完成（静态验收，冒烟待执行）：`sdk` 新建 `api.ts` 并清理 `utils/api.ts` 旧 sdk 函数（`utils/api` 引用 3→2）；`cronjob` `runJob` 走 `useCrudAction`、预览定时器卸载清理；`project` 拆分 `useProjectSelection.ts` + `projectQuery.ts` 并补选中联动单测；`shareddata` 清 `any` 并补 api 单测；4 插件内 `any`=0，全仓 128→101（预算 101）；单测 26 文件 103 条；`pnpm check` 10.6s 全绿（warnings 157→133） |
 | 2026-12-22 | P3 批 4 完成（静态验收，冒烟待执行）：`items`/`bookmark-cleanup`/`envvar`/`polyform` 去 `any`（items api 13+页面 11、bookmark 3+5、polyform 3 → 0）并拆 composable（Items 213 行、BookmarkCleanup 213 行、Environment 278 行、Polyform 339 行）；`envvar` 修复自动保存生命周期（卸载冲刷防抖保存、blur 用 flushAutoSave 去重复提交）；`polyform` 确认纯本地转换登记 `api.ts` N/A；全仓 any 101→66（预算 66），单测 31 文件 121 条；`pnpm check` 11.6s 全绿（warnings 133→96） |
+| 2026-12-22 | P3 批 5 完成 / P3 静态验收完成（冒烟待执行）：`proxy` 补 `api.ts`；`Home` 迁出旧 api 并拆 `useHome`/`homeHelpers`（446→322 行，修复重复 `loadFrequent` 与防抖定时器清理）；`main.ts` 迁移 `getHostname`、去 2 处 `any`；**删除 `utils/api.ts`**（引用 0）；`DataTable` 去 17 处 `any` + 抽 `useDataTableCrud`（448→377 行）；`ReviewDialog` 拆 `useReviewDialog` + `ReviewAiPanel`（510→239 行）；`CenterPreview`/`DataFormDialog`/`TaskPlanForm`/`BookmarkMenu`/图表/Monaco/extension 宽泛类型清零；`MobileBoard` 抽 `useMobileBoardScreen`（448→386）；`App` 清理未使用命令面板死代码（402→389）；`request.action` 默认泛型 `unknown`；全仓 `any`=0（预算 0），全部 `.vue` ≤400 行，单测 34 文件 133 条，`pnpm check` 全绿（ESLint 0 错误 / 27 告警：mutating-props 17、unused 10 留待 P4 清理）。本地人工冒烟等后端稳定后统一执行 |
 
 > AI生成

@@ -18,8 +18,10 @@ import {
     listPendingTasks,
     postponePendingTask,
     resumeTaskPlan,
+    reviewScore,
     setTaskPlanPriority,
     startTaskPlan,
+    submitReview,
     suspendTaskPlan,
     updateTaskPlan,
 } from './api'
@@ -120,5 +122,24 @@ describe('taskplan api 契约', () => {
         expect(res.postponed).toBe(1)
         expect(res.skipped).toBe(1)
         expect(res.results[1]).toEqual({id: 2, status: 'skipped', reason: '任务不存在'})
+    })
+
+    it('ai/reviewScore 与 review 提交的负载契约', async () => {
+        hoisted.action.mockResolvedValue({points: [], coverage: 80, suggestedRating: 3})
+        const score = await reviewScore({question: 'Q', original: 'O', answer: 'A', planId: 5})
+        expect(hoisted.action).toHaveBeenLastCalledWith('task-plans', 'ai/reviewScore', {
+            question: 'Q', original: 'O', answer: 'A', planId: 5,
+        })
+        expect(score.suggestedRating).toBe(3)
+
+        hoisted.action.mockResolvedValue({planId: 5, name: 'Q', fsrsReps: 2})
+        const payload = {
+            id: 5,
+            rating: 3,
+            answer: 'A',
+            ai: {points: [], coverage: 80, suggestedRating: 3},
+        }
+        await submitReview(payload)
+        expect(hoisted.action).toHaveBeenLastCalledWith('task-plans', 'review', payload)
     })
 })

@@ -2,11 +2,9 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { theme } from '../theme'
 
-declare const monaco: any
-
 const MONACO_PATH = '/assets/monaco/min/vs'
 
-;(self as any).MonacoEnvironment = {
+self.MonacoEnvironment = {
   getWorkerUrl(_moduleId: string, label: string) {
     return `${MONACO_PATH}/base/worker/workerMain.js`
   }
@@ -25,9 +23,9 @@ const emit = defineEmits<{
 }>()
 
 const containerRef = ref<HTMLDivElement>()
-let diffEditor: any = null
-let originalModel: any = null
-let modifiedModel: any = null
+let diffEditor: MonacoDiffCodeEditor | null = null
+let originalModel: MonacoModel | null = null
+let modifiedModel: MonacoModel | null = null
 let isSelfUpdate = false
 
 function defineTerminalTheme() {
@@ -141,7 +139,7 @@ function createEditor() {
 }
 
 onMounted(() => {
-  ;(window as any).require(['vs/editor/editor.main'], () => {
+  window.require(['vs/editor/editor.main'], () => {
     createEditor()
   })
 })

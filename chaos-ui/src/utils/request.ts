@@ -121,7 +121,7 @@ request.interceptors.response.use(
  * 示例：await action('user', 'create', { username: 'zhangsan' })
  * 对应后端：POST /api/v1/user/create，body 为 { requestId, action: 'user.create', data: {...}, timestamp }
  */
-export function action<T = any>(
+export function action<T = unknown>(
     module: string,
     act: string,
     data?: unknown,

@@ -2,9 +2,10 @@
 import {ref} from 'vue'
 import {Folder} from '@element-plus/icons-vue'
 import {favicon} from '@/utils/url'
+import type {BookmarkTreeNode} from '@/plugins/proxy/api'
 
 const props = defineProps<{
-  nodes: any[]
+  nodes: BookmarkTreeNode[]
 }>()
 
 // 已展开的子文件夹 id 集合（下拉内可继续展开多层）

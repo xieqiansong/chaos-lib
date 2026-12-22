@@ -49,10 +49,11 @@ function onStatusChange(row: FileLink, next: boolean) {
 
 // 列表（含翻页 / 搜索 / 排序 / 刷新）加载完成后，逐行并发刷新真实联接状态：
 // 每行独立请求、各自回填，单条失败不影响其他行；不阻塞列表渲染。
-async function onLoaded(rows: FileLink[]) {
-  if (!rows.length) return
+async function onLoaded(rows: unknown[]) {
+  const list = rows as FileLink[]
+  if (!list.length) return
   await Promise.allSettled(
-    rows.map(async (r) => {
+    list.map(async (r) => {
       try {
         const res = await fileLinkApi.getStatus(r.ID)
         r.LinkStatus = res.LinkStatus

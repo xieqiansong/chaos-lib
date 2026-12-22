@@ -12,6 +12,24 @@ interface ExtensionResult<T = unknown> {
     error?: string
 }
 
+interface ChromeRuntime {
+    sendMessage?: (
+        extensionId: string,
+        message: unknown,
+        callback: (response: ExtensionResult<unknown>) => void,
+    ) => void
+    lastError?: { message?: string }
+}
+
+interface ChromeGlobal {
+    chrome?: { runtime?: ChromeRuntime }
+}
+
+function getChrome(): ChromeRuntime | undefined {
+    if (typeof window === 'undefined') return undefined
+    return (window as Window & ChromeGlobal).chrome?.runtime
+}
+
 function getExtensionId(): string {
     return (localStorage.getItem(EXTENSION_ID_KEY) || '').trim()
 }
@@ -35,7 +53,7 @@ function genId(): string {
 
 /** 当前浏览器是否暴露了扩展消息 API（Chrome / Edge 可用）。 */
 function isExtensionApiAvailable(): boolean {
-    return typeof window !== 'undefined' && !!(window as any).chrome?.runtime?.sendMessage
+    return typeof getChrome()?.sendMessage === 'function'
 }
 
 /** 是否已配置扩展 ID。 */
@@ -77,11 +95,12 @@ function sendExtensionCommand<T = unknown>(
         }
 
         try {
-            ;(window as any).chrome.runtime.sendMessage(
+            const runtime = getChrome()
+            runtime?.sendMessage?.(
                 extId,
                 message,
-                (resp: ExtensionResult<T>) => {
-                    const lastError = (window as any).chrome.runtime.lastError
+                (resp) => {
+                    const lastError = runtime.lastError
                     if (lastError) {
                         finish(new Error(lastError.message || '扩展通信失败'))
                         return
@@ -94,11 +113,11 @@ function sendExtensionCommand<T = unknown>(
                         finish(new Error(resp.error || '扩展执行失败'))
                         return
                     }
-                    finish(null, resp.echo)
+                    finish(null, resp.echo as T | undefined)
                 },
             )
-        } catch (err: any) {
-            finish(new Error(String(err?.message || err)))
+        } catch (err: unknown) {
+            finish(new Error(err instanceof Error ? err.message : String(err)))
         }
     })
 }

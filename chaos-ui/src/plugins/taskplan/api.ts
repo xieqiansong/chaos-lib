@@ -204,3 +204,73 @@ export function postponePendingTask(id: number, days: number): Promise<void> {
 export function batchPostponeTasks(ids: number[], days: number): Promise<BatchPostponeResult> {
     return action<BatchPostponeResult>('task-plans', 'tasks/batchPostpone', {ids, days})
 }
+
+// ---------- 复习 / AI 评分 ----------
+
+export interface ReviewPoint {
+    text: string
+    kind?: string
+    weight: number
+    covered: boolean
+    reason: string
+    hasError?: boolean
+}
+
+export interface ReviewScoreDims {
+    structure: number
+    accuracy: number
+    depth: number
+    weight: number
+}
+
+export interface ReviewCacheUsage {
+    promptTokens: number
+    hitTokens: number
+    missTokens: number
+    hitRate: number
+}
+
+/** ai/reviewScore 返回（ReviewScore，camelCase tag） */
+export interface ReviewScoreResult {
+    points: ReviewPoint[]
+    coverage: number
+    weightedCoverage?: number
+    suggestedRating: number
+    overallReason?: string
+    dimensions?: ReviewScoreDims
+    cache?: ReviewCacheUsage
+}
+
+export interface AiReviewScorePayload {
+    question: string
+    original: string
+    answer: string
+    planId?: number
+}
+
+/** 提交复习结果（ReviewResponse，camelCase tag） */
+export interface TaskPlanReviewResult {
+    planId: number
+    name: string
+    fsrsState: number
+    fsrsStability: number
+    fsrsDifficulty: number
+    fsrsReps: number
+    fsrsLapses: number
+    nextReviewAt?: string
+}
+
+export interface SubmitReviewPayload {
+    id: number
+    rating: number
+    answer: string
+    ai: ReviewScoreResult | null
+}
+
+export function reviewScore(payload: AiReviewScorePayload): Promise<ReviewScoreResult> {
+    return action<ReviewScoreResult>('task-plans', 'ai/reviewScore', payload)
+}
+
+export function submitReview(payload: SubmitReviewPayload): Promise<TaskPlanReviewResult> {
+    return action<TaskPlanReviewResult>('task-plans', 'review', payload)
+}

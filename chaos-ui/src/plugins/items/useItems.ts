@@ -1,7 +1,7 @@
 // 个人物品页面（Items.vue）的状态与动作：列表配置、编辑/购入/补货/装配/详情抽屉/派生查询。
 // 页面只保留模板绑定；接口契约在 api.ts，表单校验复用 useFormDefaults。
 import {computed, onMounted, reactive, ref} from 'vue'
-import type {DataTableColumn, FormField} from '@/components/dataTable/types'
+import type {DataTableColumn, FormField, FormValue} from '@/components/dataTable/types'
 import {prompt, showError} from '@/utils/message'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {validateFormFields} from '@/composables/useFormDefaults'
@@ -75,14 +75,14 @@ export function useItems() {
     // 修改物品：复用内置表单字段配置（fields），只提交表单内的字段。
     // quantity 不在 fields 中，后端也做了保护，不会误改库存。
     const editVisible = ref(false)
-    const editForm = reactive<Record<string, unknown>>({})
+    const editForm = reactive<Record<string, FormValue>>({})
     let editingId = 0
 
     function openEdit(row: Item) {
         editingId = row.ID
         for (const f of fields.value) {
             const v = row[f.field as keyof Item]
-            editForm[f.field] = v === undefined || v === '' ? (f.defaultValue ?? null) : v
+            editForm[f.field] = (v === undefined || v === '' ? (f.defaultValue ?? null) : v) as FormValue
         }
         editVisible.value = true
     }

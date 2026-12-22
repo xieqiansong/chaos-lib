@@ -32,8 +32,19 @@ export function capYAxis() {
   }
 }
 
+export interface TooltipParam {
+  dataIndex: number
+  name?: string
+  marker?: string
+  value?: unknown
+}
+
+export interface LabelParam {
+  dataIndex: number
+}
+
 export function capTooltip(prefix: string, capped: CappedItem[]) {
-  return (params: any) => {
+  return (params: TooltipParam[]) => {
     const d = params[0]
     const item = capped[d.dataIndex]
     const extra = item && item.raw > MAX_VISUAL ? `（实际: ${item.raw}）` : ''

@@ -4,7 +4,7 @@ import {addDays, format, subDays} from 'date-fns'
 import VChart from 'vue-echarts'
 import '../plugins/echarts'
 import {theme} from '@/theme'
-import {type CappedItem, capTooltip, capValues, capYAxis, MAX_VISUAL, themeColors,} from './chartHelpers'
+import {type CappedItem, capTooltip, capValues, capYAxis, MAX_VISUAL, themeColors, type LabelParam} from './chartHelpers'
 import {getActiveStats} from '@/plugins/dashboard/api'
 
 // 每日待办任务数的直方图：过期（早于今天）标红，未过期标琥珀
@@ -50,7 +50,7 @@ async function fetchStats() {
           label: {
             show: true,
             position: 'top',
-            formatter: (p: any) => {
+            formatter: (p: LabelParam) => {
               const item = capped[p.dataIndex]
               return item && item.raw > MAX_VISUAL ? `${MAX_VISUAL}+` : ''
             },
@@ -59,7 +59,7 @@ async function fetchStats() {
       ],
       grid: {left: '0', right: '0', top: '0', bottom: '0'},
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('获取待办任务统计失败:', e)
   }
 }

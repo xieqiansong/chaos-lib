@@ -5,22 +5,19 @@
 // 操作列：传入完整 RestApi（含 create/update/remove）+ fields 时，自动渲染「查看/编辑/删除」并内置弹窗；
 //         业务扩展动作经 #actions 插槽追加在同格（如定时任务的「运行 / 历史」），
 //         非 CRUD 场景可仅用 { type: 'actions' } + #actions 插槽自行定义全部按钮。
-import {computed, onMounted, reactive, ref} from 'vue'
+import {computed, onMounted, ref} from 'vue'
 import {useRoute} from 'vue-router'
-import {useCrudAction} from '@/composables/useCrudAction'
-import {showError} from '@/utils/message'
+import {useDataTableCrud, type CrudApiAdapter} from '@/composables/useDataTableCrud'
 
 // 选择变化事件：透传 el-table 的 selection-change，便于业务层做批量操作。
+// 回调参数中的 never 是占位（DataTable 内部始终传入实际行对象），用于在消除宽泛类型的同时保持回调双变兼容。
 const emit = defineEmits<{
-  (e: 'selection-change', rows: any[]): void
+  (e: 'selection-change', rows: unknown[]): void
   (e: 'reset'): void
-  (e: 'row-click', row: any, column: any, event: any): void
-  (e: 'loaded', rows: any[]): void
+  (e: 'row-click', row: never, column: unknown, event: Event): void
+  (e: 'loaded', rows: unknown[]): void
 }>()
-import {format, parseISO} from 'date-fns'
 import {useDataTable} from '@/composables/useDataTable'
-import {defaultForm, validateFormFields} from '@/composables/useFormDefaults'
-import {type RestApi} from '@/composables/useRestApi'
 import type {DataTableApiParams, DataTableApiResult, DataTableColumn, CrudAction, FormField} from '@/components/dataTable/types'
 import {CRUD_ACTION} from '@/components/dataTable/types'
 import DataFormDialog from '@/components/DataFormDialog.vue'
@@ -63,13 +60,13 @@ const props = withDefaults(
        * 未提供且 api 为完整 RestApi 时，开关默认直接调 api.update(row.ID, {[field]: next})（无副作用布尔字段零样板）；
        * 二者皆无则开关禁用。
        */
-      switchHandler?: (row: any, next: boolean) => unknown
+      switchHandler?: (row: never, next: boolean) => unknown
       /** 初始排序：首次取数即带 sort 参数（后端默认按 id 排，需要按业务字段排时由此指定） */
       defaultSort?: { field: string; order: 'ascending' | 'descending' }
       /** 行 class 回调（透传 el-table 的 row-class-name），用于按行状态高亮，如逾期/已到点 */
-      rowClassName?: (row: any, index: number) => string
+      rowClassName?: (row: never, index: number) => string
       /** 勾选列可勾选判定（透传 el-table-column selection 的 :selectable） */
-      selectable?: (row: any, index: number) => boolean
+      selectable?: (row: never, index: number) => boolean
       /** 勾选列是否跨分页保留选中（透传 :reserve-selection） */
       reserveSelection?: boolean
       /** 是否启用自动取数：默认 true。为 false 时跳过挂载时的初始请求，
@@ -104,7 +101,9 @@ const props = withDefaults(
 
 // api 为完整 RestApi 对象时启用内置 CRUD；仅传取数函数则仅做表格。
 const isCrud = computed(() => !!props.api && typeof props.api !== 'function')
-const crudApi = computed(() => (isCrud.value ? (props.api as RestApi<any>) : undefined))
+const crudApi = computed<CrudApiAdapter | undefined>(() =>
+    isCrud.value ? (props.api as unknown as CrudApiAdapter) : undefined,
+)
 const fetchFn = computed(() =>
     typeof props.api === 'function' ? props.api : props.api ? props.api.fetch : undefined,
 )
@@ -175,107 +174,28 @@ const finalColumns = computed<DataTableColumn[]>(() => {
   ]
 })
 
-const dialogMode = ref<'create' | 'edit'>('create')
-const showDialog = ref(false)
-const showView = ref(false)
-const editingId = ref<number | null>(null)
-// 内置 查看/编辑/删除 统一走动作控制器：确认 → 请求 → 提示 → 刷新
-const {running: saving, run} = useCrudAction()
-const form = reactive<Record<string, any>>({})
-
-function emptyForm(): Record<string, any> {
-  return defaultForm(props.fields ?? [])
-}
-
-function fillForm(row: any) {
-  for (const field of props.fields ?? []) {
-    form[field.field] = row[field.field]
-  }
-}
-
-function openCreate() {
-  dialogMode.value = 'create'
-  editingId.value = null
-  Object.assign(form, emptyForm())
-  showDialog.value = true
-}
-
-function openEdit(row: any) {
-  dialogMode.value = 'edit'
-  editingId.value = row[props.rowKey]
-  fillForm(row)
-  showDialog.value = true
-}
-
-function openView(row: any) {
-  fillForm(row)
-  showView.value = true
-}
-
-async function save() {
-  if (!crudApi.value) return
-  // 必填（空串 / null / undefined 未填，0 合法）+ 字段自定义 validate 统一校验
-  const validateError = validateFormFields(props.fields ?? [], form)
-  if (validateError) {
-    showError(validateError)
-    return
-  }
-  await run(async () => {
-    if (dialogMode.value === 'create') {
-      await crudApi.value!.create({...form})
-    } else if (editingId.value != null) {
-      await crudApi.value!.update(editingId.value, {...form})
-    }
-    showDialog.value = false
-  }, {
-    success: dialogMode.value === 'create' ? '创建成功' : '更新成功',
-    error: '保存失败',
-    onDone: refresh,
-  })
-}
-
-async function remove(row: any) {
-  if (!crudApi.value) return
-  const name = row[props.nameField] ?? row[props.rowKey]
-  await run(() => crudApi.value!.remove(row[props.rowKey]), {
-    confirm: `确认删除「${name}」？删除后可在库中恢复（逻辑删除）。`,
-    confirmTitle: '警告',
-    confirmButtonText: '确认删除',
-    type: 'warning',
-    success: '删除成功',
-    error: '删除失败',
-    onDone: refresh,
-  })
-}
-
-// 行内开关（type=switch 列）：
-//  - 提供了 switch-handler（自定义副作用，如专属状态路由）→ 走它；
-//  - 否则若 api 是完整 RestApi（含 update）→ 直接调 api.update(row.ID, {[field]: next})，
-//    无副作用的布尔字段零样板，无需各资源再写回调与后端专属路由。
-// 两者皆无（本地数据 / 纯取数函数）时开关禁用。
-async function onSwitchChange(row: any, field: string, next: boolean) {
-  // 既无自定义 handler 也无完整 api（本地数据 / 纯取数函数）时开关禁用，不提示不刷新
-  if (!props.switchHandler && !crudApi.value) return
-  await run(async () => {
-    if (props.switchHandler) {
-      await props.switchHandler(row, next)
-    } else {
-      await crudApi.value!.update(row[props.rowKey], {[field]: next})
-    }
-  }, {
-    success: '状态已更新',
-    error: '更新状态失败',
-    onDone: refresh,
-  })
-}
-
-// 行内时间：type=datetime 的列按标准格式序列化显示（fmt 遵循 date-fns 的 token）
-function formatDateTime(value: any, fmt = 'yyyy-MM-dd HH:mm:ss'): string {
-  if (value === null || value === undefined || value === '') return ''
-  const d = value instanceof Date ? value : parseISO(value)
-  if (isNaN(d.getTime())) return String(value)
-  return format(d, fmt)
-}
+// 内置 CRUD 弹窗与行内动作（抽到 useDataTableCrud，减少组件体积）
+const {
+  dialogMode,
+  showDialog,
+  showView,
+  saving,
+  form,
+  openCreate,
+  openEdit,
+  openView,
+  save,
+  remove,
+  onSwitchChange,
+  formatDateTime,
+} = useDataTableCrud({
+  fields: () => props.fields,
+  rowKey: () => props.rowKey,
+  nameField: () => props.nameField,
+  switchHandler: () => props.switchHandler,
+  crudApi: () => crudApi.value,
+  refresh,
+})
 
 defineExpose({refresh, getData, handleSearch})
 </script>
@@ -347,8 +267,8 @@ defineExpose({refresh, getData, handleSearch})
     :row-class-name="rowClassName"
     size="small"
     @sort-change="handleSortChange"
-    @selection-change="(rows: any) => emit('selection-change', rows)"
-    @row-click="(row: any, column: any, event: any) => emit('row-click', row, column, event)"
+    @selection-change="(rows: unknown[]) => emit('selection-change', rows)"
+    @row-click="(row: unknown, column: unknown, event: Event) => emit('row-click', row as never, column, event)"
   >
     <template #empty>
       <slot name="empty">

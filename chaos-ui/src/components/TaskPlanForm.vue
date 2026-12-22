@@ -3,6 +3,7 @@
 // 直接绑定父级传入的 formData 响应式对象，字段改动即时回写父级，
 // 因此父级的 createPlan / updatePlan 逻辑与校验保持不变。
 import {PLAN_TYPE_OPTIONS} from '@/constants'
+import type {TaskPlanTree} from '@/plugins/taskplan/api'
 
 defineProps<{
   formData: {
@@ -19,7 +20,7 @@ defineProps<{
   /** 是否展示「父任务」选择（仅修改模式） */
   showParentSelect?: boolean
   /** 修改模式下父任务树形选项 */
-  selectableParents?: any[]
+  selectableParents?: TaskPlanTree[]
 }>()
 </script>
 

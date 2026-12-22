@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, defineAsyncComponent, onErrorCaptured, onUnmounted, ref, watch} from 'vue'
+import {computed, defineAsyncComponent, onErrorCaptured, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import Search from './views/Search.vue'
 import TerminalFrame from './components/TerminalFrame.vue'
@@ -23,21 +23,8 @@ const route = useRoute()
 // 侧边菜单：完全由路由表自动生成（见 router/index.ts）
 const menuItems = computed(() => buildMenu())
 
-const paletteVisible = ref(false)
-
 // 横屏全屏查看（仅 Android 等支持 orientation.lock 的设备显示入口）
 const {locked, supported, toggle: toggleLandscape} = useLandscape()
-
-function togglePalette() {
-  paletteVisible.value = !paletteVisible.value
-}
-
-function onGlobalKey(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault()
-    togglePalette()
-  }
-}
 
 const searchText = ref('')
 
@@ -83,10 +70,6 @@ function onCenterReviewDone() {
   refreshTaskPlans()
   closeCenterPanel()
 }
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', onGlobalKey)
-})
 </script>
 
 <template>

@@ -6,6 +6,7 @@ import {showError, prompt} from '@/utils/message'
 import {useRouter} from 'vue-router'
 import {action, buildEnvelope, default as request} from '@/utils/request'
 import {useQuery} from '@/composables/useQuery'
+import {useMobileBoardScreen} from './useMobileBoardScreen'
 
 const router = useRouter()
 
@@ -19,64 +20,8 @@ function goBack() {
   router.push('/dashboard')
 }
 
-const isFullscreen = ref(false)
-
-function getFullscreenElement(): Element | null {
-  return document.fullscreenElement ||
-      (document as any).webkitFullscreenElement ||
-      null
-}
-
-async function toggleFullscreen() {
-  try {
-    const el = getFullscreenElement()
-    if (!el) {
-      const target = document.documentElement as any
-      if (target.requestFullscreen) {
-        await target.requestFullscreen()
-      } else if (target.webkitRequestFullscreen) {
-        await target.webkitRequestFullscreen()
-      }
-    } else {
-      const doc = document as any
-      if (doc.exitFullscreen) {
-        await doc.exitFullscreen()
-      } else if (doc.webkitExitFullscreen) {
-        await doc.webkitExitFullscreen()
-      }
-    }
-  } catch (e) {
-    // 部分浏览器（如 iOS Safari 普通元素）不支持，静默忽略
-  }
-}
-
-function onFullscreenChange() {
-  isFullscreen.value = !!getFullscreenElement()
-}
-
-// 全屏时点击屏幕任意处退出全屏（按钮已隐藏）
-async function onScreenClick() {
-  if (!isFullscreen.value) return
-  try {
-    const doc = document as any
-    if (doc.exitFullscreen) {
-      await doc.exitFullscreen()
-    } else if (doc.webkitExitFullscreen) {
-      await doc.webkitExitFullscreen()
-    }
-  } catch (e) {
-    // 忽略
-  }
-}
-
-const screenRes = ref<string>('')
-
-function updateScreenRes() {
-  const sw = window.screen.width
-  const sh = window.screen.height
-  const dpr = window.devicePixelRatio || 1
-  screenRes.value = `${sw}×${sh} @ ${dpr.toFixed(2)}x`
-}
+// 全屏切换与屏幕分辨率信息（抽到 useMobileBoardScreen）
+const {isFullscreen, screenRes, toggleFullscreen, onScreenClick} = useMobileBoardScreen()
 
 // 标准时间校准：以后端 Date 头算偏移，本地走秒避免抖动。
 // 每小时校准一次（useQuery 统一约定：隐藏暂停、恢复可见立即补一次、卸载取消）。
@@ -273,10 +218,6 @@ async function setCity() {
 }
 
 onMounted(() => {
-  document.addEventListener('fullscreenchange', onFullscreenChange)
-  document.addEventListener('webkitfullscreenchange', onFullscreenChange)
-  onFullscreenChange()
-  updateScreenRes()
   now.value = new Date(Date.now() + timeOffset.value)
   // 本地每秒走字（基于校准偏移）；请求类轮询（时间校准 / 天气）由 useQuery 管理
   timer = setInterval(() => {
@@ -285,8 +226,6 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  document.removeEventListener('fullscreenchange', onFullscreenChange)
-  document.removeEventListener('webkitfullscreenchange', onFullscreenChange)
   if (timer) clearInterval(timer)
 })
 </script>

@@ -1,160 +1,21 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
-import {showError} from '@/utils/message'
-import {Folder, Refresh} from '@element-plus/icons-vue'
+// Home 页：模板绑定；状态与动作收敛在 useHome（./useHome.ts）。
+import {Refresh} from '@element-plus/icons-vue'
 import BookmarkMenu from '@/components/BookmarkMenu.vue'
 import {favicon} from '@/utils/url'
-import {format as formatDate, formatDistanceToNow} from 'date-fns'
-import {zhCN} from 'date-fns/locale'
-import {
-  type BrowserHistoryItem,
-  type FrequentBookmarkItem,
-  getBookmarkTree,
-  getBrowserHistories,
-  getFrequentBookmarks,
-  searchBrowserHistories,
-} from '@/utils/api'
+import {useHome} from './useHome'
 
 const props = defineProps<{
   searchText?: string
 }>()
 
-// 当前搜索词（小写、去空格）；空串表示未搜索
-const search = computed(() => (props.searchText || '').trim().toLowerCase())
-
-// ── 书签栏：浏览器书签栏直接子节点，横向展示（文件夹点击竖向下拉）──
-const bookmarksLoading = ref(false)
-const bookmarksBarChildren = ref<any[]>([])
-// 当前在书签栏上打开下拉的文件夹 id（同一时刻仅一个）
-const openFolderId = ref<string | null>(null)
-
-// 书签栏直接子节点（含文件夹），始终横向展示，不受顶部搜索影响
-const barChildren = computed<any[]>(() => bookmarksBarChildren.value || [])
-
-// 在书签树中定位「书签栏」节点（id "1"），兜底取第一个顶层容器
-function findBookmarksBar(tree: any[]): any {
-  let nodes = tree || []
-  if (nodes.length === 1 && nodes[0]?.children) nodes = nodes[0].children
-  return nodes.find((n: any) => n.id === '1') || nodes[0]
-}
-
-async function loadBookmarks() {
-  openFolderId.value = null
-  bookmarksLoading.value = true
-  try {
-    const tree = await getBookmarkTree()
-    const bar = findBookmarksBar(tree)
-    bookmarksBarChildren.value = bar?.children || []
-  } catch (e) {
-    bookmarksBarChildren.value = []
-    showError('拉取书签失败：' + (e instanceof Error ? e.message : String(e)))
-  } finally {
-    bookmarksLoading.value = false
-  }
-}
-
-function toggleFolder(id: string) {
-  openFolderId.value = openFolderId.value === id ? null : id
-}
-
-// ── 常用书签：独立接口（书签 ∪ 历史访问次数，按访问频率降序），分页默认前 20 条，受顶部搜索影响 ──
-const frequentLoading = ref(false)
-const frequentBookmarks = ref<FrequentBookmarkItem[]>([])
-
-async function loadFrequent(search?: string) {
-  frequentLoading.value = true
-  try {
-    const res = await getFrequentBookmarks(1, 20, search || undefined)
-    frequentBookmarks.value = res?.list ?? []
-  } catch {
-    frequentBookmarks.value = []
-  } finally {
-    frequentLoading.value = false
-  }
-}
-
-// ── 浏览器历史：最近 20 条（可滑动）──
-const historyLoading = ref(false)
-const histories = ref<BrowserHistoryItem[]>([])
-// 搜索态：后端按关键词返回的命中结果（不限 20 条）
-const searchHistories = ref<BrowserHistoryItem[]>([])
-
-const displayHistories = computed<BrowserHistoryItem[]>(() =>
-    search.value ? searchHistories.value : histories.value,
-)
-
-// 列表可见：相对时间（如「5 分钟前」）；完整时间放 :title 悬浮提示
-function formatHistoryTime(t: number): string {
-  return formatDistanceToNow(new Date(t), {addSuffix: true, locale: zhCN})
-}
-
-function fullHistoryTime(t: number): string {
-  return formatDate(new Date(t), 'yyyy-MM-dd HH:mm:ss')
-}
-
-// 顶部搜索命中高亮：仅做纯文本前缀匹配，并转义避免破坏 HTML
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function highlight(text: string): string {
-  const q = search.value
-  const safe = escapeHtml(text || '')
-  if (!q) return safe
-  const idx = (text || '').toLowerCase().indexOf(q)
-  if (idx === -1) return safe
-  return (
-    escapeHtml(text.slice(0, idx)) +
-    '<mark>' +
-    escapeHtml(text.slice(idx, idx + q.length)) +
-    '</mark>' +
-    escapeHtml(text.slice(idx + q.length))
-  )
-}
-
-async function loadHistory() {
-  historyLoading.value = true
-  try {
-    histories.value = await getBrowserHistories(20)
-  } catch {
-    histories.value = []
-  } finally {
-    historyLoading.value = false
-  }
-}
-
-// 顶栏搜索：历史走后端关键词查询；书签/常用书签由 computed 实时递归筛选
-// 对后端请求做 200ms 防抖：持续输入时不断顺延，停止输入 200ms 后才真正请求
-let searchTimer: ReturnType<typeof setTimeout> | null = null
-watch(() => props.searchText, (v) => {
-  const q = (v || '').trim()
-  if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(async () => {
-    if (q) {
-      loadFrequent(q)
-      try {
-        searchHistories.value = await searchBrowserHistories(q)
-      } catch {
-        searchHistories.value = []
-      }
-      await loadFrequent(q)
-    } else {
-      searchHistories.value = []
-      await loadFrequent()
-    }
-  }, 200)
-})
-
-onMounted(() => {
-  loadBookmarks()
-  loadFrequent()
-  loadHistory()
-})
+const {
+  bookmarksLoading, barChildren, openFolderId, frequentLoading, frequentBookmarks, historyLoading,
+  displayHistories, loadBookmarks, toggleFolder, loadFrequent, loadHistory, formatHistoryTime,
+  fullHistoryTime, highlight,
+} = useHome({searchText: () => props.searchText})
 </script>
+
 
 <template>
   <div class="home">
@@ -201,7 +62,7 @@ onMounted(() => {
           <span class="text-primary text-base section-title">常用书签</span>
           <span class="section-subtitle">按访问频率 · 前 20 条</span>
           <div class="section-actions">
-            <el-button size="small" type="primary" :icon="Refresh" :loading="frequentLoading" @click="loadFrequent">
+            <el-button size="small" type="primary" :icon="Refresh" :loading="frequentLoading" @click="loadFrequent()">
               刷新
             </el-button>
           </div>
@@ -232,7 +93,7 @@ onMounted(() => {
           <span class="text-primary text-base section-title">浏览器历史</span>
           <span class="section-subtitle">最近 20 条</span>
           <div class="section-actions">
-            <el-button size="small" type="primary" :icon="Refresh" :loading="historyLoading" @click="loadHistory">
+            <el-button size="small" type="primary" :icon="Refresh" :loading="historyLoading" @click="loadHistory()">
               刷新
             </el-button>
           </div>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue'
+// 复习弹窗：只保留模板绑定与评分按钮；状态与动作在 useReviewDialog，AI 面板在 ReviewAiPanel。
 import {InfoFilled} from '@element-plus/icons-vue'
-import {action} from '@/utils/request'
-import {showSuccess, showError, showWarning} from '@/utils/message'
 import MarkdownPreview from '@/components/MarkdownPreview.vue'
+import ReviewAiPanel from '@/components/ReviewAiPanel.vue'
 import {FSRS_RATING_OPTIONS} from '@/constants'
+import {useReviewDialog} from './useReviewDialog'
 
 const props = defineProps<{
   visible: boolean
@@ -17,143 +17,16 @@ const emit = defineEmits<{
   done: []
 }>()
 
-const visible = computed({
-  get: () => props.visible,
-  set: (v: boolean) => emit('update:visible', v),
+const {
+  visible, loading, rawLink, content, answer, revealed, submitting, selectedRating, aiLoading,
+  aiError, aiResult, canAIScore, readyToRate, aiScore, reveal, adoptRating, submit,
+} = useReviewDialog({
+  visible: () => props.visible,
+  planId: () => props.planId,
+  planName: () => props.planName,
+  onClose: () => emit('update:visible', false),
+  onDone: () => emit('done'),
 })
-
-const loading = ref(false)
-const rawLink = ref('')
-const content = ref('')
-const answer = ref('')
-
-const revealed = ref(false)
-const submitting = ref(false)
-const selectedRating = ref<number | null>(null)
-
-const aiLoading = ref(false)
-const aiError = ref('')
-const aiResult = ref<{
-  points: { text: string; kind?: string; weight: number; covered: boolean; reason: string; hasError?: boolean }[]
-  coverage: number
-  weightedCoverage?: number
-  suggestedRating: number
-  overallReason?: string
-  dimensions?: { structure: number; accuracy: number; depth: number; weight: number }
-  cache?: { promptTokens: number; hitTokens: number; missTokens: number; hitRate: number }
-} | null>(null)
-
-/** 回忆非空才能 AI 评分 */
-const canAIScore = computed(() => answer.value.trim().length > 0)
-/** 原文已揭开 或 写了回忆 → 才允许评分 */
-const readyToRate = computed(() => revealed.value || answer.value.trim().length > 0)
-
-watch(() => props.visible, (v) => {
-  if (v) {
-    reset()
-    loadRaw()
-  }
-})
-
-onMounted(() => {
-  // 内联模式下由父组件控制挂载生命周期：挂载即展示并加载原文
-  reset()
-  loadRaw()
-})
-
-function reset() {
-  loading.value = false
-  content.value = ''
-  answer.value = ''
-  revealed.value = false
-  selectedRating.value = null
-  submitting.value = false
-  aiLoading.value = false
-  aiError.value = ''
-  aiResult.value = null
-}
-
-async function aiScore() {
-  if (!content.value.trim()) {
-    showWarning('尚无原文内容，无法评分')
-    return
-  }
-  aiLoading.value = true
-  aiError.value = ''
-  aiResult.value = null
-  try {
-    const res = await action('task-plans', 'ai/reviewScore', {
-      question: props.planName,
-      original: content.value,
-      answer: answer.value,
-      planId: props.planId,
-    })
-    aiResult.value = {
-      points: res.points || [],
-      coverage: res.coverage ?? 0,
-      weightedCoverage: res.weightedCoverage,
-      suggestedRating: res.suggestedRating ?? 3,
-      overallReason: res.overallReason,
-      dimensions: res.dimensions,
-      cache: res.cache,
-    }
-  } catch (e: any) {
-    aiError.value = e?.message || 'AI 评分失败'
-  } finally {
-    aiLoading.value = false
-  }
-}
-
-// 关键点权重标签
-function weightTag(w: number) {
-  if (w >= 3) return { label: '骨架', type: 'danger' }
-  if (w >= 2) return { label: '补充', type: 'warning' }
-  return { label: '细节', type: 'info' }
-}
-
-function ratingLabel(v: number): string {
-  return FSRS_RATING_OPTIONS.find(o => o.value === v)?.label || 'Good'
-}
-
-async function loadRaw() {
-  loading.value = true
-  try {
-    const res = await action('task-plans', 'getRaw', {id: props.planId})
-    rawLink.value = res?.rawLink ?? ''
-    content.value = res.content || ''
-  } catch (e: any) {
-    showWarning(e?.message || '获取原文失败')
-    content.value = ''
-  } finally {
-    loading.value = false
-  }
-}
-
-function reveal() {
-  revealed.value = true
-}
-
-async function submit() {
-  if (selectedRating.value === null) {
-    showError('请选择评分')
-    return
-  }
-  submitting.value = true
-  try {
-    await action('task-plans', 'review', {
-      id: props.planId,
-      rating: selectedRating.value,
-      answer: answer.value, ai: aiResult.value,
-    })
-    showSuccess('复习完成')
-    visible.value = false
-    emit('done')
-  } catch (e: any) {
-    showError(e?.message || '提交失败')
-  } finally {
-    submitting.value = false
-  }
-}
 </script>
 
 <template>
@@ -201,82 +74,13 @@ async function submit() {
             />
           </div>
           <div class="ai-half">
-            <div class="ai-block" v-if="aiResult || aiLoading || aiError">
-              <div class="ai-head">
-                <span class="ai-title">AI 覆盖度评分</span>
-                <el-button
-                    size="small"
-                    :loading="aiLoading"
-                    @click="aiScore"
-                >重新评分
-                </el-button>
-              </div>
-              <el-alert v-if="aiError" :title="aiError" type="error" show-icon :closable="false"/>
-              <template v-else-if="aiResult">
-                <!-- 综合理由（最重要） -->
-                <div v-if="aiResult.overallReason" class="ai-reason">
-                  <el-icon><InfoFilled /></el-icon>
-                  <span>{{ aiResult.overallReason }}</span>
-                </div>
-
-                <!-- 多维度雷达 -->
-                <div v-if="aiResult.dimensions" class="ai-dims">
-                  <div class="dim-item">
-                    <span class="dim-label">骨架</span>
-                    <el-progress :percentage="aiResult.dimensions.structure" :stroke-width="6" :show-text="false"/>
-                  </div>
-                  <div class="dim-item">
-                    <span class="dim-label">准确</span>
-                    <el-progress :percentage="aiResult.dimensions.accuracy" :stroke-width="6" :show-text="false" color="#67C23A"/>
-                  </div>
-                  <div class="dim-item">
-                    <span class="dim-label">深度</span>
-                    <el-progress :percentage="aiResult.dimensions.depth" :stroke-width="6" :show-text="false" color="#E6A23C"/>
-                  </div>
-                  <div class="dim-item">
-                    <span class="dim-label">加权</span>
-                    <el-progress :percentage="aiResult.dimensions.weight" :stroke-width="6" :show-text="false" color="#F56C6C"/>
-                  </div>
-                </div>
-
-                <div class="ai-summary">
-                  <span>覆盖度：<b>{{ aiResult.coverage }}%</b></span>
-                  <span v-if="aiResult.weightedCoverage !== undefined">加权覆盖：<b>{{ aiResult.weightedCoverage }}%</b></span>
-                  <span v-if="aiResult.cache" title="缓存命中 token / 输入 token">
-                    缓存命中：<b>{{ aiResult.cache.hitRate }}%</b>（{{ aiResult.cache.hitTokens }}/{{ aiResult.cache.promptTokens }}）
-                  </span>
-                  <span>建议：<b>{{ ratingLabel(aiResult.suggestedRating) }}</b></span>
-                  <el-button size="small" type="primary" plain @click="selectedRating = aiResult!.suggestedRating">
-                    采纳建议
-                  </el-button>
-                </div>
-                <ul class="ai-points">
-                  <li v-for="(p, i) in aiResult.points" :key="i">
-                    <el-tag v-if="p.kind === 'bonus'" size="small" type="info" effect="plain" class="pt-weight">
-                      拓展
-                    </el-tag>
-                    <el-tag v-else size="small" :type="weightTag(p.weight).type" effect="plain" class="pt-weight">
-                      {{ weightTag(p.weight).label }}
-                    </el-tag>
-                    <el-tag v-if="p.hasError" size="small" type="danger">
-                      有误
-                    </el-tag>
-                    <el-tag v-else-if="p.covered" size="small" type="success">
-                      命中
-                    </el-tag>
-                    <el-tag v-else-if="p.kind === 'bonus'" size="small" type="info">
-                      未答
-                    </el-tag>
-                    <el-tag v-else size="small" type="danger">
-                      遗漏
-                    </el-tag>
-                    <span class="pt-text">{{ p.text }}</span>
-                    <span class="pt-reason">{{ p.reason }}</span>
-                  </li>
-                </ul>
-              </template>
-            </div>
-            <div v-else class="ai-placeholder">点击「AI 评分」对照原文检查覆盖度</div>
+            <ReviewAiPanel
+                :ai-loading="aiLoading"
+                :ai-error="aiError"
+                :ai-result="aiResult"
+                @score="aiScore"
+                @adopt="adoptRating"
+            />
           </div>
         </div>
       </div>
@@ -383,15 +187,6 @@ async function submit() {
   padding: 10px 12px;
 }
 
-.ai-placeholder {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  text-align: center;
-}
 
 /* 原文渲染交由 MarkdownPreview 组件负责，其样式在组件内维护 */
 /* 复习场景收紧正文左右留白，让原文更贴边显示 */
@@ -461,57 +256,13 @@ async function submit() {
   flex: 1;
 }
 
-.ai-block {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-border-radius-base);
-  padding: 10px 12px;
-  background: var(--el-fill-color-light);
-}
 
-.ai-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
 
-.ai-title {
-  font-weight: 600;
-}
 
-.ai-summary {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
 
-.ai-points {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
 
-.ai-points li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-}
 
-.pt-text {
-  font-weight: 500;
-}
 
-.pt-reason {
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-}
 
 .rating-blocked-tip {
   display: flex;
@@ -522,46 +273,9 @@ async function submit() {
   padding: 4px 0;
 }
 
-.ai-reason {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border-radius: 6px;
-  background: var(--el-color-primary-light-9);
-  border-left: 3px solid var(--el-color-primary);
-  font-size: 13px;
-  line-height: 1.6;
-}
 
-.ai-reason span {
-  flex: 1;
-}
 
-.ai-dims {
-  display: flex;
-  gap: 12px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-}
 
-.dim-item {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 
-.dim-label {
-  font-size: 11px;
-  color: var(--el-text-color-secondary);
-  text-align: center;
-}
 
-.pt-weight {
-  flex-shrink: 0;
-}
 </style>

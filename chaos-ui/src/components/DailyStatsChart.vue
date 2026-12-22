@@ -11,6 +11,7 @@ import {
   capYAxis,
   themeColors,
   type CappedItem,
+  type LabelParam,
 } from './chartHelpers'
 import {getDailyStats} from '@/plugins/dashboard/api'
 
@@ -47,7 +48,7 @@ async function fetchStats() {
           label: {
             show: true,
             position: 'top',
-            formatter: (p: any) => {
+            formatter: (p: LabelParam) => {
               const item = capped[p.dataIndex]
               return item && item.raw > MAX_VISUAL ? `${MAX_VISUAL}+` : ''
             },
@@ -68,7 +69,7 @@ async function fetchStats() {
       ],
       grid: {left: '0', right: '0', top: '0', bottom: '0'},
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     console.error('获取任务统计失败:', e)
   }
 }

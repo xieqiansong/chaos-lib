@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {onMounted, ref} from 'vue'
-import {action} from '@/utils/request'
+import {resolveErrorMessage} from '@/api/error'
 import {showError} from '@/utils/message'
+import {getTaskPlanRaw} from '@/plugins/taskplan/api'
 import MarkdownPreview from '@/components/MarkdownPreview.vue'
 
 const props = defineProps<{
@@ -16,11 +17,11 @@ const content = ref('')
 onMounted(async () => {
   loading.value = true
   try {
-    const res = await action('task-plans', 'getRaw', {id: props.planId})
+    const res = await getTaskPlanRaw(props.planId)
     rawLink.value = res?.rawLink ?? ''
     content.value = res?.content ?? ''
-  } catch (e: any) {
-    showError(e?.message || '获取原文失败')
+  } catch (e: unknown) {
+    showError(resolveErrorMessage(e, '获取原文失败'))
   } finally {
     loading.value = false
   }

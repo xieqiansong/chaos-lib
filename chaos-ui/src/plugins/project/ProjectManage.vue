@@ -7,11 +7,11 @@ import {computed, onMounted, ref, watch} from 'vue'
 import {format} from 'date-fns'
 import DataTable from '@/components/DataTable.vue'
 import DataFormDialog from '@/components/DataFormDialog.vue'
-import type {DataTableApiParams, DataTableColumn, FormField} from '@/components/dataTable/types'
+import type {DataTableApiParams, DataTableColumn, FormField, FormValue} from '@/components/dataTable/types'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {defaultForm} from '@/composables/useFormDefaults'
 import {showError, showSuccess, showWarning} from '@/utils/message'
-import {projectGroupApi} from './projectGroup'
+import {type ProjectGroup, projectGroupApi} from './projectGroup'
 import {type Project, projectApi} from './api'
 import {buildProjectQuery} from './projectQuery'
 import {useProjectSelection} from './useProjectSelection'
@@ -26,6 +26,11 @@ const {
   groupRowClass,
   loadGroupsForMove,
 } = useProjectSelection(projectsTable)
+
+// DataTable 的 row-click 载荷统一为 unknown，这里转回 ProjectGroup
+function onTableRowClick(row: unknown) {
+  onGroupClick(row as ProjectGroup)
+}
 
 // ── 左：项目组（标准 CRUD）──
 const groupColumns: DataTableColumn[] = [
@@ -84,7 +89,7 @@ const showDetail = ref(false)
 const showMove = ref(false)
 // 写操作统一走动作控制器：确认 → 请求 → 提示 → 刷新；saving 直接驱动弹窗按钮的 loading
 const {running: saving, run} = useCrudAction()
-const form = ref<Record<string, unknown>>({})
+const form = ref<Record<string, FormValue>>({})
 const editId = ref(0)
 const detailItem = ref<Project | null>(null)
 const moveForm = ref({TargetGroupID: 0, TargetRelativePath: ''})
@@ -95,7 +100,7 @@ function openCreateProject() {
     showWarning('请先选择左侧项目组')
     return
   }
-  form.value = defaultForm(projectCreateFields)
+  form.value = defaultForm(projectCreateFields) as Record<string, FormValue>
   showCreate.value = true
 }
 
@@ -124,7 +129,7 @@ function refreshProjects() {
 async function saveCreate() {
   await run(() => projectApi.create({
     GroupID: selectedGroupId.value!,
-    ...(form.value as Partial<Project>),
+    ...(form.value as unknown as Partial<Project>),
   }), {
     success: '创建成功',
     error: '创建失败',
@@ -136,7 +141,7 @@ async function saveCreate() {
 }
 
 async function saveEdit() {
-  const data = form.value as Partial<Project>
+  const data = form.value as unknown as Partial<Project>
   await run(() => projectApi.update(editId.value, {
     Name: data.Name ?? '',
     GitURL: data.GitURL || null,
@@ -230,7 +235,7 @@ const projectDetailFields: FormField[] = [
 ]
 
 // 派生展示值：状态与时间列在详情里以可读文本呈现（原实体字段保持原样给其它动作使用）
-const detailForm = computed<Record<string, unknown>>(() => {
+const detailForm = computed<Record<string, FormValue>>(() => {
   const p = detailItem.value
   if (!p) return {}
   return {
@@ -266,7 +271,7 @@ onMounted(() => {
             title="项目组"
             :default-sort="{field: 'OrderNum', order: 'ascending'}"
             :row-class-name="groupRowClass"
-            @row-click="onGroupClick"
+            @row-click="onTableRowClick"
             @loaded="onGroupsLoaded"
         />
       </el-col>

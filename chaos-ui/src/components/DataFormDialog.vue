@@ -4,14 +4,14 @@
 // mode 为 'view' 时所有控件禁用，底部仅保留「关闭」。
 // 字段命名与 DataTableColumn 对齐：field（字段名）/ title（标签）。
 import {computed} from 'vue'
-import type {FormField} from '@/components/dataTable/types'
+import type {FormField, FormValue} from '@/components/dataTable/types'
 import {binarySummary, dataUrl, downloadBase64, isImageType, mimeOf} from '@/utils/binary'
 
 const props = defineProps<{
   modelValue: boolean
   title?: string
   fields: FormField[]
-  form: Record<string, any>
+  form: Record<string, FormValue>
   saving?: boolean
   mode?: 'create' | 'edit' | 'view'
 }>()
@@ -39,11 +39,11 @@ function fieldVisible(f: FormField): boolean {
 
 // binary 类型：查看时展示可读文本/预览+下载；编辑时直接编辑 base64
 function binaryMime(f: FormField): string {
-  return mimeOf(props.form[f.binaryDataTypeField ?? 'DataType'])
+  return mimeOf(String(props.form[f.binaryDataTypeField ?? 'DataType'] ?? ''))
 }
 
 function binaryIsImage(f: FormField): boolean {
-  return isImageType(props.form[f.binaryDataTypeField ?? 'DataType'])
+  return isImageType(String(props.form[f.binaryDataTypeField ?? 'DataType'] ?? ''))
 }
 
 // 查看模式：文本显示内容，二进制显示中性标签（base64 仅用于下载，不在弹窗里铺一屏）。
@@ -130,8 +130,8 @@ function downloadBinary(f: FormField) {
               <template v-if="readonly">
                 <el-image
                     v-if="binaryIsImage(f)"
-                    :src="dataUrl(form[f.field], binaryMime(f))"
-                    :preview-src-list="[dataUrl(form[f.field], binaryMime(f))]"
+                    :src="dataUrl(String(form[f.field] ?? ''), binaryMime(f))"
+                    :preview-src-list="[dataUrl(String(form[f.field] ?? ''), binaryMime(f))]"
                     fit="contain"
                     lazy
                     class="binary-preview"

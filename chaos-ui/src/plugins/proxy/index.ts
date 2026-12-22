@@ -1,4 +1,4 @@
-// proxy 前端插件：浏览器历史的 UI 路由与菜单 meta；接口仍走既有 api.ts（action('proxy', ...)）。
+// proxy 前端插件：浏览器历史的 UI 路由与菜单 meta（只读占位）；书签/历史/主机信息接口契约见 ./api.ts。
 // 后端 internal/domain/proxy/plugin.go 已对应登记。
 import { registerPlugin } from '../registry'
 import type { Plugin } from '../types'
