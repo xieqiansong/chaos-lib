@@ -2,7 +2,7 @@
 // 任务计划页面：只负责模板绑定与弹窗布局，状态与动作收敛在 useTaskPlan（./useTaskPlan.ts）。
 import TaskPlanForm from '@/components/TaskPlanForm.vue'
 import RatingDialog from '@/components/RatingDialog.vue'
-import {PLAN_TYPE_MAP} from '@/constants'
+import {PLAN_TYPE_MAP, PLAN_TYPE_OPTIONS} from '@/constants'
 import {useTaskPlan} from './useTaskPlan'
 
 const props = defineProps<{
@@ -13,10 +13,10 @@ const {
   error, treeLoading, allPlans, tableRef, loadChildren, isLeaf, getProgress, statusMap,
   showPlanDialog, planDialogMode, planDialogTitle, formData, selectableParents,
   showRatingDialog, ratingValue, ratingTargetPlan, ratingDialogTitle, submittingRating,
-  showPriorityDialog, priorityTargetPlan, priorityValue,
-  openCreateRoot, openAddChild, openEditDialog, closePlanDialog, openLink, openPriorityDialog,
+  showBatchDialog, batchTargetPlan, batchTypeEnabled, batchTypeValue, batchPriorityEnabled, batchPriorityValue,
+  openCreateRoot, openAddChild, openEditDialog, closePlanDialog, openLink, openBatchDialog,
   startPlan, completePlan, archivePlan, deletePlan, suspendPlan, resumePlan, createPlan, updatePlan,
-  submitRatingDialog, submitPriorityDialog,
+  submitRatingDialog, submitBatchDialog,
 } = useTaskPlan({searchText: () => props.searchText})
 </script>
 
@@ -116,7 +116,7 @@ const {
                 <el-dropdown-menu>
                   <el-dropdown-item v-if="row.Status === 'created' && !isLeaf(row)" @click="startPlan(row)">开启</el-dropdown-item>
                   <el-dropdown-item @click="openEditDialog(row.ID)">修改</el-dropdown-item>
-                  <el-dropdown-item @click="openPriorityDialog(row)">设置优先级</el-dropdown-item>
+                  <el-dropdown-item @click="openBatchDialog(row)">批量设置</el-dropdown-item>
                   <el-dropdown-item v-if="!row.IsSuspended && row.Status !== 'archived' && row.Status !== 'completed'" @click="suspendPlan(row)">挂起
                   </el-dropdown-item>
                   <el-dropdown-item v-if="row.IsSuspended" @click="resumePlan(row)">恢复</el-dropdown-item>
@@ -158,23 +158,43 @@ const {
     />
 
     <el-dialog
-        v-model="showPriorityDialog"
-        :title="`设置优先级 — ${priorityTargetPlan?.Name || ''}`"
-        width="420px"
+        v-model="showBatchDialog"
+        :title="`批量设置 — ${batchTargetPlan?.Name || ''}`"
+        width="460px"
     >
-      <div class="postpone-content">
-        <p class="text-secondary mb-sm">将递归应用到该计划及其所有子任务计划。</p>
-        <el-input-number
-            v-model="priorityValue"
-            :min="0"
-            :max="999"
-            controls-position="right"
-            style="width: 100%"
-        />
+      <div class="batch-content">
+        <p class="text-secondary mb-sm">勾选的字段将递归应用到该计划及其所有子任务计划。</p>
+        <div class="batch-row">
+          <el-checkbox v-model="batchTypeEnabled" label="任务类型"/>
+          <el-select
+              v-model="batchTypeValue"
+              :disabled="!batchTypeEnabled"
+              placeholder="请选择类型"
+              style="flex: 1"
+          >
+            <el-option
+                v-for="f in PLAN_TYPE_OPTIONS"
+                :key="f.value"
+                :label="f.label"
+                :value="f.value"
+            />
+          </el-select>
+        </div>
+        <div class="batch-row">
+          <el-checkbox v-model="batchPriorityEnabled" label="优先级"/>
+          <el-input-number
+              v-model="batchPriorityValue"
+              :min="0"
+              :max="999"
+              :disabled="!batchPriorityEnabled"
+              controls-position="right"
+              style="flex: 1"
+          />
+        </div>
       </div>
       <template #footer>
-        <el-button @click="showPriorityDialog = false; priorityTargetPlan = null">取消</el-button>
-        <el-button type="primary" @click="submitPriorityDialog">确认</el-button>
+        <el-button @click="showBatchDialog = false; batchTargetPlan = null">取消</el-button>
+        <el-button type="primary" @click="submitBatchDialog">确认</el-button>
       </template>
     </el-dialog>
   </div>
@@ -183,5 +203,22 @@ const {
 <style scoped>
 .task-table {
   width: 100%;
+}
+
+.batch-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.batch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.batch-row :deep(.el-checkbox) {
+  width: 84px;
+  flex-shrink: 0;
 }
 </style>

@@ -108,6 +108,9 @@ func CreatePlan(req CreatePlanRequest) (*PlanResponse, error) {
 	if planType == TaskPlanTypeTodo && req.StartedAt == nil {
 		return nil, &InvalidStateError{Msg: "待办类型必须传 startedAt"}
 	}
+	if err := validateIntervalFields(req.IntervalDays, req.IntervalHour, req.IntervalMinute); err != nil {
+		return nil, err
+	}
 	orderNum := 0
 	if req.OrderNum != nil {
 		orderNum = *req.OrderNum
@@ -118,15 +121,18 @@ func CreatePlan(req CreatePlanRequest) (*PlanResponse, error) {
 	}
 
 	plan := TaskPlan{
-		ParentID: req.ParentID,
-		Name:     req.Name,
-		Status:   TaskPlanStatusCreated,
-		PlanType: planType,
-		CronExpr: req.CronExpr,
-		OrderNum: orderNum,
-		Priority: priority,
-		Remark:   req.Remark,
-		Link:     req.Link,
+		ParentID:       req.ParentID,
+		Name:           req.Name,
+		Status:         TaskPlanStatusCreated,
+		PlanType:       planType,
+		CronExpr:       req.CronExpr,
+		OrderNum:       orderNum,
+		Priority:       priority,
+		Remark:         req.Remark,
+		Link:           req.Link,
+		IntervalDays:   req.IntervalDays,
+		IntervalHour:   req.IntervalHour,
+		IntervalMinute: req.IntervalMinute,
 	}
 	if err := CreateTaskPlanRow(&plan); err != nil {
 		return nil, fmt.Errorf("创建任务计划失败: %w", err)
@@ -160,6 +166,9 @@ func UpdatePlan(id int, req UpdatePlanRequest) (*TaskPlan, error) {
 	if _, err := FindActiveTaskPlan(id); err != nil {
 		return nil, err
 	}
+	if err := validateIntervalFields(req.IntervalDays, req.IntervalHour, req.IntervalMinute); err != nil {
+		return nil, err
+	}
 	updated := map[string]interface{}{}
 	if req.Name != nil {
 		updated["name"] = *req.Name
@@ -185,6 +194,15 @@ func UpdatePlan(id int, req UpdatePlanRequest) (*TaskPlan, error) {
 	if req.CronExpr != nil {
 		updated["cron_expr"] = *req.CronExpr
 	}
+	if req.IntervalDays != nil {
+		updated["interval_days"] = *req.IntervalDays
+	}
+	if req.IntervalHour != nil {
+		updated["interval_hour"] = *req.IntervalHour
+	}
+	if req.IntervalMinute != nil {
+		updated["interval_minute"] = *req.IntervalMinute
+	}
 	if len(updated) == 0 {
 		return GetTaskPlanByID(id)
 	}
@@ -197,6 +215,16 @@ func UpdatePlan(id int, req UpdatePlanRequest) (*TaskPlan, error) {
 		return nil, fmt.Errorf("读取失败: %w", err)
 	}
 	return plan, nil
+}
+
+// validateIntervalFields 校验间隔分量非负；全缺省/全 0 时调度层回退到默认间隔。
+func validateIntervalFields(days, hours, minutes *int) error {
+	for _, v := range []*int{days, hours, minutes} {
+		if v != nil && *v < 0 {
+			return &InvalidStateError{Msg: "间隔天数/小时/分钟不能为负数"}
+		}
+	}
+	return nil
 }
 
 func StartPlan(id int) (*PlanStateResponse, error) {
@@ -312,6 +340,33 @@ func ResumePlans(id int) error {
 
 func SetPlanPriority(id int, priority int) error {
 	return updateDescendants(id, map[string]interface{}{"priority": priority}, "更新优先级失败")
+}
+
+// BatchUpdatePlans 递归批量设置计划类型与优先级（含自身及全部后代）。
+// 两个字段可任选其一或同时设置；至少需要一个字段，否则视为无效。
+func BatchUpdatePlans(id int, planType *TaskPlanType, priority *int) error {
+	if _, err := FindActiveTaskPlan(id); err != nil {
+		return err
+	}
+	updates := map[string]interface{}{}
+	if planType != nil {
+		switch *planType {
+		case TaskPlanTypeTodo, TaskPlanTypeCron, TaskPlanTypeInterval, TaskPlanTypeRevisit:
+			updates["plan_type"] = *planType
+		default:
+			return &InvalidStateError{Msg: "无效的任务类型"}
+		}
+	}
+	if priority != nil {
+		if *priority < 0 {
+			return &InvalidStateError{Msg: "优先级不能为负数"}
+		}
+		updates["priority"] = *priority
+	}
+	if len(updates) == 0 {
+		return &InvalidStateError{Msg: "请至少选择类型或优先级中的一项"}
+	}
+	return updateDescendants(id, updates, "批量设置失败")
 }
 
 func updateDescendants(id int, columns map[string]interface{}, errMsg string) error {

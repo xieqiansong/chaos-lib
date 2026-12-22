@@ -46,6 +46,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/create", createPlanAction)
 	g.POST("/update", updatePlanAction)
 	g.POST("/setPriority", setPlanPriorityAction)
+	g.POST("/batchUpdate", batchUpdatePlansAction)
 	g.POST("/review", reviewPlanAction)
 }
 
@@ -207,6 +208,26 @@ func setPlanPriorityAction(c *web.Context) {
 		return
 	}
 	if err := SetPlanPriority(id, req.Priority); err != nil {
+		httpx.MapError(c, err, errRules)
+		return
+	}
+	renv.Success(c, nil)
+}
+
+func batchUpdatePlansAction(c *web.Context) {
+	id, ok := envelope.ID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		PlanType *TaskPlanType `json:"planType"`
+		Priority *int          `json:"priority"`
+	}
+	if err := envelope.Bind(c, &req); err != nil {
+		renv.Error(c, http.StatusBadRequest, "请求格式错误")
+		return
+	}
+	if err := BatchUpdatePlans(id, req.PlanType, req.Priority); err != nil {
 		httpx.MapError(c, err, errRules)
 		return
 	}

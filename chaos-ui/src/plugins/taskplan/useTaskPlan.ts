@@ -7,13 +7,13 @@ import {refreshPendingTasks} from '@/utils/pendingTasksStore'
 import {taskPlansVersion} from '@/utils/taskPlansStore'
 import {
     archiveTaskPlan,
+    batchUpdateTaskPlan,
     completeTaskPlan,
     createTaskPlan,
     deleteTaskPlan,
     getTaskPlan,
     getTaskPlanTree,
     resumeTaskPlan,
-    setTaskPlanPriority,
     startTaskPlan,
     suspendTaskPlan,
     updateTaskPlan,
@@ -75,9 +75,12 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
     const ratingTargetPlan = ref<TaskPlan | null>(null)
     const ratingValue = ref<number | null>(null)
 
-    const showPriorityDialog = ref(false)
-    const priorityTargetPlan = ref<TaskPlan | null>(null)
-    const priorityValue = ref<number>(5)
+    const showBatchDialog = ref(false)
+    const batchTargetPlan = ref<TaskPlan | null>(null)
+    const batchTypeEnabled = ref(false)
+    const batchTypeValue = ref<string>('todo')
+    const batchPriorityEnabled = ref(true)
+    const batchPriorityValue = ref<number>(5)
 
     const ratingDialogTitle = computed(() =>
         ratingAction.value === 'start-plan' ? '开启间隔任务' : '完成间隔任务',
@@ -88,6 +91,9 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         PlanType: 'todo' as string,
         CronExpr: '',
         StartedAt: '',
+        IntervalDays: null as number | null,
+        IntervalHour: null as number | null,
+        IntervalMinute: null as number | null,
         Remark: '',
         Link: '',
         ParentId: null as number | null,
@@ -253,6 +259,9 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
             PlanType: 'todo',
             CronExpr: '',
             StartedAt: '',
+            IntervalDays: null,
+            IntervalHour: null,
+            IntervalMinute: null,
             Remark: '',
             Link: '',
             ParentId: null,
@@ -297,6 +306,11 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
             if (formData.value.StartedAt.trim()) {
                 payload.StartedAt = formData.value.StartedAt.trim()
             }
+            if (formData.value.PlanType === 'revisit') {
+                payload.IntervalDays = formData.value.IntervalDays ?? 0
+                payload.IntervalHour = formData.value.IntervalHour ?? 0
+                payload.IntervalMinute = formData.value.IntervalMinute ?? 0
+            }
             if (formData.value.Remark.trim()) {
                 payload.Remark = formData.value.Remark.trim()
             }
@@ -333,6 +347,9 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
                 PlanType: formData.value.PlanType,
                 CronExpr: formData.value.CronExpr.trim() || undefined,
                 StartedAt: formData.value.StartedAt.trim() || undefined,
+                IntervalDays: formData.value.IntervalDays ?? 0,
+                IntervalHour: formData.value.IntervalHour ?? 0,
+                IntervalMinute: formData.value.IntervalMinute ?? 0,
                 Remark: formData.value.Remark.trim() || undefined,
                 Link: formData.value.Link.trim() || undefined,
                 ParentId: formData.value.ParentId || undefined,
@@ -440,25 +457,35 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         })
     }
 
-    function openPriorityDialog(plan: TaskPlan) {
-        priorityTargetPlan.value = plan
-        priorityValue.value = plan.Priority ?? 5
-        showPriorityDialog.value = true
+    function openBatchDialog(plan: TaskPlan) {
+        batchTargetPlan.value = plan
+        batchTypeEnabled.value = false
+        batchTypeValue.value = plan.PlanType || 'todo'
+        batchPriorityEnabled.value = true
+        batchPriorityValue.value = plan.Priority ?? 5
+        showBatchDialog.value = true
     }
 
-    async function submitPriorityDialog() {
-        if (!priorityTargetPlan.value) return
-        if (priorityValue.value < 0) {
+    async function submitBatchDialog() {
+        if (!batchTargetPlan.value) return
+        if (!batchTypeEnabled.value && !batchPriorityEnabled.value) {
+            showError('请至少选择要设置的类型或优先级')
+            return
+        }
+        if (batchPriorityEnabled.value && batchPriorityValue.value < 0) {
             showError('优先级不能为负数')
             return
         }
-        const target = priorityTargetPlan.value
+        const target = batchTargetPlan.value
+        const payload: {id: number; PlanType?: string; Priority?: number} = {id: target.ID}
+        if (batchTypeEnabled.value) payload.PlanType = batchTypeValue.value
+        if (batchPriorityEnabled.value) payload.Priority = batchPriorityValue.value
         await run(async () => {
-            await setTaskPlanPriority(target.ID, priorityValue.value)
-            showPriorityDialog.value = false
-            priorityTargetPlan.value = null
+            await batchUpdateTaskPlan(payload)
+            showBatchDialog.value = false
+            batchTargetPlan.value = null
         }, {
-            success: '优先级已更新',
+            success: '批量设置成功',
             error: '操作失败',
             onDone: refreshAllPlans,
         })
@@ -473,6 +500,9 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
             PlanType: res.PlanType,
             CronExpr: res.CronExpr || '',
             StartedAt: res.StartedAt || '',
+            IntervalDays: res.IntervalDays ?? null,
+            IntervalHour: res.IntervalHour ?? null,
+            IntervalMinute: res.IntervalMinute ?? null,
             Remark: res.Remark || '',
             Link: res.Link || '',
             ParentId: res.ParentID || null,
@@ -529,9 +559,12 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         ratingTargetPlan,
         ratingDialogTitle,
         submittingRating,
-        showPriorityDialog,
-        priorityTargetPlan,
-        priorityValue,
+        showBatchDialog,
+        batchTargetPlan,
+        batchTypeEnabled,
+        batchTypeValue,
+        batchPriorityEnabled,
+        batchPriorityValue,
         loadChildren,
         isLeaf,
         getProgress,
@@ -547,8 +580,8 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         suspendPlan,
         resumePlan,
         submitRatingDialog,
-        openPriorityDialog,
-        submitPriorityDialog,
+        openBatchDialog,
+        submitBatchDialog,
         openEditDialog,
         openAddChild,
         openCreateRoot,

@@ -143,7 +143,7 @@ defineExpose({refresh: reload})
           <el-button v-if="row.RawLink && row.FsrsReps > 0" size="small" type="warning" text @click="openReview(row)">复习</el-button>
           <el-button v-if="row.Link" size="small" type="primary" text @click="openLink(row.Link)">跳转</el-button>
           <el-button v-if="row.PlanType === 'cron'" size="small" type="danger" text @click="cancelTask(row)">取消</el-button>
-          <el-button v-if="row.PlanType === 'todo' || row.PlanType === 'interval'" size="small" text @click="postponeTask(row)">延期</el-button>
+          <el-button v-if="row.PlanType === 'todo' || row.PlanType === 'interval' || row.PlanType === 'revisit'" size="small" text @click="postponeTask(row)">延期</el-button>
           <el-button size="small" type="success" text @click="completeTask(row)">完成</el-button>
         </div>
       </template>

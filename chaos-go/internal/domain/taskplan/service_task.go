@@ -41,8 +41,50 @@ func generateTask(plan *TaskPlan, now time.Time, rating *FsrsRating) (*Task, err
 			result.ApplyToPlan(plan, now)
 			plan.UpdatedAt = now
 		}
+
+	case TaskPlanTypeRevisit:
+		// 首次生成立即可读；下一次由 generateRevisitTask(advance=true) 按固定间隔排期。
+		return generateRevisitTask(plan, now, false)
 	}
 
+	if err := CreateTask(&task); err != nil {
+		return nil, err
+	}
+	return &task, nil
+}
+
+// revisitDue 计算固定间隔重读的下一次开始时间。
+// 任一间隔分量 > 0 即累加，全部缺省时回退到 30 天。
+func revisitDue(plan *TaskPlan, now time.Time) time.Time {
+	days, hours, minutes := 0, 0, 0
+	if plan.IntervalDays != nil && *plan.IntervalDays > 0 {
+		days = *plan.IntervalDays
+	}
+	if plan.IntervalHour != nil && *plan.IntervalHour > 0 {
+		hours = *plan.IntervalHour
+	}
+	if plan.IntervalMinute != nil && *plan.IntervalMinute > 0 {
+		minutes = *plan.IntervalMinute
+	}
+	d := time.Duration(days)*24*time.Hour + time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute
+	if d <= 0 {
+		d = 30 * 24 * time.Hour
+	}
+	return now.Add(d).Truncate(time.Second)
+}
+
+// generateRevisitTask 生成一条固定间隔重读任务。
+// advance=false 用于首次开启（立即可读）；advance=true 用于完成/取消后按间隔排下一次。
+func generateRevisitTask(plan *TaskPlan, now time.Time, advance bool) (*Task, error) {
+	start := now.Truncate(time.Second)
+	if advance {
+		start = revisitDue(plan, now)
+	}
+	task := Task{
+		PlanID:    plan.ID,
+		Status:    TaskStatusActive,
+		StartedAt: &start,
+	}
 	if err := CreateTask(&task); err != nil {
 		return nil, err
 	}
@@ -72,6 +114,17 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 			return nil, err
 		}
 		nextTask = generated
+
+	case TaskPlanTypeRevisit:
+		if plan.IsSuspended {
+			break
+		}
+		// 固定间隔重读：不评分、不写 FSRS，仅按间隔排下一次。
+		generated, err := generateRevisitTask(plan, now, true)
+		if err != nil {
+			return nil, err
+		}
+		nextTask = generated
 	}
 
 	if plan.PlanType == TaskPlanTypeInterval && rating != nil {
@@ -91,8 +144,8 @@ func computePostponeUpdates(task *Task, days int) (map[string]interface{}, bool,
 	if err != nil {
 		return nil, false, "所属任务计划不存在"
 	}
-	if plan.PlanType != TaskPlanTypeTodo && plan.PlanType != TaskPlanTypeInterval {
-		return nil, false, "仅待办和间隔类型任务支持延期"
+	if plan.PlanType != TaskPlanTypeTodo && plan.PlanType != TaskPlanTypeInterval && plan.PlanType != TaskPlanTypeRevisit {
+		return nil, false, "仅待办、间隔和重读类型任务支持延期"
 	}
 	offset := time.Duration(days) * 24 * time.Hour
 	updates := map[string]interface{}{}
@@ -111,6 +164,7 @@ func computePostponeUpdates(task *Task, days int) (map[string]interface{}, bool,
 func SweepScheduledTaskPlans() {
 	sweepCronPlans()
 	sweepIntervalPlans()
+	sweepRevisitPlans()
 }
 
 func sweepCronPlans() {
@@ -172,6 +226,25 @@ func sweepIntervalPlans() {
 		}
 		if _, err := generateTask(&plan, now, nil); err != nil {
 			slog.Warn("补充间隔任务失败", "planId", plan.ID, "err", err)
+		}
+	}
+}
+
+func sweepRevisitPlans() {
+	plans, err := ListScheduledPlans(TaskPlanTypeRevisit, TaskPlanStatusStarted)
+	if err != nil {
+		slog.Error("重读任务扫描失败", "err", err)
+		return
+	}
+	now := time.Now()
+	for i := range plans {
+		plan := plans[i]
+		active, _ := CountActiveTasks(plan.ID)
+		if active > 0 {
+			continue
+		}
+		if _, err := generateTask(&plan, now, nil); err != nil {
+			slog.Warn("补充重读任务失败", "planId", plan.ID, "err", err)
 		}
 	}
 }

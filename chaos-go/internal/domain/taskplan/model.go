@@ -74,6 +74,9 @@ const (
 	TaskPlanTypeTodo     TaskPlanType = "todo"
 	TaskPlanTypeCron     TaskPlanType = "cron"
 	TaskPlanTypeInterval TaskPlanType = "interval"
+	// TaskPlanTypeRevisit 固定间隔重读（文章/文档类）：完成后按 IntervalDays/Hour/Minute
+	// 生成下一次任务，不评分、不写 FSRS 状态。与 interval（FSRS 记忆卡）刻意分开。
+	TaskPlanTypeRevisit TaskPlanType = "revisit"
 )
 
 type TaskPlan struct {

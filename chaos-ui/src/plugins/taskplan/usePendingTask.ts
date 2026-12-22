@@ -90,7 +90,7 @@ export function usePendingTask() {
     }
 
     function isPostponable(row: PendingTask): boolean {
-        return row.PlanType === 'todo' || row.PlanType === 'interval'
+        return row.PlanType === 'todo' || row.PlanType === 'interval' || row.PlanType === 'revisit'
     }
 
     // DataTable 取数：把分页 + 本页自定义 early/planId + 排序拼成 query，对齐后端 GetPendingTasks。

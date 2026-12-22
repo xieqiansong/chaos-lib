@@ -3,26 +3,32 @@ package taskplan
 import "time"
 
 type CreatePlanRequest struct {
-	ParentID  *int
-	Name      string
-	PlanType  TaskPlanType
-	CronExpr  *string
-	OrderNum  *int
-	Priority  *int
-	Remark    *string
-	Link      *string
-	StartedAt *time.Time
+	ParentID       *int
+	Name           string
+	PlanType       TaskPlanType
+	CronExpr       *string
+	OrderNum       *int
+	Priority       *int
+	Remark         *string
+	Link           *string
+	StartedAt      *time.Time
+	IntervalDays   *int
+	IntervalHour   *int
+	IntervalMinute *int
 }
 
 type UpdatePlanRequest struct {
-	Name     *string
-	ParentID *int
-	PlanType TaskPlanType
-	OrderNum *int
-	Priority *int
-	Remark   *string
-	Link     *string
-	CronExpr *string
+	Name           *string
+	ParentID       *int
+	PlanType       TaskPlanType
+	OrderNum       *int
+	Priority       *int
+	Remark         *string
+	Link           *string
+	CronExpr       *string
+	IntervalDays   *int
+	IntervalHour   *int
+	IntervalMinute *int
 }
 
 type ReviewRequest struct {

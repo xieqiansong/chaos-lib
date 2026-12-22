@@ -12,6 +12,9 @@ const formData = defineModel<{
   PlanType: string
   CronExpr: string
   StartedAt: string
+  IntervalDays: number | null
+  IntervalHour: number | null
+  IntervalMinute: number | null
   Remark: string
   Link: string
   ParentId: number | null
@@ -62,6 +65,17 @@ defineProps<{
         style="width: 100%"
       />
     </el-form-item>
+    <el-form-item v-if="formData.PlanType === 'revisit'" label="重读间隔">
+      <div class="interval-row">
+        <el-input-number v-model="formData.IntervalDays" :min="0" :controls="false" placeholder="天" :step="1"/>
+        <span class="interval-unit">天</span>
+        <el-input-number v-model="formData.IntervalHour" :min="0" :controls="false" placeholder="时" :step="1"/>
+        <span class="interval-unit">时</span>
+        <el-input-number v-model="formData.IntervalMinute" :min="0" :controls="false" placeholder="分" :step="1"/>
+        <span class="interval-unit">分</span>
+      </div>
+      <div class="interval-hint">全部留空或为 0 时，默认每 30 天重读一次。完成后按此间隔生成下一次。</div>
+    </el-form-item>
     <div class="form-row">
       <el-form-item label="优先级">
         <el-input-number v-model="formData.Priority" :min="0" :controls="false" placeholder="数值越大越优先" style="width: 100%"/>
@@ -88,5 +102,27 @@ defineProps<{
 .form-row .el-form-item {
   flex: 1;
   margin-bottom: 18px;
+}
+
+.interval-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.interval-row :deep(.el-input-number) {
+  width: 84px;
+}
+
+.interval-unit {
+  color: var(--el-text-color-secondary);
+}
+
+.interval-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
 }
 </style>

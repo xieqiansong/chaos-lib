@@ -1,18 +1,20 @@
 // 跨视图共享的常量：消除 PendingTask / TaskPlan / ReviewDialog 之间的重复定义。
 // 单一可信源，任何文案/取值调整只需改这里。
 
-/** 任务计划类型映射（待办 / 周期 / 间隔）—— 表格标签与下拉选项共用 */
+/** 任务计划类型映射（待办 / 周期 / 间隔 / 重读）—— 表格标签与下拉选项共用 */
 export const PLAN_TYPE_MAP: Record<string, { text: string; type: string }> = {
   todo: { text: '待办', type: 'primary' },
   cron: { text: '周期', type: 'success' },
   interval: { text: '间隔', type: 'warning' },
+  revisit: { text: '重读', type: 'info' },
 }
 
 /** 任务类型下拉选项（新建 / 编辑 / 添加子任务三处表单共用） */
 export const PLAN_TYPE_OPTIONS = [
   { value: 'todo', label: '待办任务' },
   { value: 'cron', label: '周期重复任务' },
-  { value: 'interval', label: '间隔任务' },
+  { value: 'interval', label: '间隔任务（FSRS 复习）' },
+  { value: 'revisit', label: '重读任务（固定间隔）' },
 ]
 
 /**

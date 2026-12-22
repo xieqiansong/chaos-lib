@@ -12,6 +12,9 @@ export interface TaskPlan {
     PlanType: string
     CronExpr: string | null
     StartedAt?: string | null
+    IntervalDays?: number | null
+    IntervalHour?: number | null
+    IntervalMinute?: number | null
     Remark: string | null
     Link: string | null
     OrderNum: number | null
@@ -34,6 +37,9 @@ export interface CreateTaskPlanPayload {
     ParentId?: number
     CronExpr?: string
     StartedAt?: string
+    IntervalDays?: number
+    IntervalHour?: number
+    IntervalMinute?: number
     Remark?: string
     Link?: string
     OrderNum?: number
@@ -46,6 +52,9 @@ export interface UpdateTaskPlanPayload {
     PlanType: string
     CronExpr?: string
     StartedAt?: string
+    IntervalDays?: number
+    IntervalHour?: number
+    IntervalMinute?: number
     Remark?: string
     Link?: string
     ParentId?: number
@@ -151,6 +160,17 @@ export function updateTaskPlan(payload: UpdateTaskPlanPayload): Promise<TaskPlan
 
 export function setTaskPlanPriority(id: number, priority: number): Promise<void> {
     return action<void>('task-plans', 'setPriority', {id, priority})
+}
+
+/** 批量设置：递归应用到该计划及全部后代，类型与优先级可任选其一或同时设置 */
+export interface BatchUpdateTaskPlanPayload {
+    id: number
+    PlanType?: string
+    Priority?: number
+}
+
+export function batchUpdateTaskPlan(payload: BatchUpdateTaskPlanPayload): Promise<void> {
+    return action<void>('task-plans', 'batchUpdate', payload)
 }
 
 export function startTaskPlan(id: number): Promise<TaskPlanStateResult> {
