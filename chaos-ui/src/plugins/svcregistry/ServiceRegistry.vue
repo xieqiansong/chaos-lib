@@ -1,12 +1,18 @@
 <script setup lang="ts">
-// 服务注册中心：权威数据源的 CRUD 管理界面。
-// 每个条目定义 unified_port（统一端口）→ provider_node（跳板机视角的服务主机地址）→ internal_port（服务真实端口）。
+// 服务注册中心（GitHub 条目列表）：每个条目定义 unified_port（统一端口）→ provider_node（跳板机视角的服务主机地址）
+// → internal_port（服务真实端口）；主行展示服务名 / 标识 / 分类 / 状态，次行展示端口映射、暴露方式、安全等级与备注。
 // 暴露方式 local = 各节点本机 ssh -L；remote = 仅 exposure_node 在 SSH 服务器侧 ssh -R（监听 0.0.0.0）。
 // 变更经后端 svcpush 自动广播，客户端 svcpull 按暴露方式自动建 SSH 端口转发。
-import {computed} from 'vue'
-import DataTable from '@/components/DataTable.vue'
+import {computed, ref} from 'vue'
+import DataList from '@/components/DataList.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {svcRegistryApi, type ServiceRegistry} from './api'
+
+interface DataListRef {
+  onSwitchChange: (row: unknown, field: string, next: boolean) => Promise<void>
+}
+
+const listRef = ref<DataListRef | null>(null)
 
 const categoryOptions = [
   {label: 'core - 核心业务/AI', value: 'core'},
@@ -16,35 +22,19 @@ const categoryOptions = [
   {label: 'reserved - 预留', value: 'reserved'},
 ]
 
-const statusMeta: Record<number, {label: string; tag: string}> = {
-  1: {label: '启用', tag: 'success'},
-  0: {label: '停用', tag: 'info'},
-}
-
 const exposeModeMeta: Record<string, {label: string; tag: string}> = {
   local: {label: '本地 -L', tag: 'info'},
   remote: {label: 'SSH 侧 -R', tag: 'warning'},
 }
 
+// 列表不渲染表头/列，这里只保留搜索与排序需要的字段配置（搜索项与原列一致）
 const columns: DataTableColumn[] = [
-  {field: 'ServiceKey', title: '服务标识', width: 140, searchable: true},
-  {field: 'ServiceName', title: '服务名', width: 170, searchable: true},
-  {field: 'UnifiedPort', title: '统一端口', width: 100, sortable: true, align: 'center'},
-  {field: 'ProviderNode', title: '服务节点（地址）', width: 150, searchable: true},
-  {field: 'ExposureNode', title: '暴露节点', width: 140,
-    formatter: (row: ServiceRegistry) => row.ExposeMode === 'remote' ? (row.ExposureNode || '未填') : '-'},
-  {field: 'InternalPort', title: '内部端口', width: 100, align: 'center'},
-  {field: 'ExposeMode', title: '暴露方式', width: 100,
-    formatter: (row: ServiceRegistry) => exposeModeMeta[row.ExposeMode]?.label || '本地 -L'},
-  {field: 'Category', title: '分类', width: 90, searchable: true,
-    search: {type: 'select', options: categoryOptions},
-    formatter: (row: ServiceRegistry) => categoryOptions.find(o => o.value === row.Category)?.label.split(' - ')[0] || row.Category},
-  {field: 'SecureLevel', title: '安全等级', width: 130},
-  {field: 'Status', title: '状态', width: 80, align: 'center',
-    formatter: (row: ServiceRegistry) => statusMeta[row.Status]?.label ?? '未知'},
-  {field: 'GatewayHint', title: '网关提示', width: 90,
-    formatter: (row: ServiceRegistry) => row.GatewayHint || '默认'},
-  {field: 'Remarks', title: '备注', minWidth: 180, searchable: true},
+  {field: 'ServiceKey', title: '服务标识', searchable: true, search: {placeholder: '搜索服务标识'}},
+  {field: 'ServiceName', title: '服务名', searchable: true, search: {placeholder: '搜索服务名'}},
+  {field: 'UnifiedPort', title: '统一端口', sortable: true},
+  {field: 'ProviderNode', title: '服务节点', searchable: true, sortable: true, search: {placeholder: '搜索服务节点'}},
+  {field: 'Category', title: '分类', searchable: true, search: {type: 'select', options: categoryOptions}},
+  {field: 'Remarks', title: '备注', searchable: true, search: {placeholder: '搜索备注'}},
 ]
 
 const fields = computed<FormField[]>(() => [
@@ -81,18 +71,68 @@ const fields = computed<FormField[]>(() => [
   {field: 'Remarks', title: '备注', type: 'textarea', rows: 3, span: 24,
     placeholder: '用途、注意事项、默认密码提示等'},
 ])
+
+function categoryLabel(row: ServiceRegistry): string {
+  return categoryOptions.find(o => o.value === row.Category)?.label.split(' - ')[0] || row.Category
+}
+
+// 启停：Status 是数值 1/0，开关统一走自定义 handler 转成后端字段类型（DataList 负责提示与刷新）
+function onStatusChange(row: ServiceRegistry, next: boolean) {
+  return svcRegistryApi.update(row.ID, {Status: next ? 1 : 0})
+}
+
+function onStatusSwitch(row: ServiceRegistry, next: boolean) {
+  return listRef.value?.onSwitchChange(row, 'Status', next)
+}
 </script>
 
 <template>
   <div>
-    <DataTable
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">服务注册中心</h1>
+        <p class="page-subtitle">统一端口 → 服务节点 → 内部端口的权威映射，变更自动广播并同步各节点转发规则</p>
+      </div>
+    </div>
+
+    <DataList
+        ref="listRef"
         :columns="columns"
         :api="svcRegistryApi"
         :fields="fields"
-        title="服务注册中心"
+        title="服务"
         row-key="ID"
-        table-variant="boxed"
+        persist-page-size="service-registry"
         :default-sort="{ field: 'ProviderNode', order: 'ascending' }"
-    />
+        :default-filters-open="false"
+        :switch-handler="onStatusChange"
+    >
+      <template #row="{ row }">
+        <div class="gh-item-title-line">
+          <span class="status-dot" :class="row.Status === 1 ? 'is-success' : 'is-muted'"></span>
+          <span class="gh-item-name">{{ row.ServiceName || row.ServiceKey }}</span>
+          <span class="gh-item-code font-mono">{{ row.ServiceKey }}</span>
+          <el-tag size="small" effect="plain" type="info">{{ categoryLabel(row) }}</el-tag>
+        </div>
+        <div class="gh-item-meta">
+          <span class="font-mono">{{ row.UnifiedPort }} → {{ row.ProviderNode }}:{{ row.InternalPort }}</span>
+          <span>
+            {{ exposeModeMeta[row.ExposeMode]?.label || '本地 -L' }}
+            <template v-if="row.ExposeMode === 'remote'"> · {{ row.ExposureNode || '未填暴露节点' }}</template>
+          </span>
+          <span v-if="row.SecureLevel">{{ row.SecureLevel }}</span>
+          <span v-if="row.GatewayHint">网关：{{ row.GatewayHint }}</span>
+          <span v-if="row.Remarks" class="gh-item-desc">{{ row.Remarks }}</span>
+        </div>
+      </template>
+
+      <template #actions="{ row }">
+        <el-switch
+            :model-value="row.Status === 1"
+            size="small"
+            @update:model-value="(v: boolean) => onStatusSwitch(row, v)"
+        />
+      </template>
+    </DataList>
   </div>
 </template>

@@ -28,7 +28,7 @@ const props = withDefaults(
         update?: (...args: never[]) => unknown
         remove?: (...args: never[]) => unknown
       } | ((params: DataTableApiParams) => Promise<DataTableApiResult<T>>)
-      rowKey?: string
+      rowKey?: string | ((row: T) => string | number)
       pageSize?: number
       pageSizeOptions?: number[]
       /** 行首勾选框（跨分页保留由 reserveSelection 控制） */
@@ -47,6 +47,12 @@ const props = withDefaults(
       enabled?: boolean
       persistPageSize?: boolean | string
       emptyText?: string
+      /** 高亮行（master-detail 选中态，与 rowKey 对应） */
+      activeKey?: string | number | null
+      /** 行可点击（点击非交互区域触发 row-click） */
+      clickable?: boolean
+      /** 筛选条默认是否展开 */
+      defaultFiltersOpen?: boolean
     }>(),
     {
       data: undefined,
@@ -62,11 +68,15 @@ const props = withDefaults(
       enabled: true,
       reserveSelection: false,
       emptyText: '暂无数据',
+      activeKey: undefined,
+      clickable: false,
+      defaultFiltersOpen: true,
     },
 )
 
 const emit = defineEmits<{
   (e: 'selection-change', rows: unknown[]): void
+  (e: 'row-click', row: T): void
   (e: 'reset'): void
   (e: 'loaded', rows: unknown[]): void
 }>()
@@ -141,6 +151,7 @@ function fieldValue(row: unknown, field: string): unknown {
 
 // ── 勾选状态辅助 ──────────────────────────────────────────────────────────
 function rowId(row: unknown): unknown {
+  if (typeof props.rowKey === 'function') return props.rowKey(row as T)
   return fieldValue(row, props.rowKey)
 }
 
@@ -246,8 +257,20 @@ function rowClass(row: unknown, index: number): string {
   return (props.rowClassName as (r: unknown, i: number) => string)(row, index)
 }
 
+function isActiveRow(row: unknown): boolean {
+  return props.activeKey !== null && props.activeKey !== undefined && rowId(row) === props.activeKey
+}
+
+// 行点击：排除勾选框、开关、按钮、下拉等交互控件，避免选中/操作时误切换选中项
+function onRowClick(event: MouseEvent, row: T) {
+  if (!props.clickable) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button, a, input, textarea, select, .el-checkbox, .el-switch, .el-dropdown')) return
+  emit('row-click', row)
+}
+
 // 工具栏与三态（同 DataTable 约定）
-const filtersOpen = ref(true)
+const filtersOpen = ref(props.defaultFiltersOpen)
 const hasSearch = computed(() => searchableColumns.value.length > 0 || !!slots['search-extra'])
 const showFilterToggle = computed(() => searchableColumns.value.length > 2 || !!slots['search-extra'])
 const activeFilterCount = computed(() =>
@@ -280,7 +303,7 @@ const {
   formatDateTime,
 } = useDataTableCrud({
   fields: () => props.fields,
-  rowKey: () => props.rowKey,
+  rowKey: () => typeof props.rowKey === 'string' ? props.rowKey : 'ID',
   nameField: () => props.nameField,
   switchHandler: () => props.switchHandler,
   crudApi: () => crudApi.value,
@@ -407,7 +430,8 @@ defineExpose({refresh, getData, handleSearch, onSwitchChange})
       <li
           v-for="(row, index) in displayRows"
           :key="String(rowId(row))"
-          :class="['datalist-row', rowClass(row, index), {'is-selected': selection && isSelected(row)}]"
+          :class="['datalist-row', rowClass(row, index), {'is-selected': selection && isSelected(row), 'is-active': isActiveRow(row), 'is-clickable': clickable}]"
+          @click="onRowClick($event, row)"
       >
         <el-checkbox
             v-if="selection"
@@ -501,6 +525,7 @@ defineExpose({refresh, getData, handleSearch, onSwitchChange})
 }
 
 .toolbar-left {
+  flex: 1 1 200px;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -592,6 +617,19 @@ defineExpose({refresh, getData, handleSearch, onSwitchChange})
 
 .datalist-row:hover {
   background: var(--bgColor-neutral-muted);
+}
+
+.datalist-row.is-clickable {
+  cursor: pointer;
+}
+
+.datalist-row.is-active {
+  background: var(--bgColor-accent-muted);
+  box-shadow: inset 2px 0 0 var(--fgColor-accent);
+}
+
+.datalist-row.is-active:hover {
+  background: var(--bgColor-accent-muted);
 }
 
 .datalist-row.is-selected {

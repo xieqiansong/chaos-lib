@@ -1,43 +1,40 @@
 <script setup lang="ts">
-// 项目管理：左右两部分。
-// 左：项目组（标准 CRUD，由 DataTable + projectGroupApi 驱动，无样板）。
-// 右：项目（DataTable 配置驱动展示 + 分页 + 搜索；列表由后端合并「已认领 / 磁盘未认领」，
-//      认领 / 移动 / 访问 / 复制路径 / 删除等动作经 #actions 插槽注入，保持基线纯净）。
-import {computed, onMounted, ref, watch} from 'vue'
+// 项目管理（GitHub master-detail）：左栏项目组条目列表（点击切换），右栏所选组的项目条目列表。
+// 左侧标准 CRUD 由 DataList + projectGroupApi 驱动；右侧自定义取数（已认领 + 磁盘未认领），
+// 认领 / 移动 / 访问 / 复制路径 / 删除等动作经 #actions 插槽注入，保持基线纯净。
+import {computed, onMounted, ref} from 'vue'
 import {format} from 'date-fns'
-import DataTable from '@/components/DataTable.vue'
+import DataList from '@/components/DataList.vue'
 import DataFormDialog from '@/components/DataFormDialog.vue'
-import type {DataTableApiParams, DataTableColumn, FormField, FormValue} from '@/components/dataTable/types'
+import type {CrudAction, DataTableApiParams, DataTableColumn, FormField, FormValue} from '@/components/dataTable/types'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {defaultForm} from '@/composables/useFormDefaults'
 import {showError, showSuccess, showWarning} from '@/utils/message'
-import {type ProjectGroup, projectGroupApi} from './projectGroup'
+import {projectGroupApi} from './projectGroup'
 import {type Project, projectApi} from './api'
 import {buildProjectQuery} from './projectQuery'
 import {useProjectSelection} from './useProjectSelection'
 
-const projectsTable = ref<InstanceType<typeof DataTable> | null>(null)
-const groupsTable = ref<InstanceType<typeof DataTable> | null>(null)
+interface DataListRef {
+  refresh: () => void
+}
+
+const projectsTable = ref<DataListRef | null>(null)
 const {
   selectedGroupId,
   groupsForMove,
   onGroupClick,
   onGroupsLoaded,
-  groupRowClass,
   loadGroupsForMove,
 } = useProjectSelection(projectsTable)
 
-// DataTable 的 row-click 载荷统一为 unknown，这里转回 ProjectGroup
-function onTableRowClick(row: unknown) {
-  onGroupClick(row as ProjectGroup)
-}
-
 // ── 左：项目组（标准 CRUD）──
+// 列表不渲染表头/列，只保留搜索与排序字段；左栏较窄不提供「查看」
 const groupColumns: DataTableColumn[] = [
-  {field: 'Name', title: '名称', minWidth: 100, searchable: true},
-  {field: 'Remark', title: '备注', minWidth: 140},
-  {field: '__actions', title: '操作', width: 140, type: 'actions', fixed: 'right'},
+  {field: 'Name', title: '名称', searchable: true, search: {placeholder: '搜索项目组名称'}},
+  {field: 'OrderNum', title: '排序', sortable: true},
 ]
+const groupEnabledActions: CrudAction[] = ['create', 'edit', 'delete']
 const groupFields: FormField[] = [
   {field: 'Name', title: '组名称', type: 'text', required: true, span: 24, placeholder: '项目组名称'},
   {field: 'OrderNum', title: '排序', type: 'number', span: 24, min: 0},
@@ -45,16 +42,9 @@ const groupFields: FormField[] = [
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, span: 24, placeholder: '可选备注'},
 ]
 
-// 选中项变化时重渲染左侧表格，使行高亮（row-class-name）随之生效
-watch(selectedGroupId, () => groupsTable.value?.refresh())
-
 // ── 右：项目（自定义取数 + 动作插槽）──
 const projectColumns: DataTableColumn[] = [
-  {field: 'Name', title: '名称', minWidth: 140, searchable: true},
-  {field: 'AbsolutePath', title: '绝对路径', minWidth: 140},
-  {field: 'Remark', title: '备注', minWidth: 140},
-  {field: 'Claimed', title: '状态', width: 80, formatter: (row: Project) => (row.Claimed ? '已认领' : '未认领')},
-  {field: '__actions', title: '操作', width: 240, type: 'actions', fixed: 'right'},
+  {field: 'Name', title: '名称', searchable: true, search: {placeholder: '搜索项目名称'}},
 ]
 // 编辑弹窗字段（仅允许改名称 / Git / 备注，路径经移动流程改写）
 const projectEditFields: FormField[] = [
@@ -70,6 +60,11 @@ const projectCreateFields: FormField[] = [
   {field: 'GitURL', title: 'Git 地址', type: 'text', span: 12, placeholder: '可选'},
   {field: 'Remark', title: '备注', type: 'textarea', rows: 2, span: 24, placeholder: '可选备注'},
 ]
+
+// 已认领项目用数据库 ID；磁盘未认领目录后端 ID 均为 0，用绝对路径保证行 key 唯一
+function projectRowKey(row: Project): string | number {
+  return row.Claimed && row.ID ? row.ID : `unclaimed:${row.AbsolutePath}`
+}
 
 // 自定义取数：仅返回所选组的项目（合并已认领 + 未认领）；未选组则返回空。
 async function projectsFetch(params: DataTableApiParams) {
@@ -260,49 +255,80 @@ onMounted(() => {
 
 <template>
   <div>
-    <el-row :gutter="8">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">项目管理</h1>
+        <p class="page-subtitle">左侧选择项目组，右侧查看、认领与管理该组下的项目</p>
+      </div>
+    </div>
+
+    <div class="project-layout">
       <!-- 左：项目组 -->
-      <el-col :span="7">
-        <DataTable
+      <section class="project-groups">
+        <DataList
             :api="projectGroupApi"
-            ref="groupsTable"
             :columns="groupColumns"
             :fields="groupFields"
             title="项目组"
+            row-key="ID"
+            persist-page-size="project-groups"
+            :enabled-actions="groupEnabledActions"
             :default-sort="{field: 'OrderNum', order: 'ascending'}"
-            :row-class-name="groupRowClass"
-            @row-click="onTableRowClick"
+            clickable
+            :active-key="selectedGroupId"
+            @row-click="onGroupClick"
             @loaded="onGroupsLoaded"
-        />
-      </el-col>
+        >
+          <template #row="{ row }">
+            <div class="gh-item-title-line">
+              <span class="gh-item-name">{{ row.Name }}</span>
+            </div>
+            <div class="gh-item-meta">
+              <span class="gh-item-desc font-mono" :title="row.AbsolutePath">{{ row.AbsolutePath }}</span>
+              <span v-if="row.Remark" class="gh-item-desc">{{ row.Remark }}</span>
+            </div>
+          </template>
+        </DataList>
+      </section>
 
       <!-- 右：项目 -->
-      <el-col :span="17">
-        <DataTable
+      <section class="project-projects">
+        <DataList
             ref="projectsTable"
             :api="projectsFetch"
             :enabled="selectedGroupId != null"
             :columns="projectColumns"
             title="项目"
+            :row-key="projectRowKey"
+            persist-page-size="projects"
         >
           <template #toolbar>
             <el-button size="small" type="primary" :disabled="selectedGroupId == null" @click="openCreateProject">
               + 新建项目
             </el-button>
           </template>
-          <template #actions="{row}">
-            <div class="op-actions">
-              <template v-if="row.Claimed">
-                <el-button size="small" text @click="openDetail(row)">详情</el-button>
-                <el-button size="small" text type="primary" @click="openEditProject(row)">编辑</el-button>
-                <el-button size="small" text @click="copyPath(row)">复制路径</el-button>
-              </template>
-              <el-button v-else size="small" type="success" text @click="claimProject(row)">认领</el-button>
+          <template #row="{ row }">
+            <div class="gh-item-title-line">
+              <span class="status-dot" :class="row.Claimed ? 'is-success' : 'is-warning'"></span>
+              <span class="gh-item-name">{{ row.Name }}</span>
+              <span class="gh-status">{{ row.Claimed ? '已认领' : '未认领' }}</span>
+            </div>
+            <div class="gh-item-meta">
+              <span class="gh-item-desc font-mono" :title="row.AbsolutePath">{{ row.AbsolutePath }}</span>
+              <span v-if="row.Remark" class="gh-item-desc">{{ row.Remark }}</span>
             </div>
           </template>
-        </DataTable>
-      </el-col>
-    </el-row>
+          <template #actions="{ row }">
+            <template v-if="row.Claimed">
+              <el-button size="small" text @click="openDetail(row)">详情</el-button>
+              <el-button size="small" text type="primary" @click="openEditProject(row)">编辑</el-button>
+              <el-button size="small" text @click="copyPath(row)">复制路径</el-button>
+            </template>
+            <el-button v-else size="small" type="success" text @click="claimProject(row)">认领</el-button>
+          </template>
+        </DataList>
+      </section>
+    </div>
 
     <!-- 新建项目 -->
     <DataFormDialog
@@ -370,9 +396,30 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* 选中的项目组行：浅绿背景，通过覆盖 el-table 的行背景变量实现（无 !important，随主题适配） */
-:deep(.el-table .group-row-active) {
-  --el-table-tr-bg-color: color-mix(in srgb, var(--el-color-success) 12%, var(--el-table-bg-color));
-  --el-table-row-hover-bg-color: color-mix(in srgb, var(--el-color-success) 18%, var(--el-table-bg-color));
+.project-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+.project-groups,
+.project-projects {
+  min-width: 0;
+}
+
+/* 左栏较窄：过滤表单字段收紧，避免输入框把按钮挤到第二行 */
+.project-groups :deep(.datalist-filters .el-form-item) {
+  margin-right: var(--space-sm);
+}
+
+.project-groups :deep(.datalist-filters .el-input) {
+  width: 140px !important;
+}
+
+@media (max-width: 960px) {
+  .project-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

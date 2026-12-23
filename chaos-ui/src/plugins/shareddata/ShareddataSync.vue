@@ -1,13 +1,19 @@
 <script setup lang="ts">
-// 数据共享中心（shareddata）前端界面：状态面板（多 Provider 聚合）+ 消息列表 + 广播表单。
+// 数据共享中心（GitHub 条目列表）：状态面板（多 Provider 聚合）+ 消息条目列表 + 平铺广播表单。
 // 后端接口走 shareddata 4 个业务接口（broadcast / listLatest / status / deleteTopic）。
+// 消息列表展示「主题 / 渠道 / 来源」主行 +「内容摘要 / 节点 / 更新时间」次行，详情与复制放行尾动作。
 import {ref, computed} from 'vue'
+import {format as formatDate, parseISO} from 'date-fns'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {useQuery} from '@/composables/useQuery'
 import {showWarning, showSuccess, showError} from '@/utils/message'
-import DataTable from '@/components/DataTable.vue'
+import DataList from '@/components/DataList.vue'
 import type {DataTableColumn} from '@/components/dataTable/types'
 import {shareddataApi, type ShareddataStatus, type ProviderStatus, type SharedMessageDTO} from './api'
+
+interface DataListRef {
+    refresh: () => void
+}
 
 // 状态面板每 5s 轮询：页面隐藏时暂停、恢复可见立即补一次、卸载自动取消（useQuery 统一约定）
 const {data: status} = useQuery<ShareddataStatus>({
@@ -19,7 +25,7 @@ const {data: status} = useQuery<ShareddataStatus>({
 const topic = ref('broadcast')
 const payload = ref('')
 const {running: sending, run} = useCrudAction()
-const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+const tableRef = ref<DataListRef | null>(null)
 
 // ---- 状态面板聚合 ----
 const providers = computed<[string, ProviderStatus][]>(() => {
@@ -36,17 +42,11 @@ const enabledProviderCount = computed(() =>
     providers.value.filter(([, p]) => p.enabled).length
 )
 
-// ---- DataTable 列定义 ----
+// ---- 列表搜索字段配置（不渲染表头/列，仅提供搜索项）----
 const columns: DataTableColumn[] = [
-    {field: 'Topic', title: '主题', minWidth: 140, searchable: true},
-    {field: 'Provider', title: '渠道', width: 90, searchable: true},
-    {field: 'NodeID', title: '节点', width: 140, searchable: true},
-    {field: 'IsSelf', title: '来源', width: 70, formatter: (row: SharedMessageDTO) => (row.IsSelf ? '本机' : '对端')},
-    {field: 'Payload', title: '内容摘要', minWidth: 200,
-      formatter: (row: SharedMessageDTO) => truncate(row.Payload)},
-    {field: 'Count', title: '次数', width: 70, align: 'center'},
-    {field: 'UpdatedAt', title: '最近更新', width: 160, type: 'datetime'},
-    {field: '__actions', title: '操作', width: 140, type: 'actions', fixed: 'right'},
+    {field: 'Topic', title: '主题', searchable: true, search: {placeholder: '搜索主题'}},
+    {field: 'Provider', title: '渠道', searchable: true, search: {placeholder: '搜索渠道'}},
+    {field: 'NodeID', title: '节点', searchable: true, search: {placeholder: '搜索节点'}},
 ]
 
 // ---- 详情弹窗 ----
@@ -85,6 +85,13 @@ async function copyText(text: string, label = '内容') {
 function truncate(text: string, max = 60): string {
     if (!text) return ''
     return text.length > max ? text.slice(0, max) + '…' : text
+}
+
+function fmtUpdated(value: string): string {
+    if (!value) return ''
+    const d = parseISO(value)
+    if (isNaN(d.getTime())) return value
+    return formatDate(d, 'yyyy-MM-dd HH:mm')
 }
 
 // 广播：走 shareddataApi.broadcast → POST /api/v1/shareddata/broadcast
@@ -137,6 +144,13 @@ function providerTagText(p: ProviderStatus): string {
 
 <template>
   <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">数据共享</h1>
+        <p class="page-subtitle">多 Provider 集群状态、各主题最新消息与广播</p>
+      </div>
+    </div>
+
     <div class="metric-strip mb-md">
       <div class="metric-chip">
         <span class="metric-label">服务</span>
@@ -189,14 +203,16 @@ function providerTagText(p: ProviderStatus): string {
         title="部分渠道未加密：encrypt_key 缺失或无效，消息以明文传输"
     />
 
-    <DataTable
+    <DataList
         ref="tableRef"
         :columns="columns"
         :api="shareddataApi"
-        title="消息（每渠道最新一条）"
+        title="消息"
         row-key="ID"
         :enabled-actions="[]"
-        :default-sort="{field: 'UpdatedAt', order: 'descending'}"
+        :page-size="1000"
+        :persist-page-size="false"
+        :default-filters-open="false"
     >
       <!-- 平铺广播表单 -->
       <template #toolbar>
@@ -221,15 +237,30 @@ function providerTagText(p: ProviderStatus): string {
         </div>
       </template>
 
-      <template #Provider="{ row }">
-        <el-tag size="small" effect="light">{{ row.Provider || '-' }}</el-tag>
+      <template #row="{ row }">
+        <div class="gh-item-title-line">
+          <span class="gh-item-name">{{ row.Topic }}</span>
+          <el-tag size="small" effect="plain" type="info">{{ row.Provider || '-' }}</el-tag>
+          <el-tag size="small" effect="plain" :type="row.IsSelf ? 'success' : 'info'">
+            {{ row.IsSelf ? '本机' : '对端' }}
+          </el-tag>
+          <span v-if="row.Count > 1" class="msg-count">×{{ row.Count }}</span>
+        </div>
+        <div class="gh-item-meta">
+          <span v-if="row.Payload" class="gh-item-desc msg-payload" :title="row.Payload">
+            {{ truncate(row.Payload, 96) }}
+          </span>
+          <span v-else class="gh-item-desc">（空内容）</span>
+          <span class="font-mono">{{ row.NodeID }}</span>
+          <span v-if="row.UpdatedAt" :title="row.UpdatedAt">{{ fmtUpdated(row.UpdatedAt) }}</span>
+        </div>
       </template>
 
       <template #actions="{ row }">
         <el-button size="small" text @click="openDetail(row)">详情</el-button>
         <el-button size="small" text @click="copyText(row.Payload, row.Topic)">复制</el-button>
       </template>
-    </DataTable>
+    </DataList>
 
     <!-- 消息详情弹窗 -->
     <el-dialog
@@ -284,6 +315,13 @@ code {
 }
 .broadcast-channel { width: 200px; flex: 0 0 auto; }
 .broadcast-payload { flex: 1 1 auto; min-width: 200px; }
+.msg-count {
+  color: var(--fgColor-muted);
+  font-size: var(--font-sm);
+}
+.msg-payload {
+  max-width: 560px;
+}
 .detail-content {
   background: var(--el-fill-color-light);
   padding: var(--space-md);

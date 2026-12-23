@@ -790,6 +790,19 @@ html.dark .el-message-box {
   font-size: var(--font-sm);
 }
 
+/* 行内等宽编码/标识（类型编码、服务标识、端口等） */
+.gh-item-code {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-sm);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-default);
+  font-size: var(--font-xs);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
 .gh-item-error {
   color: var(--fgColor-danger);
 }
