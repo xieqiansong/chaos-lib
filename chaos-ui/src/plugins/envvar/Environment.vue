@@ -221,24 +221,26 @@ const {
 }
 
 .env-key {
+  flex-shrink: 0;
+  max-width: 55%;
   color: var(--term-cyan);
   font-family: var(--font-mono);
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .env-eq {
+  flex-shrink: 0;
   color: var(--el-text-color-secondary);
 }
 
 .env-value {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--el-text-color-regular);
   cursor: text;
   overflow: hidden;
   text-overflow: ellipsis;
-  min-width: 120px;
-  max-width: 46vw;
 }
 
 .inline-value-input {
@@ -247,6 +249,7 @@ const {
 
 /* 删除按钮仅在整行 hover（或键盘聚焦到按钮）时显示；保留占位，避免布局跳动 */
 .env-ops {
+  flex-shrink: 0;
   display: flex;
   gap: 2px;
   margin-left: var(--space-md);
