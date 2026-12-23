@@ -3,24 +3,50 @@ html {
   font-size: 16px;
 }
 
-/* ===== 暗色主题（GitHub） ===== */
-/* 覆盖 Element Plus 暗色变量为 GitHub Dark（Primer dark）配色 */
+/* ===== 基础排版映射：Element Plus 字号对齐设计令牌 ===== */
+:root {
+  --el-font-family: var(--font-sans);
+  --el-font-size-extra-small: var(--font-xs);
+  --el-font-size-small: var(--font-sm);
+  --el-font-size-base: var(--font-base);
+  --el-font-size-medium: var(--font-md);
+  --el-font-size-large: var(--font-lg);
+  --el-font-size-extra-large: var(--font-xl);
+}
+
+/* ===== 暗色主题（终端暗色，默认） ===== */
+/* 语义令牌：surface（背景层级）/ text（文字层级）/ accent（强调色） */
 html.dark {
+  color-scheme: dark;
+
+  --surface-0: #0d1117;
+  --surface-1: #161b22;
+  --surface-2: #21262d;
+  --text-1: #f0f6fc;
+  --text-2: #c9d1d9;
+  --text-3: #8b949e;
+  --text-faint: #8b949e;
+  --accent: #58a6ff;
+  --accent-dim: #1f6feb;
+  --accent-muted: #8b949e;
+  --accent-soft: rgba(88, 166, 255, 0.12);
+
+  /* 覆盖 Element Plus 暗色变量为 GitHub Dark（Primer dark）配色 */
   /* 背景层级 */
-  --el-bg-color: #0d1117;
+  --el-bg-color: var(--surface-0);
   --el-bg-color-page: #010409;
-  --el-bg-color-overlay: #161b22;
-  --el-fill-color-blank: #0d1117;
-  --el-fill-color: #161b22;
+  --el-bg-color-overlay: var(--surface-1);
+  --el-fill-color-blank: var(--surface-0);
+  --el-fill-color: var(--surface-1);
   --el-fill-color-light: #1c2025;
-  --el-fill-color-lighter: #21262d;
+  --el-fill-color-lighter: var(--surface-2);
   --el-fill-color-extra-light: #262c33;
 
   /* 文字 */
-  --el-text-color-primary: #f0f6fc;
-  --el-text-color-regular: #c9d1d9;
-  --el-text-color-secondary: #7d8590;
-  --el-text-color-placeholder: #6e7681;
+  --el-text-color-primary: var(--text-1);
+  --el-text-color-regular: var(--text-2);
+  --el-text-color-secondary: var(--text-3);
+  --el-text-color-placeholder: #7d8590;
   --el-text-color-disabled: #484f58;
 
   /* 边框 */
@@ -43,185 +69,162 @@ html.dark {
   --el-color-warning: #d29922;
   --el-color-danger: #f85149;
   --el-color-error: #f85149;
-  --el-color-info: #7d8590;
+  --el-color-info: #8b949e;
 
-  /* 表格 */
-  --el-table-text-color: var(--el-text-color-regular);
-  --el-table-header-text-color: var(--el-text-color-secondary);
+  /* 表格：统一走 Element 变量，不再用 !important 覆盖单元格 */
+  --el-table-bg-color: var(--surface-0);
+  --el-table-tr-bg-color: var(--surface-0);
+  --el-table-header-bg-color: var(--surface-1);
+  --el-table-text-color: var(--text-2);
+  --el-table-header-text-color: var(--text-3);
+  --el-table-border-color: var(--el-border-color-lighter);
   --el-table-row-hover-bg-color: rgba(88, 166, 255, 0.08);
   --el-table-current-row-bg-color: rgba(88, 166, 255, 0.12);
-  --el-table-header-bg-color: var(--el-fill-color);
-  --el-table-tr-bg-color: var(--el-bg-color);
 
-  /* 字体 */
-  --el-font-family: 'CaskaydiaMono Nerd Font Mono', 'Microsoft YaHei', 'Consolas', 'Courier New', 'monospace';
-}
-
-/* 终端自有变量 */
-:root {
-  --term-bg: #0d1117;
+  /* 终端外壳变量（与语义层对齐） */
+  --term-bg: var(--surface-0);
   --term-bg-deep: #010409;
-  --term-green: #58a6ff;
-  --term-green-dim: #1f6feb;
-  --term-green-faint: #7d8590;
-  --term-amber: #d29922;
-  --term-red: #f85149;
-  --term-cyan: #39c5cf;
   --term-border: #30363d;
+  --term-amber: var(--el-color-warning);
+  --term-red: var(--el-color-danger);
+  --term-cyan: #39c5cf;
   --term-glow: rgba(88, 166, 255, 0.35);
-  --term-scanline: rgba(88, 166, 255, 0.04);
-
-  /* 终端光晕/遮罩派生（从主蓝推导，避免散落硬编码） */
+  --term-scanline: rgba(88, 166, 255, 0.018);
   --term-mask: rgba(1, 4, 9, 0.72);
   --term-shadow-soft: rgba(88, 166, 255, 0.06);
   --term-shadow-strong: rgba(88, 166, 255, 0.18);
-  --term-active-bg: rgba(88, 166, 255, 0.1);
+  --term-active-bg: var(--accent-soft);
   --term-area-top: rgba(88, 166, 255, 0.25);
   --term-area-bottom: rgba(88, 166, 255, 0.02);
-
-  /* 标题栏渐变 / 荧光环（dark 用蓝色调） */
-  --term-titlebar-a: #161b22;
-  --term-titlebar-b: #0d1117;
+  --term-titlebar-a: var(--surface-1);
+  --term-titlebar-b: var(--surface-0);
   --term-ring: rgba(88, 166, 255, 0.08);
   --term-inner: rgba(88, 166, 255, 0.06);
-
-
-  /* 大屏看板（MobileBoard）浅色独立主题 */
-  --board-bg: #fff;
-  --board-fg: #1f1f1f;
-  --board-fg-strong: #000000;
-  --board-fg-muted: rgba(0, 0, 0, 0.45);
-  --board-fg-soft: rgba(0, 0, 0, 0.55);
-  --board-fg-subtle: rgba(0, 0, 0, 0.3);
-  --board-fg-faint: rgba(0, 0, 0, 0.4);
-  --board-fg-mid: rgba(0, 0, 0, 0.5);
-  --board-fg-hover: rgba(0, 0, 0, 0.7);
-  --board-fg-bright: rgba(0, 0, 0, 0.8);
-  --board-surface: rgba(0, 0, 0, 0.06);
-  --board-surface-hover: rgba(0, 0, 0, 0.12);
-  --board-weather-bg: rgba(64, 158, 255, 0.1);
-  --board-underline: rgba(0, 0, 0, 0.3);
-
-  /* 大屏看板固定字号 */
-  --board-back-size: 24px;
-  --board-btn-size: 16px;
 }
 
-/* ===== 浅色主题（GitHub） ===== */
+/* ===== 浅色主题（paper：暖纸面护眼） ===== */
 html.paper {
-  /* 背景层级 */
-  --el-bg-color: #ffffff;
-  --el-bg-color-page: #f6f8fa;
-  --el-bg-color-overlay: #ffffff;
-  --el-fill-color-blank: #ffffff;
-  --el-fill-color: #f6f8fa;
-  --el-fill-color-light: #eaeef2;
-  --el-fill-color-lighter: #f3f4f6;
-  --el-fill-color-extra-light: #fbfcfd;
+  color-scheme: light;
 
-  /* 文字：GitHub 石墨黑，中对比 */
-  --el-text-color-primary: #1f2328;
-  --el-text-color-regular: #24292f;
-  --el-text-color-secondary: #57606a;
-  --el-text-color-placeholder: #6e7781;
-  --el-text-color-disabled: #8c959f;
+  --surface-0: #f5f1e8;
+  --surface-1: #fffdf8;
+  --surface-2: #ece6da;
+  --text-1: #2c261b;
+  --text-2: #3d3629;
+  --text-3: #6f6656;
+  --text-faint: #6f6656;
+  --accent: #1d6b8f;
+  --accent-dim: #155370;
+  --accent-muted: #6f6656;
+  --accent-soft: rgba(29, 107, 143, 0.1);
+
+  /* 覆盖 Element Plus 浅色变量为暖纸配色 */
+  /* 背景层级 */
+  --el-bg-color: var(--surface-1);
+  --el-bg-color-page: var(--surface-0);
+  --el-bg-color-overlay: var(--surface-1);
+  --el-fill-color-blank: var(--surface-1);
+  --el-fill-color: #f1ece0;
+  --el-fill-color-light: #e9e3d5;
+  --el-fill-color-lighter: #ece6da;
+  --el-fill-color-extra-light: #f8f5ee;
+
+  /* 文字：暖棕黑，中高对比 */
+  --el-text-color-primary: var(--text-1);
+  --el-text-color-regular: var(--text-2);
+  --el-text-color-secondary: var(--text-3);
+  --el-text-color-placeholder: #8a8172;
+  --el-text-color-disabled: #b0a797;
 
   /* 边框 */
-  --el-border-color: #d1d9e0;
-  --el-border-color-light: #d4dce2;
-  --el-border-color-lighter: #d8dee4;
-  --el-border-color-extra-light: #dce2e8;
+  --el-border-color: #d8cfbd;
+  --el-border-color-light: #ded6c6;
+  --el-border-color-lighter: #e4ddce;
+  --el-border-color-extra-light: #ebe5d8;
 
-  /* 主色：GitHub 蓝 */
-  --el-color-primary: #0969da;
-  --el-color-primary-light-3: #2188ff;
-  --el-color-primary-light-5: #54aeff;
-  --el-color-primary-light-7: #96c9ff;
-  --el-color-primary-light-8: #bcdcff;
-  --el-color-primary-light-9: #ddf4ff;
-  --el-color-primary-dark-2: #0759bf;
+  /* 主色：沉稳青蓝，在暖纸底上保持清晰 */
+  --el-color-primary: #1d6b8f;
+  --el-color-primary-light-3: #2f87ad;
+  --el-color-primary-light-5: #59a3c0;
+  --el-color-primary-light-7: #93c2d6;
+  --el-color-primary-light-8: #bcdbe8;
+  --el-color-primary-light-9: #e4f1f6;
+  --el-color-primary-dark-2: #155370;
 
-  /* 语义色（GitHub） */
-  --el-color-success: #1a7f37;
-  --el-color-warning: #9a6700;
-  --el-color-danger: #cf222e;
-  --el-color-error: #cf222e;
-  --el-color-info: #59636e;
+  /* 语义色（暖色系适配） */
+  --el-color-success: #3d7a3a;
+  --el-color-warning: #9a6716;
+  --el-color-danger: #b8402f;
+  --el-color-error: #b8402f;
+  --el-color-info: #6f6656;
 
   /* 表格 */
-  --el-table-text-color: var(--el-text-color-regular);
-  --el-table-header-text-color: var(--el-text-color-secondary);
-  --el-table-row-hover-bg-color: rgba(9, 105, 218, 0.06);
-  --el-table-current-row-bg-color: rgba(9, 105, 218, 0.1);
+  --el-table-bg-color: var(--surface-1);
+  --el-table-tr-bg-color: var(--surface-1);
   --el-table-header-bg-color: var(--el-fill-color);
-  --el-table-tr-bg-color: var(--el-bg-color);
+  --el-table-text-color: var(--text-2);
+  --el-table-header-text-color: var(--text-3);
+  --el-table-border-color: var(--el-border-color-lighter);
+  --el-table-row-hover-bg-color: rgba(29, 107, 143, 0.06);
+  --el-table-current-row-bg-color: rgba(29, 107, 143, 0.1);
 
-  /* 字体 */
-  --el-font-family: 'CaskaydiaMono Nerd Font Mono', 'Microsoft YaHei', 'Consolas', 'Courier New', 'monospace';
+  /* 阴影：暖色柔和阴影 */
+  --shadow-1: 0 1px 2px rgba(80, 60, 25, 0.08);
+  --shadow-2: 0 8px 24px rgba(80, 60, 25, 0.16);
 
-  /* 终端自有变量：GitHub 浅色 */
-  --term-bg: #ffffff;
-  --term-bg-deep: #f6f8fa;
-  --term-green: #1a7f37;
-  --term-green-dim: #116329;
-  --term-green-faint: #57606a;
-  --term-amber: #9a6700;
-  --term-red: #cf222e;
-  --term-cyan: #1b7c83;
-  --term-border: #d1d9e0;
-  --term-glow: rgba(9, 105, 218, 0.3);
-  --term-scanline: rgba(9, 105, 218, 0.03);
-
-  /* 终端光晕/遮罩派生（GitHub light 用蓝调） */
-  --term-mask: rgba(255, 255, 255, 0.72);
-  --term-shadow-soft: rgba(9, 105, 218, 0.08);
-  --term-shadow-strong: rgba(9, 105, 218, 0.18);
-  --term-active-bg: rgba(9, 105, 218, 0.1);
-  --term-area-top: rgba(9, 105, 218, 0.25);
-  --term-area-bottom: rgba(9, 105, 218, 0.02);
-
-  /* 标题栏渐变 / 荧光环（GitHub light 用蓝调） */
-  --term-titlebar-a: #f6f8fa;
-  --term-titlebar-b: #f3f4f6;
-  --term-ring: rgba(9, 105, 218, 0.1);
-  --term-inner: rgba(9, 105, 218, 0.06);
+  /* 终端外壳变量：暖纸 */
+  --term-bg: var(--surface-1);
+  --term-bg-deep: var(--surface-0);
+  --term-border: #d8cfbd;
+  --term-amber: var(--el-color-warning);
+  --term-red: var(--el-color-danger);
+  --term-cyan: #2c7d87;
+  --term-glow: rgba(29, 107, 143, 0.28);
+  --term-scanline: transparent;
+  --term-mask: rgba(245, 241, 232, 0.78);
+  --term-shadow-soft: rgba(80, 60, 25, 0.08);
+  --term-shadow-strong: rgba(80, 60, 25, 0.2);
+  --term-active-bg: var(--accent-soft);
+  --term-area-top: rgba(29, 107, 143, 0.22);
+  --term-area-bottom: rgba(29, 107, 143, 0.02);
+  --term-titlebar-a: #f1ece0;
+  --term-titlebar-b: #e9e3d5;
+  --term-ring: rgba(29, 107, 143, 0.08);
+  --term-inner: rgba(29, 107, 143, 0.05);
 }
 
-/* 护眼主题关闭 CRT 扫描线/闪烁/暗角 */
+/* 护眼主题关闭 CRT 扫描线/暗角 */
 html.paper body::after {
   display: none;
 }
 
-/* 全局等宽字体 */
+/* 全局字体：UI 文本使用无衬线，中文与数字混排更稳定 */
 body {
   padding: 0;
   margin: 0;
-  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-family: var(--font-sans);
+  font-size: var(--font-base);
+  line-height: var(--leading-base);
   background: var(--term-bg-deep);
-  color: var(--term-green-faint);
+  color: var(--text-3);
+  -webkit-font-smoothing: antialiased;
 }
 
-/* CRT 扫描线 + 微弧阴影装饰层 */
+/* CRT 扫描线 + 柔和暗角（z-index 低于 Element 弹层，不再压在弹窗/气泡之上） */
 body::after {
   content: "";
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 9998;
+  z-index: 200;
   background: repeating-linear-gradient(
     to bottom,
     var(--term-scanline) 0,
     var(--term-scanline) 1px,
     transparent 1px,
-    transparent 3px
+    transparent 4px
   );
-  box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.55);
-  animation: term-flicker 4s infinite;
-}
-
-@keyframes term-flicker {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.92; }
+  box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45);
 }
 
 /* 关闭 CRT 装饰 */
@@ -234,8 +237,9 @@ body.no-crt::after {
   content: "_";
   display: inline-block;
   margin-left: 2px;
-  color: var(--term-green);
+  color: var(--accent);
   animation: term-blink 1.1s steps(1) infinite;
+  font-family: var(--font-mono);
 }
 
 @keyframes term-blink {
@@ -252,10 +256,11 @@ body.no-crt::after {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  height: 27.2px;
+  height: 28px;
   padding: 0 var(--space-md);
-  font-size: 12px;
-  color: var(--term-green-faint);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+  color: var(--text-faint);
   background: linear-gradient(180deg, var(--term-titlebar-a), var(--term-titlebar-b));
   border-bottom: 1px solid var(--term-border);
   white-space: nowrap;
@@ -276,36 +281,21 @@ body.no-crt::after {
 
 .term-dot.red { background: var(--term-red); }
 .term-dot.amber { background: var(--term-amber); }
-.term-dot.green { background: var(--term-green); }
+.term-dot.green { background: var(--accent); }
 
-.term-prompt { color: var(--term-green); }
+.term-prompt {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
 
-/* 减少动态效果时关闭动画 */
+/* 减少动态效果时关闭动画与全部 CRT 装饰 */
 @media (prefers-reduced-motion: reduce) {
-  body::after { animation: none; }
+  body::after { display: none; }
   .term-cursor::after { animation: none; }
   body.no-crt::after { display: none; }
 }
 
-/* ===== Element Plus 组件覆盖（确保暗色下文字可读） ===== */
-html.dark .el-table,
-html.dark .el-table .cell,
-html.dark .el-table th.el-table__cell,
-html.dark .el-table td.el-table__cell,
-html.dark .el-table .el-table__cell {
-  color: var(--el-text-color-regular) !important;
-}
-
-html.dark .el-table th.el-table__cell .cell {
-  color: var(--el-text-color-secondary) !important;
-}
-
-html.dark .el-table tr,
-html.dark .el-table__row {
-  background-color: var(--el-bg-color) !important;
-  color: var(--el-text-color-regular) !important;
-}
-
+/* ===== Element Plus 组件兜底（仅补足变量无法覆盖的场景，不再使用 !important） ===== */
 html.dark .el-tree-node__label {
   color: var(--el-text-color-regular);
 }
@@ -325,7 +315,7 @@ html.dark .el-message-box {
 .form-dialog {
   overflow: hidden;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-border-radius-base);
+  border-radius: var(--radius-lg);
 }
 
 .form-dialog .el-dialog__header {
@@ -335,7 +325,7 @@ html.dark .el-message-box {
 }
 
 .form-dialog .el-dialog__title {
-  font-size: var(--font-base);
+  font-size: var(--font-md);
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
@@ -359,6 +349,38 @@ html.dark .el-message-box {
   width: 100%;
 }
 
+/* ===== 通用图标按钮：顶栏 / 工具条统一的 36px 方形按钮 ===== */
+.icon-btn {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 0;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-lg);
+  background: var(--el-fill-color-blank);
+  color: var(--el-text-color-secondary);
+  font-family: inherit;
+  font-size: var(--font-base);
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--ease-fast), border-color var(--ease-fast), background var(--ease-fast);
+}
+
+.icon-btn:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.icon-btn:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
 /* ===== 字体尺寸 ===== */
 .text-xs   { font-size: var(--el-font-size-extra-small); }
 .text-sm   { font-size: var(--el-font-size-small); }
@@ -373,7 +395,7 @@ html.dark .el-message-box {
 .text-right      { text-align: right; }
 .text-center     { text-align: center; }
 .truncate        { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.font-mono       { font-family: 'Consolas', 'Courier New', monospace; }
+.font-mono       { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .flex-1          { flex: 1; }
 .min-w-0         { min-width: 0; }
 .flex-shrink-0   { flex-shrink: 0; }
@@ -418,7 +440,9 @@ html.dark .el-message-box {
 }
 
 .section-title {
+  font-size: var(--font-md);
   font-weight: 600;
+  line-height: var(--leading-tight);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -439,16 +463,22 @@ html.dark .el-message-box {
 
 .empty-wrap {
   text-align: center;
-  padding: var(--space-3xl) 0;
+  padding: var(--space-xl) 0;
 }
 
 /* 数据卡片：表格/列表型区块统一外壳（替代裸 el-card 或自定义 .chart-section）。
-   用法：<el-card class="data-card">；内边距由 --card-padding 统一控制。 */
+   用法：<el-card class="data-card"> 或 <div class="data-card">（div 自动应用内边距，
+   头部需要贴边通栏时加 .is-flush 关闭内边距）。 */
 .data-card {
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-border-radius-base);
+  border-radius: var(--radius-lg);
   background: var(--el-bg-color);
+  box-shadow: var(--shadow-1);
   --el-card-padding: var(--card-padding);
+}
+
+.data-card:not(.el-card):not(.is-flush) {
+  padding: var(--card-padding);
 }
 
 /* ===== 公共评分选项组（rating-group） ===== */
@@ -466,7 +496,7 @@ html.dark .el-message-box {
   height: 32px;
 }
 
-/* ===== 行内操作按钮组（op-actions）：表格操作列统一为纯文本 + 与待办任务一致的紧凑间隙 ===== */
+/* ===== 行内操作按钮组（op-actions）：表格操作列统一为纯文本 + 紧凑间隙 ===== */
 .op-actions {
   display: flex;
   align-items: center;
@@ -474,7 +504,7 @@ html.dark .el-message-box {
   gap: 2px 4px;
 }
 
-/* 抵消 Element Plus 相邻按钮默认左间距；紧凑内边距与待办任务操作列保持一致 */
+/* 抵消 Element Plus 相邻按钮默认左间距 */
 .op-actions .el-button {
   margin-left: 0;
   padding: 2px 4px;
@@ -501,5 +531,3 @@ html.dark .el-message-box {
 
 /* ===== 边框 ===== */
 .border-light { border: 1px solid var(--el-border-color-lighter); }
-
-

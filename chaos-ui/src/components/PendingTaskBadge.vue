@@ -36,8 +36,9 @@ watch(pendingTasksVersion, () => {
 
 <template>
   <button
-      class="pending-badge-btn"
+      class="icon-btn pending-badge-btn"
       :title="count > 0 ? `待办任务（${count}）` : '待办任务'"
+      :aria-label="count > 0 ? `待办任务（${count}）` : '待办任务'"
       @click="openPendingTasks"
   >
     <el-icon :size="16">
@@ -48,28 +49,9 @@ watch(pendingTasksVersion, () => {
 </template>
 
 <style scoped>
-/* 顶栏「待办任务」按钮：与 ⌘K / 主题 / 横屏按钮同尺寸同风格，
-   按钮间距由 App.vue 的 .header-actions gap 统一控制，不再单独留 margin */
+/* 尺寸/主题色/悬停态由全局 .icon-btn 提供，这里只负责角标定位 */
 .pending-badge-btn {
   position: relative;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--term-inner);
-  border: 1px solid var(--term-border);
-  color: var(--term-green-faint);
-  font-family: inherit;
-  font-size: var(--font-sm);
-  padding: var(--space-sm);
-  cursor: pointer;
-  border-radius: 8px;
-  height: 28px;
-}
-
-.pending-badge-btn:hover {
-  color: var(--term-green);
-  border-color: var(--term-green-dim);
 }
 
 /* 未读式红色角标：仅有待办时出现，位置在图标右上角（不超出容器，避免被外壳 overflow 裁掉） */
@@ -77,16 +59,17 @@ watch(pendingTasksVersion, () => {
   position: absolute;
   top: -5px;
   right: -5px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
   box-sizing: border-box;
-  border-radius: 2px;
+  border-radius: var(--radius-pill);
   background: var(--term-red);
   color: #fff;
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: var(--font-xs);
   font-weight: 600;
-  line-height: 15px;
+  line-height: 16px;
   text-align: center;
   pointer-events: none;
 }

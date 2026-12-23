@@ -11,6 +11,8 @@ const input = ref('')
 const selectedEngine = ref<SearchEngine>(ALL_ENGINES.find(e => e.name === 'google') || ALL_ENGINES[0])
 const popoverVisible = ref(false)
 
+const engineLabel = computed(() => selectedEngine.value.aliases?.[0] || selectedEngine.value.name)
+
 watch(input, (newValue) => {
   emit('search-change', newValue)
 })
@@ -20,9 +22,19 @@ const categorizedEngines = computed(() => {
     category,
     engines: names
         .map(name => ALL_ENGINES.find(e => e.name === name))
-        .filter(Boolean) as SearchEngine[]
+        .filter(Boolean) as SearchEngine[],
   }))
 })
+
+const CATEGORY_LABELS: Record<string, string> = {
+  AI: 'AI',
+  SEARCH: '搜索',
+  SOCIAL: '社交',
+}
+
+function categoryLabel(category: string): string {
+  return CATEGORY_LABELS[category] || category
+}
 
 const selectEngine = (engine: SearchEngine) => {
   selectedEngine.value = engine
@@ -48,44 +60,54 @@ const handleKeydown = (e: KeyboardEvent) => {
     <el-input
         v-model="input"
         class="search-input"
-        placeholder="请输入"
+        placeholder="过滤当前页，回车搜索网页"
         clearable
-        @keydown="handleKeydown"/>
-    <el-popover
-        v-model:visible="popoverVisible"
-        placement="bottom-start"
-        width="480"
-        trigger="click"
-        popper-class="engine-popover">
-      <template #reference>
-        <el-button class="engine-button">{{ selectedEngine.aliases?.[0] || selectedEngine.name }}</el-button>
-      </template>
-      <div class="popover-content">
-        <div v-for="group in categorizedEngines" :key="group.category" class="engine-group">
-          <div>{{ group.category === 'AI' ? 'AI' : group.category === 'SEARCH' ? '搜索' : '社交' }}</div>
-          <div class="engine-grid">
-            <div
-                v-for="engine in group.engines"
-                :key="engine.name"
-                :class="['engine-item', { active: selectedEngine.name === engine.name }]"
-                @click="selectEngine(engine)">
-              <span>{{ engine.aliases?.[0] || engine.name }}</span>
+        @keydown="handleKeydown"
+    >
+      <template #prefix>
+        <el-popover
+            v-model:visible="popoverVisible"
+            placement="bottom-start"
+            :width="420"
+            trigger="click"
+            popper-class="engine-popover"
+        >
+          <template #reference>
+            <button
+                type="button"
+                class="engine-trigger"
+                :aria-label="`搜索引擎：${engineLabel}`"
+                @click.stop
+            >
+              {{ engineLabel }}<span class="caret">▾</span>
+            </button>
+          </template>
+          <div class="popover-content">
+            <div v-for="group in categorizedEngines" :key="group.category" class="engine-group">
+              <div class="engine-group__title">{{ categoryLabel(group.category) }}</div>
+              <div class="engine-grid">
+                <button
+                    v-for="engine in group.engines"
+                    :key="engine.name"
+                    type="button"
+                    :class="['engine-item', { active: selectedEngine.name === engine.name }]"
+                    @click="selectEngine(engine)"
+                >
+                  {{ engine.aliases?.[0] || engine.name }}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
-    </el-popover>
-    <el-button @click="search" class="search-button">搜索</el-button>
+        </el-popover>
+      </template>
+    </el-input>
   </div>
 </template>
 
 <style scoped>
-/* 弹性布局：输入框占满剩余空间，按钮按内容自适应宽度，
-   窄窗口下不会像百分比列宽（el-col span）那样被压爆外溢 */
 .search-bar {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
   width: 100%;
   min-width: 0;
 }
@@ -93,39 +115,83 @@ const handleKeydown = (e: KeyboardEvent) => {
 .search-input {
   flex: 1;
   min-width: 0;
-  height: 28px;
 }
 
-.engine-button {
-  flex-shrink: 0;
-  height: 28px;
+.search-input :deep(.el-input__wrapper) {
+  height: var(--control-h);
+  padding-left: var(--space-05);
+  border-radius: var(--radius-lg);
 }
 
-.search-button {
-  flex-shrink: 0;
-  height: 28px;
+.engine-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  font-size: var(--font-sm);
+  cursor: pointer;
+  transition: color var(--ease-fast), background var(--ease-fast);
 }
 
-.popover-content {
+.engine-trigger:hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.engine-trigger:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 1px;
+}
+
+.caret {
+  font-size: var(--font-xs);
+  line-height: 1;
 }
 
 .engine-group {
-  margin-bottom: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
 
-  &:last-child {
-    margin-bottom: 0;
-  }
+.engine-group:last-child {
+  margin-bottom: 0;
+}
+
+.engine-group__title {
+  margin-bottom: var(--space-xs);
+  color: var(--el-text-color-secondary);
+  font-size: var(--font-xs);
 }
 
 .engine-grid {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--space-xs);
 }
 
 .engine-item {
-  display: flex;
-  align-items: center;
-  padding: var(--space-sm) var(--space-sm);
+  padding: var(--space-05) var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font: inherit;
+  font-size: var(--font-sm);
   cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast), border-color var(--ease-fast);
+}
+
+.engine-item:hover {
+  background: var(--el-fill-color-light);
+}
+
+.engine-item.active {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
 }
 </style>

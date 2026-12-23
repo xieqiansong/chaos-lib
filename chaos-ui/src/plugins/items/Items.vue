@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 个人物品页：模板绑定与弹窗布局；状态与动作收敛在 useItems（./useItems.ts）。
 import DataTable from '@/components/DataTable.vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
 import DataFormDialog from '@/components/DataFormDialog.vue'
 import {ITEM_TYPE_OPTIONS, STATUS_OPTIONS, STATUS_LABEL, RECORD_TYPE_LABEL, itemsApi} from './api'
 import {useItems} from './useItems'
@@ -174,7 +175,7 @@ const {
                             <el-table-column prop="Quantity" label="数量" width="70"/>
                             <el-table-column prop="InstalledAt" label="装入日期" width="120"/>
                         </el-table>
-                        <el-empty v-if="!hostConfigRows.length" description="暂无在位配件"/>
+                        <CompactEmpty v-if="!hostConfigRows.length" description="暂无在位配件"/>
                     </el-tab-pane>
                     <el-tab-pane label="流转（作为配件）" name="history">
                         <el-table :data="componentHistoryRows" size="small" border>
@@ -184,7 +185,7 @@ const {
                             <el-table-column prop="RemovedAt" label="拆下" width="120"/>
                             <el-table-column prop="State" label="状态" width="80"/>
                         </el-table>
-                        <el-empty v-if="!componentHistoryRows.length" description="暂无流转记录"/>
+                        <CompactEmpty v-if="!componentHistoryRows.length" description="暂无流转记录"/>
                     </el-tab-pane>
                 </el-tabs>
             </template>
@@ -215,7 +216,7 @@ const {
                 <el-table-column prop="LastBuy" label="上次补货" width="130"/>
                 <el-table-column prop="NextBuyEstimate" label="预计下次" width="130"/>
             </el-table>
-            <el-empty v-if="(queryTab==='low'&&!lowStockRows.length)||(queryTab==='warranty'&&!warrantyRows.length)" description="无数据"/>
+            <CompactEmpty v-if="(queryTab==='low'&&!lowStockRows.length)||(queryTab==='warranty'&&!warrantyRows.length)" description="无数据"/>
         </el-dialog>
     </div>
 </template>

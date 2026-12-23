@@ -2,6 +2,7 @@
 import {computed, defineAsyncComponent, onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {resolveErrorMessage} from '@/api/error'
+import PageHeader from '@/components/PageHeader.vue'
 import {getDeepSeekBalance, getContributionStats, type ContributionItem} from './api'
 
 // 图表组件按需异步加载：仪表盘壳层先出，图表/echarts 模块随后加载（路由本身已是懒加载）
@@ -61,39 +62,36 @@ onMounted(() => {
 
 <template>
   <div class="dashboard">
-    <el-row>
-      <el-col :span="24">
-        <div class="api-balance">
-          <span v-if="loading">查询中...</span>
-          <span v-else-if="isBalanceNum">
-            DeepSeek API 剩余
-            <span class="balance-amount">{{ balance }}</span>
-            CNY
-          </span>
-          <span v-else>{{ balance }}</span>
-          <el-button class="clock-jump-btn" type="primary" plain size="small" @click="goBoard">
-            全屏时钟
-          </el-button>
-        </div>
-      </el-col>
-    </el-row>
+    <PageHeader title="看板" description="任务完成与待办趋势概览">
+      <template #actions>
+        <span v-if="loading" class="api-balance">查询中…</span>
+        <span v-else-if="isBalanceNum" class="api-balance">
+          DeepSeek API 剩余
+          <strong class="balance-amount">{{ balance }}</strong> CNY
+        </span>
+        <span v-else class="api-balance">{{ balance }}</span>
+        <el-button type="primary" plain size="small" @click="goBoard">
+          全屏时钟
+        </el-button>
+      </template>
+    </PageHeader>
 
 
-    <el-row :gutter="8" class="mb-sm">
+    <el-row :gutter="12" class="mb-sm">
       <el-col :span="12">
-        <div class="chart-section">
+        <div class="data-card chart-section">
           <DailyStatsChart/>
         </div>
       </el-col>
       <el-col :span="12">
-        <div class="chart-section">
+        <div class="data-card chart-section">
           <ActiveStatsChart/>
         </div>
       </el-col>
     </el-row>
-    <el-row :gutter="8" class="mb-sm">
+    <el-row :gutter="12" class="mb-sm">
       <el-col :span="12">
-        <div class="chart-section">
+        <div class="data-card chart-section">
           <div v-if="contributionError" class="contrib-placeholder">{{ contributionError }}</div>
           <div v-else-if="contributionLoading" class="contrib-placeholder">加载中...</div>
           <ContributionPanel v-else :root-name="contributionRoot" :items="contributionItems"/>
@@ -109,24 +107,18 @@ onMounted(() => {
 }
 
 .api-balance {
-  margin-bottom: var(--space-sm);
-  font-size: var(--el-font-size-base);
-}
-
-.clock-jump-btn {
-  margin-left: var(--space-sm);
+  font-size: var(--font-sm);
+  color: var(--el-text-color-secondary);
 }
 
 .balance-amount {
   color: var(--el-color-success);
-  font-weight: bold;
+  font-weight: 600;
 }
 
+/* 外壳（边框/圆角/内边距/阴影）由全局 .data-card 提供 */
 .chart-section {
-  background: var(--el-bg-color);
-  border-radius: var(--el-border-radius-base);
-  padding: var(--space-sm);
-  border: 1px solid var(--el-border-color-lighter);
+  min-width: 0;
 }
 
 .contrib-placeholder {

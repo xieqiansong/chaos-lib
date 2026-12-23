@@ -4,6 +4,7 @@
 // 后续可将个人物品等模块里的零散字典收敛到此处（迁移另议）。
 import {computed, ref, watch} from 'vue'
 import DataTable from '@/components/DataTable.vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {
     dictTypeApi,
@@ -117,7 +118,7 @@ function onTypeChange() {
 
 <template>
     <div class="dict-page">
-        <el-card class="block-card">
+        <el-card class="block-card data-card">
             <template #header>
                 <span class="card-title">字典类型</span>
                 <span class="card-sub">先定义类型（如 存放位置），再在下方维护其数据项</span>
@@ -133,7 +134,7 @@ function onTypeChange() {
             />
         </el-card>
 
-        <el-card class="block-card">
+        <el-card class="block-card data-card">
             <template #header>
                 <div class="data-header">
                     <span class="card-title">字典数据项</span>
@@ -164,7 +165,7 @@ function onTypeChange() {
                 row-key="ID"
                 :switch-handler="onDataStatusChange"
             />
-            <el-empty v-else description="请先在上方创建字典类型"/>
+            <CompactEmpty v-else description="请先在上方创建字典类型"/>
         </el-card>
     </div>
 </template>

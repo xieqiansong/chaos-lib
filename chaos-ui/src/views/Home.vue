@@ -2,6 +2,8 @@
 // Home 页：模板绑定；状态与动作收敛在 useHome（./useHome.ts）。
 import {Refresh} from '@element-plus/icons-vue'
 import BookmarkMenu from '@/components/BookmarkMenu.vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
+import PageHeader from '@/components/PageHeader.vue'
 import {favicon} from '@/utils/url'
 import {useHome} from './useHome'
 
@@ -19,9 +21,10 @@ const {
 
 <template>
   <div class="home">
+    <PageHeader title="首页" description="浏览器书签与最近访问"/>
     <!-- 书签栏：直接子节点横向展示（文件夹点击竖向下拉）；不响应顶部搜索 -->
     <div v-loading="bookmarksLoading" class="bm-bar">
-      <el-empty v-if="!barChildren.length" description="暂无书签，点击「刷新」同步浏览器书签栏"/>
+      <CompactEmpty v-if="!barChildren.length" description="暂无书签，点击「刷新」同步浏览器书签栏"/>
       <template v-for="node in barChildren" :key="node.id">
         <a
             v-if="node.url"
@@ -57,7 +60,7 @@ const {
     <!-- 常用书签 + 浏览器历史：左右两列 -->
     <div class="panels-row">
       <!-- 常用书签：按访问频率排序，受顶部搜索影响 -->
-      <div class="panel-col">
+      <div class="panel-col data-card is-flush">
         <div class="section-toolbar">
           <span class="text-primary text-base section-title">常用书签</span>
           <span class="section-subtitle">按访问频率 · 前 20 条</span>
@@ -69,7 +72,7 @@ const {
         </div>
 
         <div v-loading="frequentLoading" class="hist-list">
-          <el-empty v-if="!frequentLoading && !frequentBookmarks.length" description="暂无数据：书签需要有浏览器访问记录（扩展自动备份历史）后才会出现在这里"/>
+          <CompactEmpty v-if="!frequentLoading && !frequentBookmarks.length" description="暂无数据：书签需要有浏览器访问记录（扩展自动备份历史）后才会出现在这里"/>
           <a
               v-for="b in frequentBookmarks"
               :key="b.id"
@@ -88,7 +91,7 @@ const {
       </div>
 
       <!-- 浏览器历史 -->
-      <div class="panel-col">
+      <div class="panel-col data-card is-flush">
         <div class="section-toolbar">
           <span class="text-primary text-base section-title">浏览器历史</span>
           <span class="section-subtitle">最近 20 条</span>
@@ -100,7 +103,7 @@ const {
         </div>
 
         <div v-loading="historyLoading" class="hist-list">
-          <el-empty v-if="!historyLoading && !displayHistories.length" description="暂无历史记录，扩展会自动备份浏览器历史"/>
+          <CompactEmpty v-if="!historyLoading && !displayHistories.length" description="暂无历史记录，扩展会自动备份浏览器历史"/>
           <a
               v-for="h in displayHistories"
               :key="h.ID"
@@ -144,10 +147,8 @@ const {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
   overflow: hidden;
+  /* 背景 / 边框 / 圆角 / 阴影由全局 .data-card 提供 */
 }
 
 /* 区块头作为卡片头：去掉外边距，加内边距与底边线 */

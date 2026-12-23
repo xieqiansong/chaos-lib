@@ -11,7 +11,7 @@ function cssVar(name: string): string {
 /** 从当前主题读取图表用色，随主题切换实时取色，避免游离硬编码 */
 export function themeColors() {
   return {
-    green: cssVar('--term-green'),
+    accent: cssVar('--accent'),
     red: cssVar('--term-red'),
     amber: cssVar('--term-amber'),
     areaTop: cssVar('--term-area-top'),

@@ -171,9 +171,9 @@ function downloadBinary(f: FormField) {
   width: 100%;
   max-height: 224px;
   margin-bottom: var(--space-sm);
-  border: 1px solid var(--border-color, #d9d9d9);
-  border-radius: 4px;
-  background: #fff;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-sm);
+  background: var(--el-fill-color-light);
 }
 
 .binary-field {

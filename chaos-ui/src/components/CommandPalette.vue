@@ -74,6 +74,7 @@ function onKey(e: KeyboardEvent) {
           v-model="query"
           class="cmdpalette__input"
           placeholder="输入命令… (task / sdk / ll / env)"
+          aria-label="命令面板搜索"
           @keydown="onKey"
         />
         <span class="term-cursor"></span>
@@ -114,6 +115,7 @@ function onKey(e: KeyboardEvent) {
   background: var(--term-bg);
   border: 1px solid var(--term-border);
   box-shadow: 0 0 24px var(--term-shadow-strong);
+  font-family: var(--font-mono);
 }
 
 .cmdpalette__input-row {
@@ -130,12 +132,12 @@ function onKey(e: KeyboardEvent) {
   background: transparent;
   border: none;
   outline: none;
-  color: var(--term-green);
+  color: var(--accent);
   font-family: inherit;
   font-size: var(--font-base);
 }
 
-.cmdpalette__input::placeholder { color: var(--term-green-faint); opacity: 0.5; }
+.cmdpalette__input::placeholder { color: var(--text-faint); opacity: 0.5; }
 
 .cmdpalette__list {
   list-style: none;
@@ -151,22 +153,25 @@ function onKey(e: KeyboardEvent) {
   gap: var(--space-sm);
   padding: var(--space-sm) var(--space-sm);
   cursor: pointer;
-  color: var(--term-green-faint);
+  color: var(--text-faint);
 }
 
 .cmdpalette__item.active {
   background: var(--term-active-bg);
-  color: var(--term-green);
+  color: var(--accent);
 }
 
 .cmdpalette__alias {
-  color: var(--term-green);
-  min-width: 88px;
+  color: var(--accent);
+  min-width: 148px;
+  font-size: var(--font-sm);
 }
 
 .cmdpalette__label {
   color: inherit;
   opacity: 0.85;
+  font-family: var(--font-sans);
+  font-size: var(--font-base);
 }
 
 .cmdpalette__empty {
@@ -177,7 +182,7 @@ function onKey(e: KeyboardEvent) {
 .cmdpalette__hint {
   padding: var(--space-xs) var(--space-sm);
   font-size: var(--font-xs);
-  color: var(--term-green-faint);
+  color: var(--text-faint);
   opacity: 0.6;
   border-top: 1px solid var(--term-border);
   text-align: right;

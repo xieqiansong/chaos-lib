@@ -1,9 +1,9 @@
 /* =========================================================================
  * Design Tokens —— 设计令牌（单一可信源）
  * -------------------------------------------------------------------------
- * 这里集中定义「间距」与「字号」阶梯，组件只消费变量、不散写数值。
- * 基准：1920px 设计稿，1rem = 16px（见 style.css 中 html { font-size: calc(100vw/120) }）。
- * 1px 发丝线由 postcss 的 minPixelValue 保护，不会被转换。
+ * 这里集中定义「间距 / 字号 / 字体 / 圆角 / 阴影 / 布局尺寸」，
+ * 组件只消费变量、不散写数值；主题相关颜色见 style.css（html.dark / html.paper）。
+ * 字号阶梯与 Element Plus 标准对齐：12 / 13 / 14 / 16 / 18 / 20 / 24。
  * ========================================================================= */
 
 :root {
@@ -17,12 +17,42 @@
   --space-2xl: 32px;  /* 32px */
   --space-3xl: 48px;  /* 48px */
 
-  /* ===== 字号阶梯（1.2 比例模数刻度，层级分明） ===== */
-  --font-xs:   11.2px;  /* 极小：提示、角标、操作图标 */
-  --font-sm:   13.44px; /* 小字：描述、次要文本 */
-  --font-base: 16px;    /* 正文基准：输入框、标准文本 */
-  --font-md:   19.2px;  /* 标题：区块/卡片标题 */
-  --font-lg:   23.04px; /* 大标题：页面级标题 */
+  /* ===== 字体家族：UI 用无衬线，终端/代码/数字用等宽 ===== */
+  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+
+  /* ===== 字号阶梯（对齐 Element Plus：12 / 13 / 14 / 16 / 18 / 20 / 24） ===== */
+  --font-xs:   12px;  /* 极小：提示、角标、辅助说明 */
+  --font-sm:   13px;  /* 小字：描述、次要文本、表格辅助 */
+  --font-base: 14px;  /* 正文基准：输入框、表格、正文 */
+  --font-md:   16px;  /* 区块/卡片标题 */
+  --font-lg:   18px;  /* 次级页面标题 */
+  --font-xl:   20px;  /* 页面主标题 */
+  --font-2xl:  24px;  /* 强调大标题 */
+
+  /* ===== 行高 ===== */
+  --leading-tight: 1.35;
+  --leading-base:  1.6;
+
+  /* ===== 圆角阶梯 ===== */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+
+  /* ===== 阴影（light 主题在 style.css 中覆写为更柔和的暖色阴影） ===== */
+  --shadow-1: 0 1px 2px rgba(1, 4, 9, 0.35);
+  --shadow-2: 0 8px 24px rgba(1, 4, 9, 0.45);
+
+  /* ===== 布局尺寸 ===== */
+  --sidebar-w: 220px;
+  --sidebar-w-collapsed: 60px;
+  --header-h: 52px;
+  --control-h: 36px;
+
+  /* ===== 动效 ===== */
+  --ease-fast: 0.15s ease;
 
   /* ===== 组件尺寸（对话框 / 表单 / 卡片）—— 单一来源，视图只引用变量 ===== */
   --form-label-w: 140px;   /* 140px 表单 label 统一宽度（含必填星号，容纳 8 个汉字不换行） */
@@ -31,4 +61,22 @@
   --dialog-lg: 720px;        /* 720px 大弹窗（宽表单 / 预览 / 大表格） */
   --dialog-form: 880px;      /* 880px 配置驱动表单弹窗（DataFormDialog 双列布局） */
   --card-padding: var(--space-lg); /* 数据卡片内边距（替代散写的 8px/12px） */
+
+  /* ===== 大屏看板（MobileBoard）独立浅色主题 ===== */
+  --board-bg: #fff;
+  --board-fg: #1f1f1f;
+  --board-fg-strong: #000000;
+  --board-fg-muted: rgba(0, 0, 0, 0.45);
+  --board-fg-soft: rgba(0, 0, 0, 0.55);
+  --board-fg-subtle: rgba(0, 0, 0, 0.3);
+  --board-fg-faint: rgba(0, 0, 0, 0.4);
+  --board-fg-mid: rgba(0, 0, 0, 0.5);
+  --board-fg-hover: rgba(0, 0, 0, 0.7);
+  --board-fg-bright: rgba(0, 0, 0, 0.8);
+  --board-surface: rgba(0, 0, 0, 0.06);
+  --board-surface-hover: rgba(0, 0, 0, 0.12);
+  --board-weather-bg: rgba(64, 158, 255, 0.1);
+  --board-underline: rgba(0, 0, 0, 0.3);
+  --board-back-size: 24px;
+  --board-btn-size: 16px;
 }

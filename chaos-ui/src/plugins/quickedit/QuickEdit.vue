@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // 快速编辑页面：只负责模板绑定与生命周期，状态与动作收敛在 useQuickEdit（./useQuickEdit.ts）。
 import {defineAsyncComponent, onMounted} from 'vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
+import PageHeader from '@/components/PageHeader.vue'
 import {useQuickEdit} from './useQuickEdit'
 
 // Monaco 仅在本路由按需加载（不进首屏）
@@ -26,8 +28,14 @@ onMounted(() => {
 
 <template>
   <div class="quickedit-root">
-    <div class="section-toolbar">
-      <span class="text-primary text-base section-title">快速编辑</span>
+    <PageHeader title="快速编辑" description="登记文件后编辑保存，自动留存快照并可回滚">
+      <template #actions>
+        <el-button size="small" @click="fetchFiles" :loading="loading" plain>刷新</el-button>
+        <el-button size="small" type="primary" @click="showCreateModal = true">+ 登记</el-button>
+      </template>
+    </PageHeader>
+
+    <div class="section-toolbar quickedit-filebar">
       <el-skeleton v-if="loading" :rows="1" animated class="quickedit-loading"/>
       <template v-else-if="filteredFiles.length > 0">
         <el-tag
@@ -44,10 +52,6 @@ onMounted(() => {
         </el-tag>
       </template>
       <span v-else class="text-secondary text-xs">暂无登记文件</span>
-      <div class="section-actions">
-        <el-button size="small" @click="fetchFiles" :loading="loading" plain>刷新</el-button>
-        <el-button size="small" type="primary" @click="showCreateModal = true">+ 登记</el-button>
-      </div>
     </div>
 
     <el-alert
@@ -62,7 +66,7 @@ onMounted(() => {
     <el-row :gutter="16" class="quickedit-row">
       <el-col :span="24">
         <div v-if="activeFile === null" class="quickedit-empty">
-          <el-empty description="从上方选择一个文件进行编辑"/>
+          <CompactEmpty description="从上方选择一个文件进行编辑"/>
         </div>
         <div v-else class="quickedit-editor-wrap">
           <div class="quickedit-editor-header">

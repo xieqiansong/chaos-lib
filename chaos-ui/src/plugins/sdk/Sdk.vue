@@ -343,7 +343,7 @@ onMounted(() => {
 }
 
 .source-root {
-  color: var(--term-green-faint);
+  color: var(--text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -365,7 +365,7 @@ onMounted(() => {
 }
 
 .empty-hint {
-  color: var(--term-green-faint);
+  color: var(--text-faint);
   font-size: var(--font-sm);
 }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {onMounted, ref, watch} from 'vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
 
 interface TreeItem {
   id: string
@@ -30,7 +31,7 @@ onMounted(() => {
 <template>
   <el-row>
     <el-col :span="12">
-      <el-empty description="浏览器历史记录功能在 Web 端不可用"/>
+      <CompactEmpty description="浏览器历史记录功能在 Web 端不可用"/>
     </el-col>
   </el-row>
 </template>

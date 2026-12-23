@@ -31,7 +31,7 @@ defineEmits<{ (e: 'retry'): void }>()
   padding: var(--space-2xl) var(--space-lg);
   border: 1px dashed var(--term-border, #444);
   border-radius: 6px;
-  color: var(--term-green-faint, #9ca3af);
+  color: var(--text-faint, #9ca3af);
   text-align: center;
 }
 

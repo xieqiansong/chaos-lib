@@ -177,21 +177,14 @@ function level(count: number): number {
 
 <style scoped>
 .contrib {
-  /* 色阶：默认（终端暗色）与浅黄护眼分别给值 */
+  /* 色阶：从主题强调色派生，dark / paper 自动适配 */
   --contrib-cell-size: 10px;
   --contrib-gap: 3px;
   --contrib-l0: var(--el-fill-color-light);
-  --contrib-l1: rgba(51, 255, 102, 0.16);
-  --contrib-l2: rgba(51, 255, 102, 0.36);
-  --contrib-l3: rgba(51, 255, 102, 0.62);
-  --contrib-l4: var(--term-green);
-}
-
-html.paper .contrib {
-  --contrib-l1: rgba(122, 138, 69, 0.22);
-  --contrib-l2: rgba(122, 138, 69, 0.45);
-  --contrib-l3: rgba(122, 138, 69, 0.7);
-  --contrib-l4: var(--term-green);
+  --contrib-l1: color-mix(in srgb, var(--accent) 18%, transparent);
+  --contrib-l2: color-mix(in srgb, var(--accent) 38%, transparent);
+  --contrib-l3: color-mix(in srgb, var(--accent) 64%, transparent);
+  --contrib-l4: var(--accent);
 }
 
 .contrib-head {

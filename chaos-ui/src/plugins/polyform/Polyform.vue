@@ -269,7 +269,7 @@ const {
 .pf-options-label {
   flex-shrink: 0;
   font-weight: 600;
-  color: var(--term-green);
+  color: var(--accent);
   font-size: var(--font-sm);
 }
 
@@ -285,7 +285,7 @@ const {
 .pf-opt-title {
   margin-right: var(--space-sm);
   font-weight: 600;
-  color: var(--term-green);
+  color: var(--accent);
   font-size: var(--font-sm);
 }
 

@@ -40,6 +40,7 @@ withDefaults(defineProps<{
   box-shadow: 0 0 0 1px var(--term-shadow-soft),
   inset 0 0 18px var(--term-scanline);
   overflow: hidden;
+  font-family: var(--font-mono);
 }
 
 .term-frame--flat {
@@ -49,7 +50,7 @@ withDefaults(defineProps<{
 }
 
 .term-frame__title {
-  color: var(--term-green);
+  color: var(--accent);
 }
 
 .term-frame__body {

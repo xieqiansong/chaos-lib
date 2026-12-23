@@ -1,4 +1,4 @@
-// 主题状态单例：dark（终端暗色，默认）/ paper（浅黄护眼）
+// 主题状态单例：dark（终端暗色，默认）/ paper（暖纸护眼）
 import { ref } from 'vue'
 
 export type ThemeName = 'dark' | 'paper'

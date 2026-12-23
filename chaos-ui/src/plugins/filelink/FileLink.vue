@@ -97,6 +97,6 @@ function statusType(s: string): TagType {
 <style scoped>
 .filelink-view :deep(.datatable .cell),
 .filelink-view :deep(.datatable td.el-table__cell) {
-  color: var(--term-green) !important;
+  color: var(--accent) !important;
 }
 </style>

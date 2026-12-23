@@ -22,6 +22,7 @@ import type {DataTableApiParams, DataTableApiResult, DataTableColumn, CrudAction
 import {CRUD_ACTION} from '@/components/dataTable/types'
 import DataFormDialog from '@/components/DataFormDialog.vue'
 import ErrorState from '@/components/ErrorState.vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
 import {resolveErrorMessage} from '@/api/error'
 
 const props = withDefaults(
@@ -272,7 +273,7 @@ defineExpose({refresh, getData, handleSearch})
   >
     <template #empty>
       <slot name="empty">
-        <span class="datatable-empty">{{ emptyText }}</span>
+        <CompactEmpty :description="emptyText"/>
       </slot>
     </template>
 

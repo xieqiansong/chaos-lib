@@ -8,6 +8,8 @@ declare module 'vue-router' {
     title?: string
     /** Element Plus 图标组件名（已全局注册） */
     icon?: string
+    /** 侧边菜单分组名（缺省按 router 内的路径→分组映射） */
+    group?: string
     /** 为 true 时不生成菜单项（仍可正常访问） */
     hidden?: boolean
     /** 为 true 时脱离常规布局，全屏渲染 */
@@ -55,7 +57,40 @@ export interface MenuNode {
   path: string
   title: string
   icon?: string
+  group?: string
   children: MenuNode[]
+}
+
+export interface MenuGroup {
+  title: string
+  items: MenuNode[]
+}
+
+// 侧栏分组顺序（单处维护分组规则；路由 meta.group 优先，否则按路径匹配）
+export const MENU_GROUP_ORDER = ['工作台', '计划', '开发', '环境与工具', '数据与资源'] as const
+
+const MENU_GROUP_BY_PATH: Record<string, string> = {
+  '/': '工作台',
+  '/dashboard': '工作台',
+  '/pendingTask': '工作台',
+  '/taskPlan': '计划',
+  '/cronJob': '计划',
+  '/projectManage': '开发',
+  '/sdk': '开发',
+  '/svcRegistry': '开发',
+  '/portForward': '开发',
+  '/sshConn': '开发',
+  '/quickEdit': '环境与工具',
+  '/environment': '环境与工具',
+  '/fileLink': '环境与工具',
+  '/polyform': '环境与工具',
+  '/dataDict': '数据与资源',
+  '/standardData': '数据与资源',
+  '/dataCache': '数据与资源',
+  '/shareddata': '数据与资源',
+  '/databaseMonitor': '数据与资源',
+  '/items': '数据与资源',
+  '/bookmarkCleanup': '数据与资源',
 }
 
 function resolvePath(base: string, path: string) {
@@ -77,12 +112,35 @@ export function buildMenu(routes: readonly RouteRecordRaw[] = allAppRoutes, base
     const meta = route.meta || {}
     if (meta.hidden) continue
     if (meta.title) {
-      nodes.push({name: String(route.name ?? path), path, title: meta.title, icon: meta.icon, children})
+      nodes.push({
+        name: String(route.name ?? path),
+        path,
+        title: meta.title,
+        icon: meta.icon,
+        group: meta.group ?? MENU_GROUP_BY_PATH[path],
+        children,
+      })
     } else {
       nodes.push(...children)
     }
   }
   return nodes
+}
+
+/** 将菜单树按分组聚合，分组顺序由 MENU_GROUP_ORDER 决定，未登记的分组排最后 */
+export function groupMenu(nodes: MenuNode[]): MenuGroup[] {
+  const byGroup = new Map<string, MenuNode[]>()
+  for (const node of nodes) {
+    const title = node.group ?? '其他'
+    const list = byGroup.get(title)
+    if (list) list.push(node)
+    else byGroup.set(title, [node])
+  }
+  const known = MENU_GROUP_ORDER as readonly string[]
+  const order = [...known, ...[...byGroup.keys()].filter((k) => !known.includes(k))]
+  return order
+    .filter((title) => byGroup.has(title))
+    .map((title) => ({ title, items: byGroup.get(title)! }))
 }
 
 /** 拍平菜单树（供命令面板使用） */
