@@ -52,7 +52,7 @@
   --control-h: 32px;
   --page-max-width: 1280px;
   --page-pad-x: clamp(16px, 3vw, 32px);
-  --drawer-w: 296px;
+  --drawer-w: 320px;
 
   /* ===== 动效 ===== */
   --ease-fast: 0.15s ease;

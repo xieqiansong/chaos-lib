@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// GitHub 风格移动端导航抽屉（屏幕宽度 < 1080px 时由顶栏汉堡按钮唤出）。
-// 桌面端导航以顶栏分组下拉呈现，不常驻侧栏。
+// GitHub 2026 风格全局导航抽屉：任何尺寸都可由顶栏汉堡按钮唤出。
+// 顶部为品牌标识 + 关闭按钮；下方为按路由分组平铺的导航列表，组间用分隔线区分。
 import {nextTick, onMounted, onUnmounted, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {Close} from '@element-plus/icons-vue'
@@ -56,16 +56,21 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
           tabindex="-1"
       >
         <div class="drawer-head">
-          <span class="drawer-title">导航</span>
-          <button type="button" class="icon-btn" aria-label="关闭导航菜单" title="关闭" @click="close">
-            <el-icon :size="16">
+          <router-link to="/" class="drawer-brand" aria-label="chaos 首页" @click="close">
+            <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+              <path fill="currentColor" d="M12 1.2l2.35 6.08 6.08-2.35-2.35 6.08 6.08 2.35-6.08 2.35 2.35 6.08-6.08-2.35L12 22.8l-2.35-6.08-6.08 2.35 2.35-6.08L0 10.64l6.08-2.35-2.35-6.08 6.08 2.35z"/>
+            </svg>
+          </router-link>
+          <button type="button" class="drawer-close" aria-label="关闭导航菜单" title="关闭" @click="close">
+            <el-icon :size="18">
               <Close/>
             </el-icon>
           </button>
         </div>
+
         <nav class="drawer-nav" aria-label="主导航">
-          <template v-for="group in groups" :key="group.title">
-            <div class="drawer-group-title">{{ group.title }}</div>
+          <template v-for="(group, gi) in groups" :key="group.title">
+            <div v-if="gi > 0" class="drawer-divider" role="separator"/>
             <router-link
                 v-for="item in group.items"
                 :key="item.path"
@@ -80,7 +85,6 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
                 <component :is="item.icon"/>
               </el-icon>
               <span class="drawer-label">{{ item.title }}</span>
-              <span class="drawer-path">{{ item.path }}</span>
             </router-link>
           </template>
         </nav>
@@ -96,28 +100,29 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
   z-index: 1000;
 }
 
+/* 对齐 GitHub 2026 抽屉遮罩：整页浅灰蒙层，突出白色抽屉 */
 .drawer-backdrop {
   position: absolute;
   inset: 0;
-  background: var(--backdrop);
+  background: color-mix(in srgb, var(--fgColor-default) 12%, transparent);
 }
 
 .drawer {
   position: absolute;
   inset: 0 auto 0 0;
-  width: min(var(--drawer-w), 85vw);
+  width: min(var(--drawer-w), 86vw);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--canvas-overlay);
-  border-right: 1px solid var(--overlay-border);
-  box-shadow: var(--overlay-shadow);
+  background: var(--overlay-bgColor);
+  border-right: 1px solid var(--overlay-borderColor);
+  box-shadow: var(--shadow-floating-small);
   outline: none;
-  animation: drawer-in 0.15s ease;
+  animation: drawer-in 0.18s ease;
 }
 
 @keyframes drawer-in {
-  from { transform: translateX(-12px); opacity: 0.6; }
+  from { transform: translateX(-16px); opacity: 0.6; }
   to { transform: translateX(0); opacity: 1; }
 }
 
@@ -131,55 +136,88 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
   align-items: center;
   justify-content: space-between;
   height: var(--header-h);
-  padding: 0 var(--space-md) 0 var(--space-lg);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: 0 var(--space-lg);
 }
 
-.drawer-title {
-  color: var(--el-text-color-primary);
-  font-size: var(--font-md);
-  font-weight: 600;
+.drawer-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--header-control-h);
+  height: var(--header-control-h);
+  border-radius: var(--radius-md);
+  color: var(--fgColor-default);
+  text-decoration: none;
+}
+
+.drawer-brand:hover {
+  opacity: 0.75;
+}
+
+.drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fgColor-muted);
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
+}
+
+.drawer-close:hover {
+  background: var(--menu-item-hover);
+  color: var(--fgColor-default);
+}
+
+.drawer-close:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 .drawer-nav {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-sm);
+  padding: var(--space-xs) 0 var(--space-lg);
   display: flex;
   flex-direction: column;
   scrollbar-width: thin;
   scrollbar-color: var(--el-border-color) transparent;
 }
 
-.drawer-group-title {
-  padding: var(--space-md) var(--space-sm) var(--space-xs);
-  color: var(--el-text-color-secondary);
-  font-size: var(--font-xs);
-  font-weight: 600;
+.drawer-divider {
+  margin: var(--space-sm) var(--space-md);
+  border-top: 1px solid var(--borderColor-muted);
 }
 
 .drawer-item {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  height: 36px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-md);
-  color: var(--el-text-color-regular);
+  height: 40px;
+  margin: 0 var(--space-sm);
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-lg);
+  color: var(--fgColor-default);
   font-size: var(--font-base);
+  font-weight: 500;
   text-decoration: none;
   transition: background var(--ease-fast), color var(--ease-fast);
 }
 
 .drawer-item:hover {
   background: var(--menu-item-hover);
-  color: var(--el-text-color-primary);
 }
 
+/* 选中态：浅灰圆角底 + 左边缘 4px 蓝色竖条（对齐截图 Home / Public profile） */
 .drawer-item.active {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--bgColor-neutral-muted);
+  box-shadow: inset 4px 0 0 var(--fgColor-accent);
   font-weight: 600;
 }
 
@@ -191,24 +229,16 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
 .drawer-icon {
   flex-shrink: 0;
   font-size: var(--font-md);
-  color: var(--el-text-color-secondary);
+  color: var(--fgColor-muted);
 }
 
 .drawer-item.active .drawer-icon {
-  color: var(--accent);
+  color: var(--fgColor-default);
 }
 
 .drawer-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.drawer-path {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: var(--el-text-color-placeholder);
-  font-family: var(--font-mono);
-  font-size: 11px;
 }
 </style>

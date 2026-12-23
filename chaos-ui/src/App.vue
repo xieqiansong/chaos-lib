@@ -54,23 +54,21 @@ const handleSearchChange = (value: string) => {
   searchText.value = value
 }
 
-// 当前路由：页面标题 / 面包屑的唯一依据
+// 当前路由：页面标题 / 分组二级导航的唯一依据
 const activePath = computed(() => route.path)
 const currentTitle = computed(() => (route.meta.title as string) || '首页')
 const currentGroup = computed(() =>
-    menuGroups.value.find((g) => g.items.some((i) => activePath.value === i.path || activePath.value.startsWith(`${i.path}/`)))?.title
+    menuGroups.value.find((g) => g.items.some((i) => activePath.value === i.path || activePath.value.startsWith(`${i.path}/`)))
 )
+const currentGroupItems = computed(() => currentGroup.value?.items ?? [])
 
-// 面包屑：首页 / 分组 / 当前页面（首页本身不重复展示）
-const breadcrumbs = computed(() => {
-  const trail: {title: string; path?: string}[] = []
-  if (activePath.value !== '/') {
-    trail.push({title: '首页', path: '/'})
-    if (currentGroup.value) trail.push({title: currentGroup.value})
-    trail.push({title: currentTitle.value})
-  }
-  return trail
-})
+function isItemActive(path: string): boolean {
+  if (path === '/') return activePath.value === '/'
+  return activePath.value === path || activePath.value.startsWith(`${path}/`)
+}
+
+// 二级分组标签栏：对齐 GitHub Profile 页 tabs；首页（Dashboard）不展示
+const showSectionTabs = computed(() => activePath.value !== '/' && currentGroupItems.value.length > 0)
 
 // 全屏路由（大屏看板）脱离常规布局
 const isFullscreen = computed(() => route.meta.fullscreen === true)
@@ -108,61 +106,69 @@ function onCenterReviewDone() {
       <router-view v-else/>
     </div>
     <div v-else class="app-shell">
-    <AppHeader
-        :groups="menuGroups"
-        @search-change="handleSearchChange"
-        @open-palette="openPalette"
-    />
+      <AppHeader
+          :groups="menuGroups"
+          :title="currentTitle"
+          @search-change="handleSearchChange"
+          @open-palette="openPalette"
+      />
 
-    <div class="app-main">
-      <div class="app-scroll">
-        <div class="page-container">
-          <div class="page-head">
-            <nav v-if="breadcrumbs.length" class="page-crumbs" aria-label="面包屑">
-              <template v-for="(crumb, i) in breadcrumbs" :key="crumb.title">
-                <span v-if="i > 0" class="crumb-sep" aria-hidden="true">/</span>
-                <router-link v-if="crumb.path" :to="crumb.path" class="crumb-link">{{ crumb.title }}</router-link>
-                <span v-else class="crumb-current">{{ crumb.title }}</span>
-              </template>
-            </nav>
-            <h1 class="page-title">{{ currentTitle }}</h1>
+      <nav v-if="showSectionTabs" class="section-tabs" aria-label="当前分组导航">
+        <div class="section-tabs-inner">
+          <router-link
+              v-for="item in currentGroupItems"
+              :key="item.path"
+              :to="item.path"
+              class="section-tab"
+              :class="{active: isItemActive(item.path)}"
+              :aria-current="isItemActive(item.path) ? 'page' : undefined"
+          >
+            <el-icon v-if="item.icon" class="section-tab-icon">
+              <component :is="item.icon"/>
+            </el-icon>
+            <span>{{ item.title }}</span>
+          </router-link>
+        </div>
+      </nav>
+
+      <div class="app-main">
+        <div class="app-scroll">
+          <div class="page-container">
+            <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
+            <router-view v-else v-slot="{Component}">
+              <component :is="Component" :search-text="searchText"/>
+            </router-view>
           </div>
+        </div>
 
-          <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
-          <router-view v-else v-slot="{Component}">
-            <component :is="Component" :search-text="searchText"/>
-          </router-view>
+        <div v-if="centerPanel" class="center-panel">
+          <div class="center-panel-bar">
+            <span class="center-panel-title">
+              {{ centerPanel.type === 'preview' ? '预览原文' : '复习' }} — {{ centerPanel.planName }}
+            </span>
+            <button class="center-panel-close" title="关闭" aria-label="关闭" @click="closeCenterPanel">✕</button>
+          </div>
+          <div class="center-panel-body" :class="{'is-review': centerPanel.type === 'review'}">
+            <CenterPreview
+                v-if="centerPanel.type === 'preview'"
+                :key="centerPanel.planId"
+                :plan-id="centerPanel.planId"
+                :plan-name="centerPanel.planName"
+            />
+            <ReviewDialog
+                v-else
+                :key="centerPanel.planId"
+                :plan-id="centerPanel.planId"
+                :plan-name="centerPanel.planName"
+                :visible="true"
+                @update:visible="closeCenterPanel"
+                @done="onCenterReviewDone"
+            />
+          </div>
         </div>
       </div>
 
-      <div v-if="centerPanel" class="center-panel">
-        <div class="center-panel-bar">
-          <span class="center-panel-title">
-            {{ centerPanel.type === 'preview' ? '预览原文' : '复习' }} — {{ centerPanel.planName }}
-          </span>
-          <button class="center-panel-close" title="关闭" aria-label="关闭" @click="closeCenterPanel">✕</button>
-        </div>
-        <div class="center-panel-body" :class="{'is-review': centerPanel.type === 'review'}">
-          <CenterPreview
-              v-if="centerPanel.type === 'preview'"
-              :key="centerPanel.planId"
-              :plan-id="centerPanel.planId"
-              :plan-name="centerPanel.planName"
-          />
-          <ReviewDialog
-              v-else
-              :key="centerPanel.planId"
-              :plan-id="centerPanel.planId"
-              :plan-name="centerPanel.planName"
-              :visible="true"
-              @update:visible="closeCenterPanel"
-              @done="onCenterReviewDone"
-          />
-        </div>
-      </div>
-    </div>
-
-    <CommandPalette
+      <CommandPalette
           v-model:visible="paletteVisible"
           :commands="paletteCommands"
           @select="onPaletteSelect"
@@ -206,48 +212,74 @@ function onCenterReviewDone() {
   box-sizing: border-box;
 }
 
-.page-head {
-  margin-bottom: var(--space-lg);
-  padding-bottom: var(--space-md);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+/* GitHub 2026 二级标签栏（对齐 Profile 页 Overview / Repositories 等 tabs） */
+.section-tabs {
+  flex-shrink: 0;
+  background: var(--header-bg);
+  border-bottom: 1px solid var(--header-border);
 }
 
-.page-crumbs {
+.section-tabs-inner {
   display: flex;
+  align-items: stretch;
+  gap: var(--space-xs);
+  height: 36px;
+  padding: 0 var(--space-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.section-tabs-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.section-tab {
+  position: relative;
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--space-05);
-  margin-bottom: var(--space-05);
-  color: var(--el-text-color-secondary);
-  font-size: var(--font-xs);
-}
-
-.crumb-link {
-  color: var(--el-text-color-secondary);
+  padding: 0 var(--space-05);
+  color: var(--fgColor-muted);
+  font-size: var(--font-base);
+  font-weight: 500;
   text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--ease-fast);
 }
 
-.crumb-link:hover {
-  color: var(--el-color-primary);
-  text-decoration: underline;
+.section-tab:hover {
+  color: var(--fgColor-default);
 }
 
-.crumb-sep {
-  color: var(--el-text-color-placeholder);
-}
-
-.crumb-current {
-  color: var(--el-text-color-primary);
+.section-tab.active {
+  color: var(--fgColor-default);
   font-weight: 600;
 }
 
-.page-title {
-  margin: 0;
-  color: var(--el-text-color-primary);
-  font-size: var(--font-xl);
-  font-weight: 600;
-  line-height: var(--leading-tight);
-  letter-spacing: -0.01em;
+.section-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--gh-tab-underline);
+}
+
+.section-tab:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+.section-tab-icon {
+  font-size: var(--font-md);
+  color: var(--fgColor-muted);
+}
+
+.section-tab.active .section-tab-icon {
+  color: var(--fgColor-default);
 }
 
 .center-panel {
@@ -322,8 +354,8 @@ function onCenterReviewDone() {
     padding-bottom: var(--space-2xl);
   }
 
-  .page-title {
-    font-size: var(--font-lg);
+  .section-tabs-inner {
+    padding: 0 var(--space-md);
   }
 }
 </style>

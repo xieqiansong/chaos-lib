@@ -142,7 +142,7 @@ html.dark {
   --header-fg: var(--fgColor-default);
   --header-muted: var(--fgColor-muted);
   --header-item-hover: var(--bgColor-neutral-muted);
-  --header-search-bg: var(--bgColor-default);
+  --header-search-bg: transparent;
   --overlay-border: var(--overlay-borderColor);
   --overlay-shadow: var(--shadow-floating-small);
   --menu-item-hover: var(--control-bgColor-hover);
