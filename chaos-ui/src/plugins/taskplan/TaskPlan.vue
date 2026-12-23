@@ -197,22 +197,34 @@ const {
 </template>
 
 <style scoped>
-/* 与通用 DataTable 对齐的 GitHub 表格：外框 + 浅灰表头 + 行分隔线 */
+/* 与通用 DataTable 对齐的 GitHub 列表式表格：无外框、横向分隔线、hover 浅灰 */
 .task-table {
   width: 100%;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  border: none;
+  border-radius: 0;
+  background: transparent;
 }
 
 .task-table :deep(.el-table__header th.el-table__cell) {
-  padding: 10px 0;
+  padding: 8px 0;
   font-size: var(--font-sm);
   font-weight: 600;
+  color: var(--fgColor-muted);
+  background: transparent;
+  border-bottom: 1px solid var(--borderColor-default);
 }
 
 .task-table :deep(.el-table__body td.el-table__cell) {
-  padding: 8px 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--borderColor-muted);
+}
+
+.task-table :deep(.el-table__body tr:hover > td.el-table__cell) {
+  background: var(--bgColor-neutral-muted);
+}
+
+.task-table :deep(.el-table__body tr:last-child td.el-table__cell) {
+  border-bottom: none;
 }
 
 .batch-content {

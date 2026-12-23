@@ -465,22 +465,36 @@ defineExpose({refresh, getData, handleSearch})
   margin-bottom: 0;
 }
 
-/* GitHub 表格：外框 + 浅灰表头 + 行分隔线 + 悬停浅底 */
+/* GitHub 列表式表格：无外框、无竖线、无斑马纹；仅用 1px 横向分隔线分row，
+   表头为 muted 小字，行 hover 浅灰（仓库文件列表 / Issues 列表风格） */
 .datatable {
   width: 100%;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--radius-md);
-  overflow: hidden;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
 }
 
 .datatable :deep(.el-table__header th.el-table__cell) {
   padding: 8px 0;
   font-size: var(--font-sm);
   font-weight: 600;
+  color: var(--fgColor-muted);
+  background: transparent;
+  border-bottom: 1px solid var(--borderColor-default);
 }
 
 .datatable :deep(.el-table__body td.el-table__cell) {
-  padding: 8px 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--borderColor-muted);
+}
+
+.datatable :deep(.el-table__body tr:hover > td.el-table__cell) {
+  background: var(--bgColor-neutral-muted);
+}
+
+.datatable :deep(.el-table__body tr:last-child td.el-table__cell) {
+  border-bottom: none;
 }
 
 /* 加载中占位与空态保持同一高度，避免表格高度跳动 */
