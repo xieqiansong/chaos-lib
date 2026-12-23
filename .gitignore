@@ -35,6 +35,7 @@ mailmap.txt
 .temp/
 
 .idea
+.openidea
 
 # 证书目录
 chaos-go/certs/
