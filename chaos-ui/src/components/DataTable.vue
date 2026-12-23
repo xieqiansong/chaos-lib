@@ -474,13 +474,13 @@ defineExpose({refresh, getData, handleSearch})
 }
 
 .datatable :deep(.el-table__header th.el-table__cell) {
-  padding: 10px 0;
+  padding: 8px 0;
   font-size: var(--font-sm);
   font-weight: 600;
 }
 
 .datatable :deep(.el-table__body td.el-table__cell) {
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 /* 加载中占位与空态保持同一高度，避免表格高度跳动 */

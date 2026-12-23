@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, watch} from 'vue'
 import {useRouter} from 'vue-router'
-import {Clock} from '@element-plus/icons-vue'
+import {Bell} from '@element-plus/icons-vue'
 import {action} from '@/utils/request'
 import type {PageResult} from '@/api/types'
 import {useQuery} from '@/composables/useQuery'
@@ -42,7 +42,7 @@ watch(pendingTasksVersion, () => {
       @click="openPendingTasks"
   >
     <el-icon :size="16">
-      <Clock/>
+      <Bell/>
     </el-icon>
     <span v-if="count > 0" class="pending-badge">{{ count > MAX_DISPLAY ? `${MAX_DISPLAY}+` : count }}</span>
   </button>

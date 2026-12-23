@@ -3,8 +3,8 @@
 // 汉堡抽屉入口 + 品牌标识 + 当前页面标题 + 搜索组合框（/ 提示 + >_ 命令面板）+ 右侧图标组 + 头像。
 // 导航数据来自路由表聚合出的菜单分组（见 router/index.ts → groupMenu），统一收进左侧全局抽屉。
 import {ref, watch} from 'vue'
-import {useRoute} from 'vue-router'
-import {FullScreen, Moon, Sunny} from '@element-plus/icons-vue'
+import {useRoute, useRouter} from 'vue-router'
+import {FullScreen, Moon, Plus, Sunny} from '@element-plus/icons-vue'
 import Search from '@/views/Search.vue'
 import PendingTaskBadge from '@/components/PendingTaskBadge.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -23,7 +23,20 @@ const emit = defineEmits<{
 }>()
 
 const route = useRoute()
+const router = useRouter()
 const drawerOpen = ref(false)
+
+// GitHub 顶栏「+」快捷入口：快速跳转到各模块的新建页面
+const quickLinks = [
+  {label: '新建任务计划', path: '/taskPlan'},
+  {label: '新建项目', path: '/projectManage'},
+  {label: '新建定时任务', path: '/cronJob'},
+  {label: '新建个人物品', path: '/items'},
+]
+
+function onQuick(item: {path?: string; label: string}) {
+  if (item.path) void router.push(item.path)
+}
 
 function openDrawer() {
   drawerOpen.value = true
@@ -87,7 +100,32 @@ const {locked, supported, toggle: toggleLandscape} = useLandscape()
       </button>
 
       <div class="header-actions">
+        <el-dropdown trigger="click">
+          <button
+              type="button"
+              class="header-icon-btn"
+              aria-label="快捷操作"
+              title="快捷操作"
+          >
+            <el-icon :size="16">
+              <Plus/>
+            </el-icon>
+          </button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                  v-for="item in quickLinks"
+                  :key="item.label"
+                  @click="onQuick(item)"
+              >
+                {{ item.label }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
         <PendingTaskBadge/>
+        <span class="header-divider" aria-hidden="true"/>
         <button
             type="button"
             class="icon-btn"
@@ -284,6 +322,13 @@ const {locked, supported, toggle: toggleLandscape} = useLandscape()
   display: flex;
   align-items: center;
   gap: var(--space-05);
+}
+
+.header-divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 var(--space-05);
+  background: var(--header-border);
 }
 
 .header-avatar {
