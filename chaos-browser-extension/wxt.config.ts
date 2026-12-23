@@ -3,6 +3,12 @@ import {defineConfig} from 'wxt';
 // See https://wxt.dev/api/config.html
 export default defineConfig({
     modules: ['@wxt-dev/module-vue'],
+    // popup 含 Element Plus，单 chunk 约 980 kB；调高默认 500 kB 告警阈值，与 chaos-ui/vite.config.js 口径一致
+    vite: () => ({
+        build: {
+            chunkSizeWarningLimit: 1200
+        }
+    }),
     manifest: {
         permissions: ['history', 'bookmarks', 'alarms', 'tabs', 'storage'],
         host_permissions: [
