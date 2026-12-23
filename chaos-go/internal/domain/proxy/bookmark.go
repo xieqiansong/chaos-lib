@@ -72,7 +72,7 @@ func SaveBookmarks(c *web.Context) {
 	}
 
 	normalizeBookmarks(device, items)
-	if err := replaceDeviceBookmarks(device, items); err != nil {
+	if err := replaceDeviceBookmarks(c.Request.Context(), device, items); err != nil {
 		httpx.InternalError(c, err)
 		return
 	}
@@ -86,7 +86,7 @@ func GetFrequentBookmarks(c *web.Context) {
 	search := c.Query("search")
 	device := resolveDevice(c.Query("device"))
 
-	items, total, err := queryFrequentBookmarks(device, search, q)
+	items, total, err := queryFrequentBookmarks(c.Request.Context(), device, search, q)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -134,14 +134,14 @@ func GetStaleBookmarks(c *web.Context) {
 	cutoff := time.Now().AddDate(0, 0, -days).UnixMilli()
 
 	// 两个时间都早于阈值，等价于 max(两者) 早于阈值；LEFT JOIN 兼容无历史记录的书签。
-	rows, err := queryStaleBookmarkRows(device, cutoff, search)
+	rows, err := queryStaleBookmarkRows(c.Request.Context(), device, cutoff, search)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
 	}
 
 	// 书签目录映射（限定同设备）：用于排除已经在「归档」目录树里的节点，按原生节点 id 索引。
-	all, err := listBookmarksByDevice(device)
+	all, err := listBookmarksByDevice(c.Request.Context(), device)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -162,7 +162,7 @@ func GetStaleBookmarks(c *web.Context) {
 
 func GetBookmarkTree(c *web.Context) {
 	device := resolveDevice(c.Query("device"))
-	flat, err := queryBookmarkTree(device)
+	flat, err := queryBookmarkTree(c.Request.Context(), device)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return

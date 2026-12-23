@@ -456,12 +456,12 @@ func TestProxyDeviceBookmarkRepoAndHTTPBounds(t *testing.T) {
 		{ID: "h1", Url: "https://old.example", Title: "Old", VisitCount: 5, LastVisitTime: float64(oldMs)},
 		{ID: "h2", Url: "https://fresh.example", Title: "Fresh", VisitCount: 1, LastVisitTime: float64(time.Now().Add(-time.Minute).UnixMilli())},
 	}
-	if err := upsertBrowserHistories(histories); err != nil {
+	if err := upsertBrowserHistories(context.Background(), histories); err != nil {
 		t.Fatalf("upsertBrowserHistories: %v", err)
 	}
 	// 冲突更新
 	histories[0].Title = "Old Updated"
-	if err := upsertBrowserHistories(histories[:1]); err != nil {
+	if err := upsertBrowserHistories(context.Background(), histories[:1]); err != nil {
 		t.Fatalf("upsertBrowserHistories conflict: %v", err)
 	}
 	var h1 BrowserHistory
@@ -469,11 +469,11 @@ func TestProxyDeviceBookmarkRepoAndHTTPBounds(t *testing.T) {
 		t.Fatalf("历史冲突更新未生效: %+v err=%v", h1, err)
 	}
 	visits := []BrowserHistoryVisit{{ID: "v1", HistoryID: "h1", VisitTime: 100.5}}
-	if err := upsertBrowserVisits(visits); err != nil {
+	if err := upsertBrowserVisits(context.Background(), visits); err != nil {
 		t.Fatalf("upsertBrowserVisits: %v", err)
 	}
 	visits[0].VisitTime = 200.5
-	if err := upsertBrowserVisits(visits); err != nil {
+	if err := upsertBrowserVisits(context.Background(), visits); err != nil {
 		t.Fatalf("upsertBrowserVisits conflict: %v", err)
 	}
 	var v1 BrowserHistoryVisit
@@ -482,49 +482,49 @@ func TestProxyDeviceBookmarkRepoAndHTTPBounds(t *testing.T) {
 	}
 
 	// 查询函数
-	flatA, err := queryBookmarkTree("devA")
+	flatA, err := queryBookmarkTree(context.Background(), "devA")
 	if err != nil || len(flatA) != 4 || flatA[0].NodeID != "2" {
-		t.Fatalf("queryBookmarkTree(devA) 不正确: %+v err=%v", flatA, err)
+		t.Fatalf("queryBookmarkTree(context.Background(), devA) 不正确: %+v err=%v", flatA, err)
 	}
-	flatAll, err := queryBookmarkTree("")
+	flatAll, err := queryBookmarkTree(context.Background(), "")
 	if err != nil || len(flatAll) != 5 {
-		t.Fatalf("queryBookmarkTree('') 应返回全部 5 条: len=%d err=%v", len(flatAll), err)
+		t.Fatalf("queryBookmarkTree(context.Background(), '') 应返回全部 5 条: len=%d err=%v", len(flatAll), err)
 	}
-	allA, err := listBookmarksByDevice("devA")
+	allA, err := listBookmarksByDevice(context.Background(), "devA")
 	if err != nil || len(allA) != 4 {
-		t.Fatalf("listBookmarksByDevice(devA) 不正确: len=%d err=%v", len(allA), err)
+		t.Fatalf("listBookmarksByDevice(context.Background(), devA) 不正确: len=%d err=%v", len(allA), err)
 	}
-	rows, err := queryStaleBookmarkRows("devA", cutoff, "")
+	rows, err := queryStaleBookmarkRows(context.Background(), "devA", cutoff, "")
 	if err != nil || len(rows) != 2 {
 		// 2 和 4 都是旧日期；3 新鲜排除；1 无 url 排除
-		t.Fatalf("queryStaleBookmarkRows(devA) 应为 2 条: %+v err=%v", rows, err)
+		t.Fatalf("queryStaleBookmarkRows(context.Background(), devA) 应为 2 条: %+v err=%v", rows, err)
 	}
-	searchRows, err := queryStaleBookmarkRows("devA", cutoff, "search")
+	searchRows, err := queryStaleBookmarkRows(context.Background(), "devA", cutoff, "search")
 	if err != nil || len(searchRows) != 1 || searchRows[0].ID != "4" {
 		t.Fatalf("queryStaleBookmarkRows 搜索不正确: %+v err=%v", searchRows, err)
 	}
-	if none, err := queryStaleBookmarkRows("devB", cutoff, "search"); err != nil || len(none) != 0 {
+	if none, err := queryStaleBookmarkRows(context.Background(), "devB", cutoff, "search"); err != nil || len(none) != 0 {
 		t.Fatalf("跨设备搜索应隔离: %+v err=%v", none, err)
 	}
 	q := pagination.Query{Page: 1, PageSize: 10}
-	freq, total, err := queryFrequentBookmarks("", "", q)
+	freq, total, err := queryFrequentBookmarks(context.Background(), "", "", q)
 	if err != nil || total < 1 || len(freq) == 0 {
 		t.Fatalf("queryFrequentBookmarks 无设备/无搜索不正确: total=%d items=%+v err=%v", total, freq, err)
 	}
-	freqSearch, totalSearch, err := queryFrequentBookmarks("devA", "OLD", q)
+	freqSearch, totalSearch, err := queryFrequentBookmarks(context.Background(), "devA", "OLD", q)
 	if err != nil || totalSearch != 1 || len(freqSearch) != 1 || freqSearch[0].URL != "https://old.example" {
 		t.Fatalf("queryFrequentBookmarks 大小写不敏感搜索不正确: total=%d items=%+v err=%v", totalSearch, freqSearch, err)
 	}
-	histList, histTotal, err := queryBrowserHistories("", q)
+	histList, histTotal, err := queryBrowserHistories(context.Background(), "", q)
 	if err != nil || histTotal != 2 || len(histList) != 2 || histList[0].ID != "h2" {
 		t.Fatalf("queryBrowserHistories 默认排序不正确: total=%d list=%+v err=%v", histTotal, histList, err)
 	}
-	histSearch, histTotalSearch, err := queryBrowserHistories("fresh", q)
+	histSearch, histTotalSearch, err := queryBrowserHistories(context.Background(), "fresh", q)
 	if err != nil || histTotalSearch != 1 || len(histSearch) != 1 || histSearch[0].ID != "h2" {
 		t.Fatalf("queryBrowserHistories 搜索不正确: total=%d list=%+v err=%v", histTotalSearch, histSearch, err)
 	}
 	// 空表时的查询返回
-	emptyFreq, emptyTotal, err := queryFrequentBookmarks("no-device", "", q)
+	emptyFreq, emptyTotal, err := queryFrequentBookmarks(context.Background(), "no-device", "", q)
 	if err != nil || emptyTotal != 0 || len(emptyFreq) != 0 {
 		t.Fatalf("无数据 queryFrequentBookmarks 不正确: total=%d err=%v", emptyTotal, err)
 	}

@@ -3,16 +3,17 @@ package proxy
 import (
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/pagination"
+	"context"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
-func db() (*gorm.DB, error) {
+func db(ctx context.Context) (*gorm.DB, error) {
 	g, err := config.DB()
 	if err != nil {
 		return nil, err
 	}
-	return g, nil
+	return g.WithContext(ctx), nil
 }
 
 // ilikeOp 返回当前方言支持的大小写不敏感 LIKE 操作符：PostgreSQL 用 ILIKE，SQLite 的 LIKE 默认不区分大小写。
@@ -24,8 +25,8 @@ func ilikeOp(db *gorm.DB) string {
 }
 
 // replaceDeviceBookmarks 在事务内按设备全量替换书签：先删本设备与历史无设备数据，再分批 upsert。
-func replaceDeviceBookmarks(device string, items []Bookmark) error {
-	g, err := db()
+func replaceDeviceBookmarks(ctx context.Context, device string, items []Bookmark) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
@@ -47,8 +48,8 @@ func replaceDeviceBookmarks(device string, items []Bookmark) error {
 	})
 }
 
-func queryBookmarkTree(device string) ([]Bookmark, error) {
-	g, err := db()
+func queryBookmarkTree(ctx context.Context, device string) ([]Bookmark, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -63,8 +64,8 @@ func queryBookmarkTree(device string) ([]Bookmark, error) {
 	return flat, nil
 }
 
-func queryFrequentBookmarks(device, search string, q pagination.Query) ([]FrequentBookmark, int64, error) {
-	g, err := db()
+func queryFrequentBookmarks(ctx context.Context, device, search string, q pagination.Query) ([]FrequentBookmark, int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -92,8 +93,8 @@ func queryFrequentBookmarks(device, search string, q pagination.Query) ([]Freque
 	return items, total, nil
 }
 
-func queryStaleBookmarkRows(device string, cutoff int64, search string) ([]staleBookmarkRow, error) {
-	g, err := db()
+func queryStaleBookmarkRows(ctx context.Context, device string, cutoff int64, search string) ([]staleBookmarkRow, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -118,8 +119,8 @@ func queryStaleBookmarkRows(device string, cutoff int64, search string) ([]stale
 	return rows, nil
 }
 
-func listBookmarksByDevice(device string) ([]Bookmark, error) {
-	g, err := db()
+func listBookmarksByDevice(ctx context.Context, device string) ([]Bookmark, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -134,8 +135,8 @@ func listBookmarksByDevice(device string) ([]Bookmark, error) {
 	return all, nil
 }
 
-func queryBrowserHistories(search string, q pagination.Query) ([]BrowserHistory, int64, error) {
-	g, err := db()
+func queryBrowserHistories(ctx context.Context, search string, q pagination.Query) ([]BrowserHistory, int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -155,16 +156,16 @@ func queryBrowserHistories(search string, q pagination.Query) ([]BrowserHistory,
 	return histories, total, nil
 }
 
-func upsertBrowserHistories(histories []BrowserHistory) error {
-	g, err := db()
+func upsertBrowserHistories(ctx context.Context, histories []BrowserHistory) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Clauses(clause.OnConflict{UpdateAll: true}).Create(&histories).Error
 }
 
-func upsertBrowserVisits(visits []BrowserHistoryVisit) error {
-	g, err := db()
+func upsertBrowserVisits(ctx context.Context, visits []BrowserHistoryVisit) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}

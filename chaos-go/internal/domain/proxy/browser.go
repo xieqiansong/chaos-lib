@@ -31,7 +31,7 @@ func GetBrowserHistories(c *web.Context) {
 	q := pagination.Parse(c)
 	search := c.Query("search")
 
-	histories, total, err := queryBrowserHistories(search, q)
+	histories, total, err := queryBrowserHistories(c.Request.Context(), search, q)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -51,7 +51,7 @@ func SaveBrowserHistory(c *web.Context) {
 		return
 	}
 	normalizeBrowserHistories(histories)
-	if err := upsertBrowserHistories(histories); err != nil {
+	if err := upsertBrowserHistories(c.Request.Context(), histories); err != nil {
 		httpx.InternalError(c, err)
 		return
 	}
@@ -69,7 +69,7 @@ func SaveBrowserHistoryVisits(c *web.Context) {
 		return
 	}
 	uniqueList := normalizeBrowserVisits(visits)
-	if err := upsertBrowserVisits(uniqueList); err != nil {
+	if err := upsertBrowserVisits(c.Request.Context(), uniqueList); err != nil {
 		httpx.InternalError(c, err)
 		return
 	}
