@@ -112,6 +112,7 @@ function onStatusChange(row: PortForward, next: boolean) {
         :fields="fields"
         title="端口转发"
         row-key="ID"
+        table-variant="boxed"
     >
       <!-- 状态列：期望开关 + 实际运行徽标 -->
       <template #Status="{ row }">

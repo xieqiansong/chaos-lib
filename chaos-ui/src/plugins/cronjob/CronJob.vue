@@ -209,6 +209,7 @@ function actionSummary(row: CronJob): string {
         :fields="fields"
         title="定时任务"
         row-key="ID"
+        table-variant="boxed"
         :switch-handler="onEnabledChange"
     >
 

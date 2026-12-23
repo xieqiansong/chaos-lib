@@ -48,6 +48,7 @@ function onEnabledChange(row: StandardData, next: boolean) {
         :fields="fields"
         title="标准数据"
         row-key="ID"
+        table-variant="boxed"
         :switch-handler="onEnabledChange"
     />
   </div>

@@ -45,6 +45,7 @@ const fields: FormField[] = [
         :fields="fields"
         title="数据缓存"
         row-key="ID"
+        table-variant="boxed"
     />
   </div>
 </template>

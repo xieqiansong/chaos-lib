@@ -91,6 +91,7 @@ const fields = computed<FormField[]>(() => [
         :fields="fields"
         title="服务注册中心"
         row-key="ID"
+        table-variant="boxed"
         :default-sort="{ field: 'ProviderNode', order: 'ascending' }"
     />
   </div>

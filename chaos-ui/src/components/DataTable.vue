@@ -57,6 +57,12 @@ const props = withDefaults(
       stripe?: boolean
       border?: boolean
       /**
+       * 表格样式：'list'（GitHub 列表式：外框 + 横线 + hover 浅灰，适合信息少的列表）
+       * 或 'boxed'（带外框/表头底色/斑马纹的密集表格，适合信息量大、含长文本/多列的表）。
+       * 默认 list。
+       */
+      tableVariant?: 'list' | 'boxed'
+      /**
        * type=switch 列切换回调：返回 Promise，成功后自动刷新并提示。
        * 未提供且 api 为完整 RestApi 时，开关默认直接调 api.update(row.ID, {[field]: next})（无副作用布尔字段零样板）；
        * 二者皆无则开关禁用。
@@ -91,6 +97,7 @@ const props = withDefaults(
       selection: false,
       stripe: false,
       border: false,
+      tableVariant: 'list',
       title: '',
       fields: undefined,
       nameField: 'Name',
@@ -288,7 +295,7 @@ defineExpose({refresh, getData, handleSearch})
     :tree-props="treeProps"
     :stripe="stripe"
     :border="border"
-    class="datatable"
+    :class="['datatable', `datatable--${tableVariant}`]"
     :default-sort="defaultSort ? {prop: defaultSort.field, order: defaultSort.order} : undefined"
     :row-class-name="rowClassName"
     @sort-change="handleSortChange"
@@ -495,6 +502,33 @@ defineExpose({refresh, getData, handleSearch})
 
 .datatable :deep(.el-table__body tr:last-child td.el-table__cell) {
   border-bottom: none;
+}
+
+/* 密集表格（boxed）：恢复外框、表头底色与斑马纹，适合信息量大 / 含长文本的表 */
+.datatable--boxed {
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.datatable--boxed :deep(.el-table__header th.el-table__cell) {
+  padding: 10px 0;
+  color: var(--el-table-header-text-color);
+  background: var(--el-table-header-bg-color);
+  border-bottom: 1px solid var(--el-border-color);
+}
+
+.datatable--boxed :deep(.el-table__body td.el-table__cell) {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.datatable--boxed :deep(.el-table__body tr:hover > td.el-table__cell) {
+  background: var(--el-table-row-hover-bg-color);
+}
+
+.datatable--boxed.stripe :deep(.el-table__body tr.el-table__row--striped td.el-table__cell) {
+  background: var(--el-fill-color-light);
 }
 
 /* 加载中占位与空态保持同一高度，避免表格高度跳动 */

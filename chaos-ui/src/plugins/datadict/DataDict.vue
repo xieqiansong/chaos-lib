@@ -129,6 +129,7 @@ function onTypeChange() {
                 :fields="typeFields"
                 title="字典类型"
                 row-key="ID"
+                table-variant="boxed"
                 :switch-handler="onTypeStatusChange"
                 @loaded="onTypesLoaded"
             />
@@ -163,6 +164,7 @@ function onTypeChange() {
                 :fields="dataFields"
                 title="字典数据项"
                 row-key="ID"
+                table-variant="boxed"
                 :switch-handler="onDataStatusChange"
             />
             <CompactEmpty v-else description="请先在上方创建字典类型"/>
