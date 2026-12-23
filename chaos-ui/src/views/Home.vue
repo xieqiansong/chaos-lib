@@ -3,7 +3,6 @@
 import {Refresh} from '@element-plus/icons-vue'
 import BookmarkMenu from '@/components/BookmarkMenu.vue'
 import CompactEmpty from '@/components/CompactEmpty.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import {favicon} from '@/utils/url'
 import {useHome} from './useHome'
 
@@ -21,7 +20,6 @@ const {
 
 <template>
   <div class="home">
-    <PageHeader title="首页" description="浏览器书签与最近访问"/>
     <!-- 书签栏：直接子节点横向展示（文件夹点击竖向下拉）；不响应顶部搜索 -->
     <div v-loading="bookmarksLoading" class="bm-bar">
       <CompactEmpty v-if="!barChildren.length" description="暂无书签，点击「刷新」同步浏览器书签栏"/>
@@ -227,7 +225,7 @@ const {
 .bm-chip-caret {
   flex-shrink: 0;
   color: var(--el-text-color-secondary);
-  font-size: 10px;
+  font-size: var(--font-xs);
   margin-left: 2px;
 }
 

@@ -3,6 +3,16 @@ html {
   font-size: 16px;
 }
 
+/* 大屏看板数字字体（本地打包，避免内网/离线依赖 CDN） */
+@font-face {
+  font-family: 'DSEG7-Classic';
+  src: url('/fonts/dseg/DSEG7Classic-Bold.woff2') format('woff2'),
+       url('/fonts/dseg/DSEG7Classic-Bold.woff') format('woff');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ===== 基础排版映射：Element Plus 字号对齐设计令牌 ===== */
 :root {
   --el-font-family: var(--font-sans);
@@ -133,7 +143,7 @@ html.paper {
   --el-text-color-primary: var(--text-1);
   --el-text-color-regular: var(--text-2);
   --el-text-color-secondary: var(--text-3);
-  --el-text-color-placeholder: #8a8172;
+  --el-text-color-placeholder: #7d7364;
   --el-text-color-disabled: #b0a797;
 
   /* 边框 */
@@ -296,6 +306,11 @@ body.no-crt::after {
 }
 
 /* ===== Element Plus 组件兜底（仅补足变量无法覆盖的场景，不再使用 !important） ===== */
+/* 所有弹窗在窄视口下不超过 94vw，避免固定宽度溢出 */
+.el-dialog {
+  max-width: 94vw;
+}
+
 html.dark .el-tree-node__label {
   color: var(--el-text-color-regular);
 }
@@ -309,6 +324,12 @@ html.dark .el-dialog,
 html.dark .el-message-box {
   background: var(--el-bg-color);
   border: 1px solid var(--term-border);
+}
+
+/* ===== 键盘焦点可见性：统一强调色描边（鼠标点击不显示） ===== */
+:where(.el-button, .el-checkbox__inner, .el-radio__inner, .el-switch__core, .el-select__wrapper, .el-input__wrapper, .el-textarea__inner):focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 /* ===== 配置驱动表单弹窗（DataFormDialog）：统一头/底分隔线与留白 ===== */

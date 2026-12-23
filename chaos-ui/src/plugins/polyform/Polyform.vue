@@ -17,8 +17,6 @@ const {
 <template>
   <div class="polyform">
     <div class="section-toolbar">
-      <span class="text-primary text-base section-title">格式转换</span>
-      <el-tag size="small" type="info">polyform-tools</el-tag>
       <div class="section-actions">
         <span class="pf-auto">
           <span class="text-secondary text-xs">自动转换</span>

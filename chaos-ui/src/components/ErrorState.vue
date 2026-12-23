@@ -29,16 +29,16 @@ defineEmits<{ (e: 'retry'): void }>()
   justify-content: center;
   gap: var(--space-sm);
   padding: var(--space-2xl) var(--space-lg);
-  border: 1px dashed var(--term-border, #444);
-  border-radius: 6px;
-  color: var(--text-faint, #9ca3af);
+  border: 1px dashed var(--el-border-color-lighter);
+  border-radius: var(--radius-md);
+  color: var(--el-text-color-secondary);
   text-align: center;
 }
 
 .error-state-title {
   margin: 0;
   font-size: var(--font-sm);
-  color: var(--term-red, #f56c6c);
+  color: var(--el-color-danger);
 }
 
 .error-state-message {

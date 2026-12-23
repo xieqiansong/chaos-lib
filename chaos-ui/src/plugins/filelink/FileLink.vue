@@ -93,10 +93,3 @@ function statusType(s: string): TagType {
     </DataTable>
   </div>
 </template>
-
-<style scoped>
-.filelink-view :deep(.datatable .cell),
-.filelink-view :deep(.datatable td.el-table__cell) {
-  color: var(--accent) !important;
-}
-</style>

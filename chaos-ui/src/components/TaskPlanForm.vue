@@ -121,7 +121,7 @@ defineProps<{
 
 .interval-hint {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--font-xs);
   color: var(--el-text-color-secondary);
   line-height: 1.4;
 }

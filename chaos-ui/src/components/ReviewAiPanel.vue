@@ -100,7 +100,7 @@ function ratingLabel(v: number): string {
   align-items: center;
   justify-content: center;
   color: var(--el-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--font-sm);
   text-align: center;
 }
 
@@ -143,7 +143,7 @@ function ratingLabel(v: number): string {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-sm);
   line-height: 1.5;
 }
 
@@ -153,7 +153,7 @@ function ratingLabel(v: number): string {
 
 .pt-reason {
   color: var(--el-text-color-secondary);
-  font-size: 12px;
+  font-size: var(--font-xs);
 }
 
 .ai-reason {
@@ -165,7 +165,7 @@ function ratingLabel(v: number): string {
   border-radius: 6px;
   background: var(--el-color-primary-light-9);
   border-left: 3px solid var(--el-color-primary);
-  font-size: 13px;
+  font-size: var(--font-sm);
   line-height: 1.6;
 }
 
@@ -190,7 +190,7 @@ function ratingLabel(v: number): string {
 }
 
 .dim-label {
-  font-size: 11px;
+  font-size: var(--font-xs);
   color: var(--el-text-color-secondary);
   text-align: center;
 }

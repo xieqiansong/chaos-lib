@@ -2,7 +2,6 @@
 // 任务计划页面：只负责模板绑定与弹窗布局，状态与动作收敛在 useTaskPlan（./useTaskPlan.ts）。
 import TaskPlanForm from '@/components/TaskPlanForm.vue'
 import CompactEmpty from '@/components/CompactEmpty.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import RatingDialog from '@/components/RatingDialog.vue'
 import {PLAN_TYPE_MAP, PLAN_TYPE_OPTIONS} from '@/constants'
 import {useTaskPlan} from './useTaskPlan'
@@ -25,13 +24,11 @@ const {
 
 <template>
   <div>
-    <PageHeader title="任务计划" description="管理待办、周期与间隔复习计划">
-      <template #actions>
-        <el-button size="small" type="primary" @click="openCreateRoot">
-          + 新建任务
-        </el-button>
-      </template>
-    </PageHeader>
+    <div class="section-toolbar">
+      <div class="section-actions">
+        <el-button size="small" type="primary" @click="openCreateRoot">+ 新建任务</el-button>
+      </div>
+    </div>
 
     <el-alert
         v-if="error"

@@ -76,6 +76,7 @@
   --board-surface: rgba(0, 0, 0, 0.06);
   --board-surface-hover: rgba(0, 0, 0, 0.12);
   --board-weather-bg: rgba(64, 158, 255, 0.1);
+  --board-danger: #b8402f;
   --board-underline: rgba(0, 0, 0, 0.3);
   --board-back-size: 24px;
   --board-btn-size: 16px;

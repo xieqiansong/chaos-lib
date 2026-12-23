@@ -209,7 +209,7 @@ const {
 
 .mask-tip {
   color: var(--el-text-color-secondary);
-  font-size: 13px;
+  font-size: var(--font-sm);
   margin: 0;
 }
 
@@ -240,7 +240,7 @@ const {
 .rating-desc {
   margin-left: 4px;
   opacity: 0.8;
-  font-size: 12px;
+  font-size: var(--font-xs);
 }
 
 .footer-actions {
@@ -268,7 +268,7 @@ const {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-sm);
   color: var(--el-color-warning);
   padding: 4px 0;
 }

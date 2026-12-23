@@ -1,13 +1,12 @@
 <template>
   <div>
     <div class="section-toolbar">
-      <span class="text-primary text-base section-title">SDK 版本管理</span>
       <div class="section-actions">
         <el-button type="primary" :icon="Setting" size="small" @click="openManage">管理来源</el-button>
       </div>
     </div>
 
-    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" style="margin-bottom: 16px"/>
+    <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="mb-md"/>
 
     <el-row :gutter="8">
       <el-col v-for="(info, type) in sdkList" :key="type" :xs="24" :sm="12" :md="8" :lg="6">

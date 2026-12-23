@@ -212,7 +212,7 @@ defineExpose({refresh: reload})
 
 .selected-count {
   color: var(--el-text-color-secondary);
-  font-size: 13.6px;
+  font-size: var(--font-sm);
   margin-left: var(--space-sm);
 }
 
@@ -234,16 +234,9 @@ defineExpose({refresh: reload})
 
 <style>
 /* 逾期行高亮（跨 scoped，因 el-table 行 class 生成在组件根外）。
-   背景须落在单元格 td 上：el-table 的 td 自带背景色，只改 tr 会被盖住。 */
-/* !important：需压过 el-table 斑马纹的 td 背景
-   （.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell，
-   其特异性高于本规则，否则灰底行红底色会被盖住） */
-.el-table .pending-overdue-row > td.el-table__cell {
-  background-color: rgba(245, 108, 108, 0.12) !important;
-}
-
-/* 悬停时保持逾期底色（el-table 默认 hover 背景优先级更高，需显式覆盖） */
-.el-table .pending-overdue-row:hover > td.el-table__cell {
-  background-color: rgba(245, 108, 108, 0.2) !important;
+   通过覆盖 el-table 的行背景变量实现，随 dark / paper 主题自适应，无需 !important。 */
+.el-table .pending-overdue-row {
+  --el-table-tr-bg-color: color-mix(in srgb, var(--el-color-danger) 12%, var(--el-table-bg-color));
+  --el-table-row-hover-bg-color: color-mix(in srgb, var(--el-color-danger) 20%, var(--el-table-bg-color));
 }
 </style>

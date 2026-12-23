@@ -185,12 +185,12 @@ function onTypeChange() {
 
 .card-title {
     font-weight: 600;
-    font-size: 15px;
+    font-size: var(--font-md);
 }
 
 .card-sub {
     color: var(--el-text-color-secondary);
-    font-size: 12px;
+    font-size: var(--font-xs);
 }
 
 .data-header {

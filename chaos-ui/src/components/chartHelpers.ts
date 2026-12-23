@@ -16,17 +16,31 @@ export function themeColors() {
     amber: cssVar('--term-amber'),
     areaTop: cssVar('--term-area-top'),
     areaBottom: cssVar('--term-area-bottom'),
+    text: cssVar('--el-text-color-secondary'),
+    grid: cssVar('--el-border-color-lighter'),
+    tooltipBg: cssVar('--el-bg-color-overlay'),
+    tooltipBorder: cssVar('--el-border-color'),
+    tooltipText: cssVar('--el-text-color-primary'),
   }
+}
+
+/** 本地时区的 yyyy-MM-dd（避免 toISOString 在 UTC+8 凌晨跨天偏差） */
+export function localDateKey(d: Date = new Date()): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }
 
 export function capValues(counts: number[]): CappedItem[] {
   return counts.map(c => ({visual: Math.min(c, MAX_VISUAL), raw: c}))
 }
 
-export function capYAxis() {
+export function capYAxis(textColor?: string) {
   return {
     max: MAX_VISUAL,
     axisLabel: {
+      color: textColor,
       formatter: (v: number) => (v >= MAX_VISUAL ? `${MAX_VISUAL}+` : v),
     },
   }

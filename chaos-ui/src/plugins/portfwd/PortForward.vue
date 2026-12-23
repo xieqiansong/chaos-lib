@@ -160,7 +160,7 @@ function onStatusChange(row: PortForward, next: boolean) {
   white-space: nowrap;
 }
 .pf-running-tag {
-  font-size: 11px;
+  font-size: var(--font-xs);
   height: 20px;
   padding: 0 6px;
 }

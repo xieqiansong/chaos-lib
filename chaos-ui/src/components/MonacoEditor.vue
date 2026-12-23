@@ -3,6 +3,7 @@
 import {ref, onMounted, onUnmounted, watch} from 'vue'
 import {theme} from '../theme'
 import {loadMonaco} from '@/utils/monacoLoader'
+import {registerMonacoThemes} from '@/utils/monacoTheme'
 
 const MONACO_PATH = '/assets/monaco/min/vs'
 
@@ -30,66 +31,13 @@ let editor: MonacoCodeEditor | null = null
 let model: MonacoModel | null = null
 let isSelfUpdate = false
 
-function defineTerminalTheme() {
-  monaco.editor.defineTheme('chaos-terminal', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      {token: '', foreground: 'c9d1d9', background: '0d1117'},
-      {token: 'comment', foreground: '8b949e', fontStyle: 'italic'},
-      {token: 'keyword', foreground: 'ff7b72', fontStyle: 'bold'},
-      {token: 'identifier', foreground: 'f0f6fc'},
-      {token: 'string', foreground: 'a5d6ff'},
-      {token: 'number', foreground: '79c0ff'},
-      {token: 'operator', foreground: 'ff7b72'},
-    ],
-    colors: {
-      'editor.background': '#0d1117',
-      'editor.foreground': '#c9d1d9',
-      'editorLineNumber.foreground': '#6e7681',
-      'editorLineNumber.activeForeground': '#f0f6fc',
-      'editor.selectionBackground': '#264f78',
-      'editor.lineHighlightBackground': '#161b22',
-      'editorCursor.foreground': '#58a6ff',
-      'editor.inactiveSelectionBackground': '#264f7855',
-    },
-  })
-}
-
-function definePaperTheme() {
-  monaco.editor.defineTheme('chaos-paper', {
-    base: 'vs',
-    inherit: true,
-    rules: [
-      {token: '', foreground: '3d3629', background: 'fffdf8'},
-      {token: 'comment', foreground: '6f6656', fontStyle: 'italic'},
-      {token: 'keyword', foreground: 'b8402f', fontStyle: 'bold'},
-      {token: 'identifier', foreground: '2c261b'},
-      {token: 'string', foreground: '2f5d3a'},
-      {token: 'number', foreground: '1d6b8f'},
-      {token: 'operator', foreground: 'b8402f'},
-    ],
-    colors: {
-      'editor.background': '#fffdf8',
-      'editor.foreground': '#3d3629',
-      'editorLineNumber.foreground': '#8a8172',
-      'editorLineNumber.activeForeground': '#2c261b',
-      'editor.selectionBackground': '#93c2d6',
-      'editor.lineHighlightBackground': '#f1ece0',
-      'editorCursor.foreground': '#1d6b8f',
-      'editor.inactiveSelectionBackground': '#93c2d655',
-    },
-  })
-}
-
 function currentEditorTheme() {
   return theme.value === 'paper' ? 'chaos-paper' : 'chaos-terminal'
 }
 
 function createEditor() {
   if (!containerRef.value) return
-  defineTerminalTheme()
-  definePaperTheme()
+  registerMonacoThemes()
 
   const lang = props.language || 'markdown'
   model = monaco.editor.createModel(props.modelValue, lang)

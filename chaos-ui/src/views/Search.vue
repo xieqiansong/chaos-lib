@@ -3,12 +3,27 @@ import {computed, ref, watch} from 'vue'
 import type {SearchEngine} from './search-engine-dropdown'
 import {ALL_ENGINES, ENGINE_CATEGORIES} from './search-engine-dropdown'
 
+const ENGINE_STORAGE_KEY = 'chaos-ui:search-engine'
+
+function loadSavedEngine(): SearchEngine {
+  try {
+    const name = localStorage.getItem(ENGINE_STORAGE_KEY)
+    if (name) {
+      const hit = ALL_ENGINES.find(e => e.name === name)
+      if (hit) return hit
+    }
+  } catch {
+    // localStorage 不可用时回退默认
+  }
+  return ALL_ENGINES.find(e => e.name === 'google') || ALL_ENGINES[0]
+}
+
 const emit = defineEmits<{
   (e: 'search-change', value: string): void
 }>()
 
 const input = ref('')
-const selectedEngine = ref<SearchEngine>(ALL_ENGINES.find(e => e.name === 'google') || ALL_ENGINES[0])
+const selectedEngine = ref<SearchEngine>(loadSavedEngine())
 const popoverVisible = ref(false)
 
 const engineLabel = computed(() => selectedEngine.value.aliases?.[0] || selectedEngine.value.name)
@@ -38,6 +53,11 @@ function categoryLabel(category: string): string {
 
 const selectEngine = (engine: SearchEngine) => {
   selectedEngine.value = engine
+  try {
+    localStorage.setItem(ENGINE_STORAGE_KEY, engine.name)
+  } catch {
+    // 忽略持久化失败
+  }
   popoverVisible.value = false
 }
 

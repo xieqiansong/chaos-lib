@@ -30,7 +30,7 @@ const menuGroups = computed(() => groupMenu(menuItems.value))
 // 命令面板（Ctrl+K）：页面快速跳转
 const paletteVisible = ref(false)
 const paletteCommands = computed(() =>
-    flattenMenu(menuItems.value).map((n) => ({key: n.path, label: n.title, alias: n.path}))
+    flattenMenu(menuItems.value).map((n) => ({key: n.path, label: n.title, alias: n.path.replace(/^\//, '')}))
 )
 
 function openPalette() {
@@ -236,7 +236,7 @@ function onCenterReviewDone() {
 }
 
 .header-crumbs {
-  font-size: var(--font-sm);
+  font-size: var(--font-base);
   line-height: 1.2;
 }
 

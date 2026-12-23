@@ -2,7 +2,6 @@
 // 快速编辑页面：只负责模板绑定与生命周期，状态与动作收敛在 useQuickEdit（./useQuickEdit.ts）。
 import {defineAsyncComponent, onMounted} from 'vue'
 import CompactEmpty from '@/components/CompactEmpty.vue'
-import PageHeader from '@/components/PageHeader.vue'
 import {useQuickEdit} from './useQuickEdit'
 
 // Monaco 仅在本路由按需加载（不进首屏）
@@ -28,13 +27,6 @@ onMounted(() => {
 
 <template>
   <div class="quickedit-root">
-    <PageHeader title="快速编辑" description="登记文件后编辑保存，自动留存快照并可回滚">
-      <template #actions>
-        <el-button size="small" @click="fetchFiles" :loading="loading" plain>刷新</el-button>
-        <el-button size="small" type="primary" @click="showCreateModal = true">+ 登记</el-button>
-      </template>
-    </PageHeader>
-
     <div class="section-toolbar quickedit-filebar">
       <el-skeleton v-if="loading" :rows="1" animated class="quickedit-loading"/>
       <template v-else-if="filteredFiles.length > 0">
@@ -52,6 +44,10 @@ onMounted(() => {
         </el-tag>
       </template>
       <span v-else class="text-secondary text-xs">暂无登记文件</span>
+      <div class="section-actions">
+        <el-button size="small" @click="fetchFiles" :loading="loading" plain>刷新</el-button>
+        <el-button size="small" type="primary" @click="showCreateModal = true">+ 登记</el-button>
+      </div>
     </div>
 
     <el-alert
@@ -97,7 +93,7 @@ onMounted(() => {
                 </el-button>
               </div>
               <el-button size="small" @click="fetchSnapshots" :loading="snapshotLoading">刷新</el-button>
-              <el-button type="warning" size="small" :disabled="selectedSnapshotId === null" @click="restoreSnapshot">回滚到此版本</el-button>
+              <el-button type="warning" size="small" plain :disabled="selectedSnapshotId === null" @click="restoreSnapshot">回滚到此版本</el-button>
             </div>
             <div class="quickedit-file-info">
               <div class="flex-1 min-w-0">
@@ -105,7 +101,7 @@ onMounted(() => {
                 <div class="text-secondary text-xs truncate mt-sm">{{ activeFile.FilePath }}</div>
               </div>
               <div class="quickedit-file-actions">
-                <el-button type="info" size="small" @click="resetContent" :disabled="!isDirty">还原</el-button>
+                <el-button size="small" @click="resetContent" :disabled="!isDirty">还原</el-button>
                 <el-button type="primary" size="small" @click="saveContent" :loading="saving" :disabled="!isDirty">保存</el-button>
               </div>
             </div>

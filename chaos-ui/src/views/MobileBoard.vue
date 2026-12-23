@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import {onMounted, onUnmounted, ref, watch} from 'vue'
-import {format} from 'date-fns'
+import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
+import {addDays, format, subDays} from 'date-fns'
 import {zhCN} from 'date-fns/locale'
 import {showError, prompt} from '@/utils/message'
 import {useRouter} from 'vue-router'
@@ -22,6 +22,37 @@ function goBack() {
 
 // 全屏切换与屏幕分辨率信息（抽到 useMobileBoardScreen）
 const {isFullscreen, screenRes, toggleFullscreen, onScreenClick} = useMobileBoardScreen()
+
+// 今日任务摘要（完成 / 待办 / 逾期）：大屏看板空白区域展示，5 分钟刷新一次
+interface BoardStatPoint { date: string; count: number }
+
+const today = computed(() => format(now.value, 'yyyy-MM-dd'))
+const activeStart = format(subDays(new Date(), 6), 'yyyy-MM-dd')
+const activeEnd = format(addDays(new Date(), 39), 'yyyy-MM-dd')
+const {data: taskStats} = useQuery<{daily: BoardStatPoint[]; active: BoardStatPoint[]} | null>({
+  key: 'board-task-stats',
+  fetcher: async (signal) => {
+    const [daily, active] = await Promise.all([
+      action<BoardStatPoint[]>('task-plans', 'tasks/dailyStats', {}, {days: 7}, {signal}),
+      action<BoardStatPoint[]>('task-plans', 'tasks/activeStats', {}, {start: activeStart, end: activeEnd}, {signal}),
+    ])
+    return {daily: daily ?? [], active: active ?? []}
+  },
+  refetchInterval: 5 * 60 * 1000,
+})
+
+const todayCompleted = computed<number | null>(() => {
+  if (!taskStats.value) return null
+  return taskStats.value.daily.find(p => p.date === today.value)?.count ?? 0
+})
+const todayPending = computed<number | null>(() => {
+  if (!taskStats.value) return null
+  return taskStats.value.active.find(p => p.date === today.value)?.count ?? 0
+})
+const overdueCount = computed<number | null>(() => {
+  if (!taskStats.value) return null
+  return taskStats.value.active.filter(p => p.date < today.value).reduce((s, p) => s + p.count, 0)
+})
 
 // 标准时间校准：以后端 Date 头算偏移，本地走秒避免抖动。
 // 每小时校准一次（useQuery 统一约定：隐藏暂停、恢复可见立即补一次、卸载取消）。
@@ -252,6 +283,22 @@ onUnmounted(() => {
         <span class="w-desc">{{ weatherDesc || '天气' }}</span>
         <span class="w-hum" v-if="weatherHumidity != null">湿度 {{ weatherHumidity }}%</span>
       </div>
+      <div class="stat-card today-summary">
+        <div class="sum-item">
+          <span class="sum-label">今日完成</span>
+          <span class="sum-value">{{ todayCompleted ?? '—' }}</span>
+        </div>
+        <span class="sum-divider"/>
+        <div class="sum-item">
+          <span class="sum-label">今日待办</span>
+          <span class="sum-value">{{ todayPending ?? '—' }}</span>
+        </div>
+        <span class="sum-divider"/>
+        <div class="sum-item is-danger">
+          <span class="sum-label">逾期</span>
+          <span class="sum-value">{{ overdueCount ?? '—' }}</span>
+        </div>
+      </div>
     </div>
 
 
@@ -262,8 +309,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-@import url('https://cdn.jsdelivr.net/npm/dseg@0.46.0/css/dseg.css');
-
 .board-screen {
   position: fixed;
   inset: 0;
@@ -328,7 +373,7 @@ onUnmounted(() => {
 .clock-time {
   display: flex;
   align-items: baseline;
-  font-family: 'DSEG7 Classic', 'Courier New', monospace;
+  font-family: 'DSEG7-Classic', 'Courier New', monospace;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -357,18 +402,60 @@ onUnmounted(() => {
   margin-top: 3vh;
   display: flex;
   justify-content: center;
+  align-items: stretch;
+  gap: 2vw;
+  flex-wrap: wrap;
   padding: 0 16px;
 }
 
-.stat-card.weather {
+.stat-card {
   display: flex;
   align-items: baseline;
   gap: 2.5vw;
   flex-wrap: nowrap;
   padding: 2vh 4vw;
   border-radius: 16px;
-  background: var(--board-weather-bg);
   white-space: nowrap;
+}
+
+.stat-card.weather {
+  background: var(--board-weather-bg);
+}
+
+.stat-card.today-summary {
+  align-items: center;
+  gap: 2.2vw;
+  background: var(--board-surface);
+  color: var(--board-fg);
+}
+
+.sum-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6vh;
+}
+
+.sum-label {
+  font-size: min(2.6vw, 3.2vh);
+  color: var(--board-fg-mid);
+}
+
+.sum-value {
+  font-size: min(5.4vw, 9vh);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sum-item.is-danger .sum-value {
+  color: var(--board-danger);
+}
+
+.sum-divider {
+  width: 1px;
+  height: 5vh;
+  background: var(--board-surface-hover);
 }
 
 .w-region {

@@ -370,12 +370,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* 选中的项目组行：浅绿背景（作用于 td，避免被斑马纹的 td 背景盖住） */
-:deep(.el-table .el-table__body tr.group-row-active > td.el-table__cell) {
-  background-color: #e8f8ec !important;
-}
-
-:deep(.el-table .el-table__body tr.group-row-active:hover > td.el-table__cell) {
-  background-color: #d6f2dd !important;
+/* 选中的项目组行：浅绿背景，通过覆盖 el-table 的行背景变量实现（无 !important，随主题适配） */
+:deep(.el-table .group-row-active) {
+  --el-table-tr-bg-color: color-mix(in srgb, var(--el-color-success) 12%, var(--el-table-bg-color));
+  --el-table-row-hover-bg-color: color-mix(in srgb, var(--el-color-success) 18%, var(--el-table-bg-color));
 }
 </style>

@@ -1,31 +1,26 @@
 <template>
   <div>
-    <div class="section-toolbar">
-      <span class="text-primary text-base section-title">数据库监控</span>
-      <div class="metric-strip">
-        <div class="metric-chip">
-          <span class="metric-label">数据库类型</span>
-          <span class="metric-value">{{ overview.dbType || '—' }}</span>
-        </div>
-        <div class="metric-chip">
-          <span class="metric-label">版本</span>
-          <span class="metric-value text-sm truncate">{{ overview.version || '—' }}</span>
-        </div>
-        <div class="metric-chip">
-          <span class="metric-label">总大小</span>
-          <span class="metric-value">{{ formatBytes(overview.totalBytes) }}</span>
-          <el-tooltip v-if="!overview.sizeSupported" content="单表大小不可用（SQLite 缺 dbstat）" placement="top">
-            <el-icon class="warning-icon"><Warning /></el-icon>
-          </el-tooltip>
-        </div>
-        <div class="metric-chip">
-          <span class="metric-label">表 / 行</span>
-          <span class="metric-value">{{ overview.tableCount }} / {{ overview.totalRows.toLocaleString() }}</span>
-        </div>
+    <div class="metric-strip mb-md">
+      <div class="metric-chip">
+        <span class="metric-label">数据库类型</span>
+        <span class="metric-value">{{ overview.dbType || '—' }}</span>
       </div>
-      <div class="section-actions">
-        <el-button size="small" :icon="Refresh" :loading="loading" @click="refreshAll">刷新</el-button>
+      <div class="metric-chip">
+        <span class="metric-label">版本</span>
+        <span class="metric-value text-sm truncate">{{ overview.version || '—' }}</span>
       </div>
+      <div class="metric-chip">
+        <span class="metric-label">总大小</span>
+        <span class="metric-value">{{ formatBytes(overview.totalBytes) }}</span>
+        <el-tooltip v-if="!overview.sizeSupported" content="单表大小不可用（SQLite 缺 dbstat）" placement="top">
+          <el-icon class="warning-icon"><Warning /></el-icon>
+        </el-tooltip>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-label">表 / 行</span>
+        <span class="metric-value">{{ overview.tableCount }} / {{ overview.totalRows.toLocaleString() }}</span>
+      </div>
+      <el-button class="metric-refresh" size="small" :icon="Refresh" :loading="loading" @click="refreshAll">刷新</el-button>
     </div>
 
     <el-alert
@@ -211,6 +206,10 @@ onMounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-md);
+}
+.metric-refresh {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .metric-chip {
   display: flex;

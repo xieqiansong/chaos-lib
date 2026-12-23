@@ -137,33 +137,30 @@ function providerTagText(p: ProviderStatus): string {
 
 <template>
   <div>
-    <div class="section-toolbar">
-      <span class="text-primary text-base section-title">数据共享</span>
-      <div class="metric-strip">
+    <div class="metric-strip mb-md">
+      <div class="metric-chip">
+        <span class="metric-label">服务</span>
+        <el-tag :type="status?.enabled ? 'success' : 'info'" size="small">
+          {{ status?.enabled ? '已启用' : '未启用' }}
+        </el-tag>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-label">节点</span>
+        <code>{{ status?.node_id || '-' }}</code>
+      </div>
+      <div class="metric-chip">
+        <span class="metric-label">渠道</span>
+        <code>{{ enabledProviderCount }} / {{ providers.length }}</code>
+      </div>
+      <!-- 每个 Provider 的状态卡 -->
+      <template v-for="[name, p] in providers" :key="name">
         <div class="metric-chip">
-          <span class="metric-label">服务</span>
-          <el-tag :type="status?.enabled ? 'success' : 'info'" size="small">
-            {{ status?.enabled ? '已启用' : '未启用' }}
+          <span class="metric-label">{{ name }}</span>
+          <el-tag :type="providerTagType(p)" size="small" effect="light">
+            {{ providerTagText(p) }}
           </el-tag>
         </div>
-        <div class="metric-chip">
-          <span class="metric-label">节点</span>
-          <code>{{ status?.node_id || '-' }}</code>
-        </div>
-        <div class="metric-chip">
-          <span class="metric-label">渠道</span>
-          <code>{{ enabledProviderCount }} / {{ providers.length }}</code>
-        </div>
-        <!-- 每个 Provider 的状态卡 -->
-        <template v-for="[name, p] in providers" :key="name">
-          <div class="metric-chip">
-            <span class="metric-label">{{ name }}</span>
-            <el-tag :type="providerTagType(p)" size="small" effect="light">
-              {{ providerTagText(p) }}
-            </el-tag>
-          </div>
-        </template>
-      </div>
+      </template>
     </div>
 
     <!-- 全局告警 -->

@@ -163,23 +163,23 @@ function level(count: number): number {
       </div>
     </div>
 
-<!--    <div class="contrib-legend">-->
-<!--      <span>少</span>-->
-<!--      <span class="contrib-cell contrib-l0"/>-->
-<!--      <span class="contrib-cell contrib-l1"/>-->
-<!--      <span class="contrib-cell contrib-l2"/>-->
-<!--      <span class="contrib-cell contrib-l3"/>-->
-<!--      <span class="contrib-cell contrib-l4"/>-->
-<!--      <span>多</span>-->
-<!--    </div>-->
+    <div class="contrib-legend">
+      <span>少</span>
+      <span class="contrib-cell contrib-l0"/>
+      <span class="contrib-cell contrib-l1"/>
+      <span class="contrib-cell contrib-l2"/>
+      <span class="contrib-cell contrib-l3"/>
+      <span class="contrib-cell contrib-l4"/>
+      <span>多</span>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .contrib {
   /* 色阶：从主题强调色派生，dark / paper 自动适配 */
-  --contrib-cell-size: 10px;
-  --contrib-gap: 3px;
+  --contrib-cell-size: 12px;
+  --contrib-gap: 4px;
   --contrib-l0: var(--el-fill-color-light);
   --contrib-l1: color-mix(in srgb, var(--accent) 18%, transparent);
   --contrib-l2: color-mix(in srgb, var(--accent) 38%, transparent);
@@ -228,14 +228,14 @@ function level(count: number): number {
   display: flex;
   flex-direction: column;
   gap: var(--contrib-gap);
-  padding-top: 18px;
+  padding-top: 20px;
   flex-shrink: 0;
 }
 
 .contrib-weekday {
   height: var(--contrib-cell-size);
   line-height: var(--contrib-cell-size);
-  font-size: 10px;
+  font-size: var(--font-xs);
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
@@ -249,7 +249,7 @@ function level(count: number): number {
 .contrib-months {
   display: flex;
   gap: var(--contrib-gap);
-  height: 14px;
+  height: 16px;
   margin-bottom: 4px;
 }
 
@@ -258,8 +258,8 @@ function level(count: number): number {
   flex-shrink: 0;
   overflow: visible;
   white-space: nowrap;
-  font-size: 10px;
-  line-height: 14px;
+  font-size: var(--font-xs);
+  line-height: 16px;
   color: var(--el-text-color-secondary);
   text-align: left;
 }

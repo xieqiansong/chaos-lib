@@ -315,7 +315,7 @@ function actionSummary(row: CronJob): string {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
-  font-size: 12px;
+  font-size: var(--font-xs);
   max-height: 160px;
   overflow: auto;
   background: var(--el-fill-color-light, #f5f7fa);

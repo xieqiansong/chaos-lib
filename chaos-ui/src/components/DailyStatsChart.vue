@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {onMounted, ref, watch} from 'vue'
+import {ref, watch} from 'vue'
 import {format} from 'date-fns'
 import VChart from 'vue-echarts'
 import '../plugins/echarts/register'
@@ -13,71 +13,86 @@ import {
   type CappedItem,
   type LabelParam,
 } from './chartHelpers'
-import {getDailyStats} from '@/plugins/dashboard/api'
+import type {TaskStatPoint} from '@/plugins/dashboard/api'
 
-// 近一年每日完成任务数的折线图（带面积渐变）
+// 近 45 天每日完成任务数的折线图（带面积渐变）。
+// 数据由 Dashboard 统一拉取后传入，主题切换时仅重算配色、不重复请求。
+const props = withDefaults(defineProps<{
+  points?: TaskStatPoint[]
+}>(), {
+  points: () => [],
+})
+
 const chartOption = ref({})
 
-// 查询天数，默认 44（即今天往前共 45 天）
-const days = 44
+function buildOption() {
+  const data = props.points
+  const capped: CappedItem[] = capValues(data.map(d => d.count))
+  const colors = themeColors()
 
-async function fetchStats() {
-  try {
-    const data = await getDailyStats(days)
-    const capped: CappedItem[] = capValues(data.map(d => d.count))
-    const colors = themeColors()
-
-    chartOption.value = {
-      animation: false,
-      tooltip: {trigger: 'axis', formatter: capTooltip('完成', capped)},
-      xAxis: {
-        type: 'category',
-        data: data.map(d => format(new Date(d.date), 'MM.dd')),
-        axisLabel: {rotate: 90, interval: 0, fontSize: 11},
-      },
-      yAxis: Object.assign(
-          {type: 'value', minInterval: 1},
-          capYAxis(),
-      ),
-      series: [
+  chartOption.value = {
+    animation: false,
+    tooltip: {
+      trigger: 'axis',
+      formatter: capTooltip('完成', capped),
+      backgroundColor: colors.tooltipBg,
+      borderColor: colors.tooltipBorder,
+      textStyle: {color: colors.tooltipText, fontSize: 12},
+      axisPointer: {lineStyle: {color: colors.grid}},
+    },
+    xAxis: {
+      type: 'category',
+      data: data.map(d => format(new Date(d.date), 'MM.dd')),
+      axisLabel: {color: colors.text, rotate: 40, interval: 'auto', hideOverlap: true, fontSize: 12},
+      axisLine: {lineStyle: {color: colors.grid}},
+      axisTick: {show: false},
+    },
+    yAxis: Object.assign(
         {
-          name: '完成数',
-          type: 'line',
-          data: capped.map(c => c.visual),
-          smooth: true,
-          label: {
-            show: true,
-            position: 'top',
-            formatter: (p: LabelParam) => {
-              const item = capped[p.dataIndex]
-              return item && item.raw > MAX_VISUAL ? `${MAX_VISUAL}+` : ''
-            },
-          },
-          areaStyle: {
-            color: {
-              type: 'linear',
-              x: 0, y: 0, x2: 0, y2: 1,
-              colorStops: [
-                {offset: 0, color: colors.areaTop},
-                {offset: 1, color: colors.areaBottom},
-              ],
-            },
-          },
-          lineStyle: {color: colors.accent, width: 2},
-          itemStyle: {color: colors.accent},
+          type: 'value',
+          minInterval: 1,
+          axisLine: {show: false},
+          axisTick: {show: false},
+          splitLine: {lineStyle: {color: colors.grid, type: 'dashed'}},
         },
-      ],
-      grid: {left: '0', right: '0', top: '0', bottom: '0'},
-    }
-  } catch (e: unknown) {
-    console.error('获取任务统计失败:', e)
+        capYAxis(colors.text),
+    ),
+    series: [
+      {
+        name: '完成数',
+        type: 'line',
+        data: capped.map(c => c.visual),
+        smooth: true,
+        showSymbol: false,
+        symbolSize: 5,
+        label: {
+          show: true,
+          position: 'top',
+          color: colors.text,
+          formatter: (p: LabelParam) => {
+            const item = capped[p.dataIndex]
+            return item && item.raw > MAX_VISUAL ? `${MAX_VISUAL}+` : ''
+          },
+        },
+        areaStyle: {
+          color: {
+            type: 'linear',
+            x: 0, y: 0, x2: 0, y2: 1,
+            colorStops: [
+              {offset: 0, color: colors.areaTop},
+              {offset: 1, color: colors.areaBottom},
+            ],
+          },
+        },
+        lineStyle: {color: colors.accent, width: 2},
+        itemStyle: {color: colors.accent},
+      },
+    ],
+    grid: {left: 4, right: 14, top: 28, bottom: 4, containLabel: true},
   }
 }
 
-onMounted(fetchStats)
-
-// 主题切换时重新拉取，使图表随主题取色
-watch(theme, fetchStats)
+watch([() => props.points, theme], buildOption, {immediate: true, deep: true})
 </script>
 
 <template>
@@ -86,7 +101,7 @@ watch(theme, fetchStats)
 
 <style scoped>
 .chart-wrapper {
-  height: 22vh;
-  min-height: 180px;
+  width: 100%;
+  height: 280px;
 }
 </style>

@@ -19,13 +19,13 @@ const {
 
 <template>
     <div>
-        <div class="toolbar">
-            <el-button type="primary" @click="purchaseVisible = true">购入新物品</el-button>
-            <el-button @click="openQuery('low')">低库存预警</el-button>
-            <el-button @click="openQuery('warranty')">保修到期</el-button>
-            <el-button @click="openQuery('stat')">分类统计</el-button>
-            <el-button @click="openQuery('forecast')">补货预测</el-button>
-        </div>
+    <div class="toolbar">
+        <el-button type="primary" size="small" @click="purchaseVisible = true">购入新物品</el-button>
+        <el-button size="small" @click="openQuery('low')">低库存预警</el-button>
+        <el-button size="small" @click="openQuery('warranty')">保修到期</el-button>
+        <el-button size="small" @click="openQuery('stat')">分类统计</el-button>
+        <el-button size="small" @click="openQuery('forecast')">补货预测</el-button>
+    </div>
 
         <DataTable ref="tableRef" :columns="columns" :api="itemsApi" :fields="fields"
                    :enabled-actions="['delete']" title="个人物品" row-key="ID">

@@ -25,13 +25,15 @@
 - **🧩 验证码识别**：面向油猴脚本的规则服务（正常规则 / 黑名单），`captcha-server/hello` 转发到外部 ddddocr 服务；浏览器扩展弹窗可从 `alerts/verification-code` 主题一键提取并复制验证码
 - **🔔 通知推送**：Windows 系统 Toast + WxPusher 消息推送
 - **📡 数据采集与代理**：浏览器历史记录采集、站点 favicon 代理与缓存、DeepSeek 余额查询、百度天气代理
-- **🖥️ 界面能力**：终端风格布局、命令面板（Ctrl+K）、主题切换（dark / paper 护眼）、全屏手机看板（`/board`）
+- **🖥️ 界面能力**：终端风格布局、命令面板（Ctrl+K）、主题切换（dark 默认 / paper 暖纸护眼）、分组可折叠侧栏、统一设计令牌（见 [`docs/ui-tokens.md`](docs/ui-tokens.md)）、全屏手机看板（`/board`）
 - **☁️ Supabase 数据通道**：基于 PostgREST 的云端读写客户端（表名白名单、凭据仅走 `apikey` 头、更新删除强制带过滤），不对外暴露 HTTP 路由，同时作为数据共享的一个 Provider
 - **🧾 运行日志**：运行日志按天轮转（`log.file_path` + `log.retention_days`）；接口访问日志落库（`api_logs`），由内置任务定期清理过期记录
 
 > 完整功能清单与模块落点（含个人物品、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1（已按代码核对）。
 
 ## 截图展示
+
+> 下列截图为旧版界面留档，最新版本（dark 默认 / paper 暖纸、分组可折叠侧栏）的截图待连后端环境后重新生成。
 
 <p align="center"><b>📊 看板</b></p>
 <p align="center"><img src="docs/screenshots/dashboard.png" alt="看板" width="1920" /></p>

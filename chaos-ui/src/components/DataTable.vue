@@ -5,7 +5,7 @@
 // 操作列：传入完整 RestApi（含 create/update/remove）+ fields 时，自动渲染「查看/编辑/删除」并内置弹窗；
 //         业务扩展动作经 #actions 插槽追加在同格（如定时任务的「运行 / 历史」），
 //         非 CRUD 场景可仅用 { type: 'actions' } + #actions 插槽自行定义全部按钮。
-import {computed, onMounted} from 'vue'
+import {computed, onMounted, ref, useSlots} from 'vue'
 import {useRoute} from 'vue-router'
 import {useDataTableCrud, type CrudApiAdapter} from '@/composables/useDataTableCrud'
 
@@ -89,8 +89,8 @@ const props = withDefaults(
       pageSize: 10,
       pageSizeOptions: () => [10, 15, 20, 100, 1000],
       selection: false,
-      stripe: true,
-      border: true,
+      stripe: false,
+      border: false,
       title: '',
       fields: undefined,
       nameField: 'Name',
@@ -159,6 +159,18 @@ onMounted(async () => {
   await getData()
 })
 
+const slots = useSlots()
+const filtersOpen = ref(true)
+const hasSearch = computed(() => searchableColumns.value.length > 0 || !!slots['search-extra'])
+const showFilterToggle = computed(() => searchableColumns.value.length > 2 || !!slots['search-extra'])
+const activeFilterCount = computed(() =>
+    Object.values(searchState as Record<string, unknown>)
+        .filter((v) => v !== '' && v !== null && v !== undefined).length
+)
+const showToolbar = computed(() =>
+    !!slots.toolbar || (crudMode.value && hasAction(CRUD_ACTION.CREATE)) || hasSearch.value
+)
+
 // 重置：先通知父级清空自定义筛选（如提前查询/计划树），再清空搜索栏内置项并刷新
 function onReset() {
   emit('reset')
@@ -171,7 +183,7 @@ const finalColumns = computed<DataTableColumn[]>(() => {
   if (props.columns.some((c) => c.type === 'actions')) return props.columns
   return [
     ...props.columns,
-    {field: '__actions', title: '操作', width: 160, type: 'actions', fixed: 'right'} as DataTableColumn,
+    {field: '__actions', title: '操作', width: 140, type: 'actions', fixed: 'right'} as DataTableColumn,
   ]
 })
 
@@ -202,12 +214,25 @@ defineExpose({refresh, getData, handleSearch})
 </script>
 
 <template>
-  <section class="section-toolbar datatable-toolbar">
-    <div v-if="$slots.toolbar || (crudMode && hasAction(CRUD_ACTION.CREATE))" class="toolbar-left">
-      <slot name="toolbar"/>
-      <el-button v-if="crudMode && hasAction(CRUD_ACTION.CREATE)" size="small" type="primary" @click="openCreate">+ 新建{{ title }}</el-button>
+  <section v-if="showToolbar" class="datatable-toolbar">
+    <div class="toolbar-head">
+      <div class="toolbar-left">
+        <slot name="toolbar"/>
+      </div>
+      <div class="toolbar-actions">
+        <el-button
+            v-if="hasSearch && showFilterToggle"
+            size="small"
+            text
+            :aria-expanded="filtersOpen"
+            @click="filtersOpen = !filtersOpen"
+        >
+          {{ filtersOpen ? '收起筛选' : (activeFilterCount ? `筛选 (${activeFilterCount})` : '筛选') }}
+        </el-button>
+        <el-button v-if="crudMode && hasAction(CRUD_ACTION.CREATE)" size="small" type="primary" @click="openCreate">+ 新建{{ title }}</el-button>
+      </div>
     </div>
-    <div v-if="searchableColumns.length || $slots['search-extra']" class="toolbar-search">
+    <div v-if="hasSearch && filtersOpen" class="toolbar-search">
       <el-form :inline="true" @submit.prevent>
         <slot name="search-extra" />
         <el-form-item
@@ -266,14 +291,14 @@ defineExpose({refresh, getData, handleSearch})
     class="datatable"
     :default-sort="defaultSort ? {prop: defaultSort.field, order: defaultSort.order} : undefined"
     :row-class-name="rowClassName"
-    size="small"
     @sort-change="handleSortChange"
     @selection-change="(rows: unknown[]) => emit('selection-change', rows)"
     @row-click="(row: unknown, column: unknown, event: Event) => emit('row-click', row as never, column, event)"
   >
     <template #empty>
       <slot name="empty">
-        <CompactEmpty :description="emptyText"/>
+        <div v-if="loading" class="datatable-loading-placeholder" aria-hidden="true"></div>
+        <CompactEmpty v-else :description="emptyText"/>
       </slot>
     </template>
 
@@ -303,9 +328,32 @@ defineExpose({refresh, getData, handleSearch})
                插槽只负责「扩展动作」，标准动作仍由组件统一提供，避免业务页重复实现。 -->
           <div class="op-actions">
             <template v-if="crudMode">
-              <el-button v-if="hasAction(CRUD_ACTION.VIEW)" size="small" text @click="openView(scope.row)">查看</el-button>
               <el-button v-if="hasAction(CRUD_ACTION.EDIT)" type="primary" size="small" text @click="openEdit(scope.row)">编辑</el-button>
-              <el-button v-if="hasAction(CRUD_ACTION.DELETE)" type="danger" size="small" text @click="remove(scope.row)">删除</el-button>
+              <el-button v-else-if="hasAction(CRUD_ACTION.VIEW)" type="primary" size="small" text @click="openView(scope.row)">查看</el-button>
+              <el-dropdown
+                  v-if="(hasAction(CRUD_ACTION.EDIT) && hasAction(CRUD_ACTION.VIEW)) || hasAction(CRUD_ACTION.DELETE)"
+                  trigger="click"
+              >
+                <el-button size="small" text>更多</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                        v-if="hasAction(CRUD_ACTION.EDIT) && hasAction(CRUD_ACTION.VIEW)"
+                        @click="openView(scope.row)"
+                    >
+                      查看
+                    </el-dropdown-item>
+                    <el-dropdown-item
+                        v-if="hasAction(CRUD_ACTION.DELETE)"
+                        type="danger"
+                        :divided="hasAction(CRUD_ACTION.EDIT) && hasAction(CRUD_ACTION.VIEW)"
+                        @click="remove(scope.row)"
+                    >
+                      删除
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
             <slot name="actions" :row="scope.row"/>
           </div>
@@ -330,7 +378,8 @@ defineExpose({refresh, getData, handleSearch})
       :page-size="pageSize"
       :total="total"
       :page-sizes="pageSizeOptions"
-      layout="total, sizes, prev, pager, next, jumper"
+      size="small"
+      layout="total, sizes, prev, pager, next"
       @current-change="handlePageChange"
       @size-change="handleSizeChange"
     />
@@ -358,45 +407,87 @@ defineExpose({refresh, getData, handleSearch})
 </template>
 
 <style scoped>
-/* 工具栏分两行：搜索行在上，插槽操作（如"创建"按钮）另起一行在下 */
+/* 工具栏：首行「左侧工具栏/标题 + 右侧筛选开关/新建(primary)」，次行搜索表单（可折叠）；
+   表格默认去全边框，只保留横向分隔线 + 表头背景 + 悬停高亮。 */
 .datatable-toolbar {
-  flex-wrap: wrap;
-  align-items: flex-start;
-  row-gap: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
 }
 
-.datatable-toolbar .toolbar-search {
-  order: 1;
-  flex: 1 1 100%;
+.toolbar-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.toolbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+}
+
+.toolbar-search {
+  width: 100%;
 }
 
 /* 搜索项自带 18px 下边距，会与工具栏 row-gap 叠加成过宽的间隙；
    改为 flex 布局 + row-gap，行间距统一由 row-gap 控制。 */
-.datatable-toolbar .toolbar-search :deep(.el-form) {
+.toolbar-search :deep(.el-form) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   row-gap: var(--space-sm);
 }
 
-.datatable-toolbar .toolbar-search :deep(.el-form-item) {
+.toolbar-search :deep(.el-form-item) {
   margin-bottom: 0;
-}
-
-.datatable-toolbar .toolbar-left {
-  order: 2;
-  flex: 1 1 100%;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
 }
 
 .datatable {
   width: 100%;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.datatable :deep(.el-table__header th.el-table__cell) {
+  padding: 10px 0;
+  font-weight: 600;
+}
+
+.datatable :deep(.el-table__body td.el-table__cell) {
+  padding: 10px 0;
+}
+
+/* 加载中占位与空态保持同一高度，避免表格高度跳动 */
+.datatable-loading-placeholder {
+  height: 140px;
+}
+
+.datatable :deep(.compact-empty) {
+  min-height: 140px;
+  box-sizing: border-box;
+}
+
+.datatable :deep(.op-actions .el-dropdown) {
+  display: inline-flex;
+  align-items: center;
 }
 
 .pager {
-  margin-top: var(--space-sm);
+  margin-top: var(--space-md);
   display: flex;
   justify-content: flex-end;
 }

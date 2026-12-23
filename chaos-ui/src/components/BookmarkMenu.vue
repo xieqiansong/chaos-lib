@@ -99,7 +99,7 @@ function toggle(id: string) {
 .bm-menu-caret {
   flex-shrink: 0;
   color: var(--el-text-color-secondary);
-  font-size: 10px;
+  font-size: var(--font-xs);
   transition: transform 0.12s ease;
 }
 
