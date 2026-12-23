@@ -1,30 +1,27 @@
 <script setup lang="ts">
 // GitHub 2026 登录后风格全局顶栏：
-// 汉堡抽屉入口 + 品牌标识 + 当前页面标题 + 搜索组合框（/ 提示 + >_ 命令面板）+ 右侧图标组 + 头像。
-// 导航数据来自路由表聚合出的菜单分组（见 router/index.ts → groupMenu），统一收进左侧全局抽屉。
-import {ref, watch} from 'vue'
-import {useRoute, useRouter} from 'vue-router'
+// 汉堡导航开关 + 品牌标识 + 当前页面标题 + 搜索组合框（/ 提示 + >_ 命令面板）+ 右侧图标组 + 头像。
+// 宽屏下汉堡按钮折叠/展开常驻左导航（AppNav）；窄屏下由 App.vue 唤出抽屉（AppSidebar）。
+import {useRouter} from 'vue-router'
 import {FullScreen, Moon, Plus, Sunny} from '@element-plus/icons-vue'
 import Search from '@/views/Search.vue'
 import PendingTaskBadge from '@/components/PendingTaskBadge.vue'
-import AppSidebar from '@/components/AppSidebar.vue'
 import {theme, toggleTheme} from '@/theme'
 import {useLandscape} from '@/composables/useLandscape'
-import type {MenuGroup} from '@/router'
 
 defineProps<{
-  groups: MenuGroup[]
   title: string
+  /** 左导航当前是否收起（决定汉堡按钮的可读标签） */
+  navCollapsed?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'search-change', value: string): void
   (e: 'open-palette'): void
+  (e: 'toggle-nav'): void
 }>()
 
-const route = useRoute()
 const router = useRouter()
-const drawerOpen = ref(false)
 
 // GitHub 顶栏「+」快捷入口：快速跳转到各模块的新建页面
 const quickLinks = [
@@ -38,14 +35,6 @@ function onQuick(item: {path?: string; label: string}) {
   if (item.path) void router.push(item.path)
 }
 
-function openDrawer() {
-  drawerOpen.value = true
-}
-
-watch(() => route.path, () => {
-  drawerOpen.value = false
-})
-
 const {locked, supported, toggle: toggleLandscape} = useLandscape()
 </script>
 
@@ -55,9 +44,10 @@ const {locked, supported, toggle: toggleLandscape} = useLandscape()
       <button
           type="button"
           class="header-menu-btn"
-          aria-label="打开导航菜单"
-          title="打开导航菜单"
-          @click="openDrawer"
+          :aria-label="navCollapsed ? '展开导航菜单' : '折叠导航菜单'"
+          :aria-expanded="!navCollapsed"
+          :title="navCollapsed ? '展开导航菜单' : '折叠导航菜单'"
+          @click="emit('toggle-nav')"
       >
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
           <path fill="currentColor" d="M1 2.75A.75.75 0 0 1 1.75 2h12.5a.75.75 0 0 1 0 1.5H1.75A.75.75 0 0 1 1 2.75Zm0 5A.75.75 0 0 1 1.75 7h12.5a.75.75 0 0 1 0 1.5H1.75A.75.75 0 0 1 1 7.75ZM1.75 12h12.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1 0-1.5Z"/>
@@ -153,8 +143,6 @@ const {locked, supported, toggle: toggleLandscape} = useLandscape()
         <span class="header-avatar" title="chaos" aria-hidden="true">C</span>
       </div>
     </div>
-
-    <AppSidebar :groups="groups" :open="drawerOpen" @update:open="drawerOpen = $event"/>
   </header>
 </template>
 

@@ -2,7 +2,7 @@
 import {computed, defineAsyncComponent, onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {addDays, format, subDays} from 'date-fns'
-import {CircleCheck, Clock, Coin, Warning} from '@element-plus/icons-vue'
+import {AlarmClock, CircleCheck, Clock, Folder, Tickets, Warning} from '@element-plus/icons-vue'
 import {resolveErrorMessage} from '@/api/error'
 import CompactEmpty from '@/components/CompactEmpty.vue'
 import {
@@ -132,6 +132,14 @@ function goBoard() {
   router.push('/board')
 }
 
+// 右栏快捷入口（对齐 GitHub Dashboard 右侧信息栏）
+const quickLinks = [
+  {label: '待办任务', desc: '查看今日与逾期待办', path: '/pendingTask', icon: Clock},
+  {label: '任务计划', desc: '按计划推进学习与工作', path: '/taskPlan', icon: Tickets},
+  {label: '定时任务', desc: '管理周期性与一次性任务', path: '/cronJob', icon: AlarmClock},
+  {label: '项目管理', desc: '查看、认领与管理项目', path: '/projectManage', icon: Folder},
+]
+
 onMounted(() => {
   fetchBalance()
   fetchDaily()
@@ -142,10 +150,18 @@ onMounted(() => {
 
 <template>
   <div class="dashboard">
-    <div class="dashboard-actions">
-      <el-button size="small" @click="goBoard">全屏时钟</el-button>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">看板</h1>
+        <p class="page-subtitle">今日概况、任务趋势与年度完成贡献</p>
+      </div>
+      <div class="section-actions">
+        <el-button size="small" @click="goBoard">全屏时钟</el-button>
+      </div>
     </div>
 
+    <div class="dashboard-layout">
+      <div class="dashboard-main">
     <!-- KPI 卡片 -->
     <div class="kpi-grid">
       <section class="data-card kpi-card">
@@ -187,22 +203,7 @@ onMounted(() => {
         </div>
       </section>
 
-      <section
-          class="data-card kpi-card"
-          :title="isBalanceNum || balanceLoading ? undefined : balance"
-      >
-        <div class="kpi-card__head">
-          <span class="kpi-card__label">DeepSeek 余额</span>
-          <span class="kpi-card__icon is-warning">
-            <el-icon :size="16"><Coin/></el-icon>
-          </span>
-        </div>
-        <div class="kpi-card__value">
-          {{ balanceValue }}<span v-if="isBalanceNum" class="kpi-card__unit"> CNY</span>
-        </div>
-        <div class="kpi-card__hint">{{ balanceHint }}</div>
-      </section>
-    </div>
+      </div>
 
     <!-- 两张趋势图 -->
     <div class="chart-grid">
@@ -245,26 +246,76 @@ onMounted(() => {
       <div v-else-if="contributionLoading" class="chart-placeholder">加载中…</div>
       <ContributionPanel v-else :root-name="contributionRoot" :items="contributionItems"/>
     </section>
+      </div>
+
+      <!-- 右栏：GitHub Dashboard 式信息栏（余额状态 + 快捷入口） -->
+      <aside class="dashboard-rail">
+        <section
+            class="rail-card balance-card"
+            :title="isBalanceNum || balanceLoading ? undefined : balance"
+        >
+          <header class="rail-card-head">
+            <h2 class="rail-title">DeepSeek 余额</h2>
+            <el-button size="small" text :loading="balanceLoading" @click="fetchBalance">刷新</el-button>
+          </header>
+          <div class="rail-value">
+            {{ balanceValue }}<span v-if="isBalanceNum" class="rail-unit"> CNY</span>
+          </div>
+          <div class="rail-hint">{{ balanceHint }}</div>
+        </section>
+
+        <section class="rail-card quick-card">
+          <header class="rail-card-head">
+            <h2 class="rail-title">快捷入口</h2>
+          </header>
+          <nav class="quick-list" aria-label="快捷入口">
+            <router-link v-for="link in quickLinks" :key="link.path" :to="link.path" class="quick-item">
+              <el-icon class="quick-icon">
+                <component :is="link.icon"/>
+              </el-icon>
+              <span class="quick-body">
+                <span class="quick-label">{{ link.label }}</span>
+                <span class="quick-desc">{{ link.desc }}</span>
+              </span>
+            </router-link>
+          </nav>
+        </section>
+      </aside>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .dashboard {
-  max-width: 1600px;
-  margin: 0 auto;
+  width: 100%;
+  min-width: 0;
 }
 
-.dashboard-actions {
+/* 主列 + 右栏（对齐 GitHub Dashboard：中间主内容 + 右侧信息栏） */
+.dashboard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail-w);
+  gap: var(--space-xl);
+  align-items: start;
+}
+
+.dashboard-main {
+  min-width: 0;
   display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--space-sm);
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+/* GitHub 卡片观感：细描边 + 6px 小圆角，无重阴影 */
+.dashboard .data-card {
+  border-radius: var(--radius-md);
+  box-shadow: none;
 }
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-md);
-  margin-bottom: var(--space-md);
 }
 
 .kpi-card {
@@ -347,7 +398,121 @@ onMounted(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-md);
-  margin-bottom: var(--space-md);
+}
+
+/* ===== 右栏 ===== */
+.dashboard-rail {
+  position: sticky;
+  top: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.rail-card {
+  padding: var(--space-lg);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-md);
+  background: var(--bgColor-default);
+}
+
+.rail-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-sm);
+}
+
+.rail-title {
+  margin: 0;
+  color: var(--fgColor-default);
+  font-size: var(--font-md);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.rail-value {
+  color: var(--fgColor-default);
+  font-size: var(--font-2xl);
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-unit {
+  color: var(--fgColor-muted);
+  font-size: var(--font-sm);
+  font-weight: 400;
+}
+
+.rail-hint {
+  margin-top: var(--space-xs);
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.quick-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+  color: var(--fgColor-default);
+  text-decoration: none;
+}
+
+.quick-item + .quick-item {
+  border-top: 1px solid var(--borderColor-muted);
+}
+
+.quick-item:hover .quick-label {
+  color: var(--fgColor-accent);
+}
+
+.quick-item:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.quick-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--fgColor-muted);
+  font-size: var(--font-md);
+}
+
+.quick-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick-label {
+  color: var(--fgColor-default);
+  font-size: var(--font-base);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  transition: color var(--ease-fast);
+}
+
+.quick-desc {
+  color: var(--fgColor-muted);
+  font-size: var(--font-sm);
+  line-height: var(--leading-tight);
 }
 
 .chart-card {
@@ -389,6 +554,19 @@ onMounted(() => {
   word-break: break-word;
 }
 
+@media (max-width: 1200px) {
+  .dashboard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-rail {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
 @media (max-width: 1100px) {
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -396,6 +574,12 @@ onMounted(() => {
 
   .chart-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .dashboard-rail {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

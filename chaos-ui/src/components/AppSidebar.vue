@@ -71,6 +71,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
         <nav class="drawer-nav" aria-label="主导航">
           <template v-for="(group, gi) in groups" :key="group.title">
             <div v-if="gi > 0" class="drawer-divider" role="separator"/>
+            <div class="drawer-group-title">{{ group.title }}</div>
             <router-link
                 v-for="item in group.items"
                 :key="item.path"
@@ -193,6 +194,14 @@ onUnmounted(() => document.removeEventListener('keydown', onKeydown))
 .drawer-divider {
   margin: var(--space-sm) var(--space-md);
   border-top: 1px solid var(--borderColor-muted);
+}
+
+.drawer-group-title {
+  padding: var(--space-sm) var(--space-lg) var(--space-05);
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .drawer-item {
