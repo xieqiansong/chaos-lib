@@ -18,8 +18,11 @@ const ERROR_DEDUPE_MS = 800
 let lastErrorText = ''
 let lastErrorAt = 0
 
+// 顶部提示默认落在 64px 顶栏下方，避免遮挡顶栏搜索与操作区
+const MESSAGE_OFFSET = 76
+
 export function showSuccess(message: string, options?: MessageOptions) {
-  return ElMessage.success({message, ...options})
+  return ElMessage.success({message, offset: MESSAGE_OFFSET, ...options})
 }
 
 export function showError(message: string, options?: MessageOptions) {
@@ -29,15 +32,15 @@ export function showError(message: string, options?: MessageOptions) {
   }
   lastErrorText = message
   lastErrorAt = now
-  return ElMessage.error({message, ...options})
+  return ElMessage.error({message, offset: MESSAGE_OFFSET, ...options})
 }
 
 export function showWarning(message: string, options?: MessageOptions) {
-  return ElMessage.warning({ message, ...options })
+  return ElMessage.warning({message, offset: MESSAGE_OFFSET, ...options})
 }
 
 export function showInfo(message: string, options?: MessageOptions) {
-  return ElMessage.info({ message, ...options })
+  return ElMessage.info({message, offset: MESSAGE_OFFSET, ...options})
 }
 
 export interface ConfirmOptions {

@@ -441,6 +441,15 @@ defineExpose({refresh, getData, handleSearch})
 
 .toolbar-search {
   width: 100%;
+  padding: var(--space-md);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-md);
+  background: var(--canvas-subtle);
+}
+
+.toolbar-search :deep(.el-form-item__label) {
+  color: var(--el-text-color-secondary);
+  font-size: var(--font-sm);
 }
 
 /* 搜索项自带 18px 下边距，会与工具栏 row-gap 叠加成过宽的间隙；
@@ -456,14 +465,17 @@ defineExpose({refresh, getData, handleSearch})
   margin-bottom: 0;
 }
 
+/* GitHub 表格：外框 + 浅灰表头 + 行分隔线 + 悬停浅底 */
 .datatable {
   width: 100%;
+  border: 1px solid var(--el-border-color);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
 
 .datatable :deep(.el-table__header th.el-table__cell) {
   padding: 10px 0;
+  font-size: var(--font-sm);
   font-weight: 600;
 }
 

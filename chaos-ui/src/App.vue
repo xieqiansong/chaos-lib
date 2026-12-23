@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, onErrorCaptured, onMounted, onUnmounted, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import CommandPalette from './components/CommandPalette.vue'
 import AppHeader from './components/AppHeader.vue'
 import ErrorState from './components/ErrorState.vue'
@@ -101,11 +102,12 @@ function onCenterReviewDone() {
 </script>
 
 <template>
-  <div v-if="isFullscreen" class="board-layout">
-    <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
-    <router-view v-else/>
-  </div>
-  <div v-else class="app-shell">
+  <el-config-provider :locale="zhCn">
+    <div v-if="isFullscreen" class="board-layout">
+      <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
+      <router-view v-else/>
+    </div>
+    <div v-else class="app-shell">
     <AppHeader
         :groups="menuGroups"
         @search-change="handleSearchChange"
@@ -161,11 +163,12 @@ function onCenterReviewDone() {
     </div>
 
     <CommandPalette
-        v-model:visible="paletteVisible"
-        :commands="paletteCommands"
-        @select="onPaletteSelect"
-    />
-  </div>
+          v-model:visible="paletteVisible"
+          :commands="paletteCommands"
+          @select="onPaletteSelect"
+      />
+    </div>
+  </el-config-provider>
 </template>
 
 <style scoped>

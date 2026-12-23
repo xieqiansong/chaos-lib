@@ -29,15 +29,17 @@ defineEmits<{ (e: 'retry'): void }>()
   justify-content: center;
   gap: var(--space-sm);
   padding: var(--space-2xl) var(--space-lg);
-  border: 1px dashed var(--el-border-color-lighter);
+  border: 1px solid color-mix(in srgb, var(--el-color-danger) 32%, var(--el-border-color));
   border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--el-color-danger) 6%, var(--canvas-default));
   color: var(--el-text-color-secondary);
   text-align: center;
 }
 
 .error-state-title {
   margin: 0;
-  font-size: var(--font-sm);
+  font-size: var(--font-base);
+  font-weight: 600;
   color: var(--el-color-danger);
 }
 

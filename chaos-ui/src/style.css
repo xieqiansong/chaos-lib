@@ -361,6 +361,87 @@ a {
 }
 
 /* ===== Element Plus 组件兜底（仅补足变量无法覆盖的场景，不再使用 !important） ===== */
+/* GitHub 风格统一：卡片 / 弹窗 / 标签 / 输入 / 分页圆角 */
+.el-card {
+  border-radius: var(--radius-xl);
+  border-color: var(--el-border-color-lighter);
+}
+
+.el-dialog,
+.el-message-box,
+.el-popper {
+  border-radius: var(--radius-xl);
+}
+
+.el-tag {
+  border-radius: var(--radius-pill);
+  font-weight: 500;
+}
+
+.el-message {
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-2);
+}
+
+/* GitHub Flash 风格提示条：浅色底 + 同色系细描边 */
+.el-alert {
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.el-alert--error.is-light {
+  border-color: color-mix(in srgb, var(--el-color-danger) 32%, transparent);
+}
+
+.el-alert--success.is-light {
+  border-color: color-mix(in srgb, var(--el-color-success) 32%, transparent);
+}
+
+.el-alert--warning.is-light {
+  border-color: color-mix(in srgb, var(--el-color-warning) 32%, transparent);
+}
+
+.el-alert--info.is-light {
+  border-color: var(--el-border-color-lighter);
+}
+
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: var(--radius-md);
+}
+
+.el-pager li,
+.el-pagination button {
+  border-radius: var(--radius-md);
+}
+
+/* GitHub 风格细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--el-border-color) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: content-box;
+  background-color: var(--el-border-color);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--el-text-color-placeholder);
+}
+
 /* 所有弹窗在窄视口下不超过 94vw，避免固定宽度溢出 */
 .el-dialog {
   max-width: 94vw;

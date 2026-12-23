@@ -149,19 +149,12 @@ const {
   /* 背景 / 边框 / 圆角 / 阴影由全局 .data-card 提供 */
 }
 
-/* 区块头作为卡片头：去掉外边距，加内边距与底边线 */
+/* 区块头作为卡片头：去掉外边距，加内边距与底边线（GitHub 卡片头部风格） */
 .section-toolbar {
   margin-bottom: 0;
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-extra-light);
-}
-
-/* 标题前加主色竖条，层级更分明 */
-.section-title {
-  padding-left: var(--space-05);
-  border-left: 3px solid var(--el-color-primary);
-  line-height: 1;
+  background: var(--canvas-subtle);
 }
 
 /* 书签栏：横向换行展示 */
@@ -179,8 +172,8 @@ const {
   align-items: center;
   gap: var(--space-05);
   padding: var(--space-05) var(--space-md);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 999px;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-pill);
   background: var(--el-bg-color);
   text-decoration: none;
   color: var(--el-text-color-regular);
@@ -192,20 +185,20 @@ const {
 
 .bm-chip:hover {
   border-color: var(--el-color-primary);
-  background: var(--el-fill-color-light);
+  background: var(--header-item-hover);
   color: var(--el-text-color-primary);
-  box-shadow: var(--el-box-shadow-lighter);
+  box-shadow: var(--shadow-1);
 }
 
-/* 文件夹 chip：淡黄底色与网站书签区分 */
+/* 文件夹 chip：淡琥珀底色与网站书签区分 */
 .bm-chip-folder {
-  background: var(--el-color-warning-light-9);
-  border-color: var(--el-color-warning-light-7);
+  background: color-mix(in srgb, var(--el-color-warning) 10%, var(--el-bg-color));
+  border-color: color-mix(in srgb, var(--el-color-warning) 28%, var(--el-border-color));
 }
 
 .bm-chip-folder:hover {
   border-color: var(--el-color-warning);
-  background: var(--el-color-warning-light-8);
+  background: color-mix(in srgb, var(--el-color-warning) 16%, var(--el-bg-color));
 }
 
 .bm-chip-fav {
@@ -239,10 +232,10 @@ const {
   max-height: 640px;
   overflow-y: auto;
   padding: var(--space-05);
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
-  box-shadow: var(--el-box-shadow-light);
+  background: var(--canvas-overlay);
+  border: 1px solid var(--overlay-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--overlay-shadow);
 }
 
 .bm-overlay {
@@ -267,11 +260,12 @@ const {
   width: 6px;
 }
 .hist-list::-webkit-scrollbar-thumb {
+  border: none;
   border-radius: 3px;
-  background: var(--el-border-color-hover);
+  background-color: var(--el-border-color);
 }
 .hist-list::-webkit-scrollbar-thumb:hover {
-  background: var(--el-text-color-disabled);
+  background-color: var(--el-text-color-placeholder);
 }
 
 .hist-item {
@@ -279,7 +273,7 @@ const {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  padding: var(--space-sm) var(--space-md) var(--space-sm) calc(var(--space-md) + 2px);
+  padding: var(--space-sm) var(--space-md);
   border-bottom: 1px solid var(--el-border-color-extra-light);
   text-decoration: none;
   color: var(--el-text-color-regular);
@@ -291,24 +285,8 @@ const {
   border-bottom: none;
 }
 
-/* 左侧主色指示条：hover 时出现 */
-.hist-item::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: transparent;
-  transition: background 0.12s ease;
-}
-
 .hist-item:hover {
-  background: var(--el-fill-color-light);
-}
-
-.hist-item:hover::before {
-  background: var(--el-color-primary);
+  background: var(--menu-item-hover);
 }
 
 .hist-item:hover .hist-title {
@@ -341,9 +319,10 @@ const {
   flex-shrink: 0;
   padding: 0 6px;
   line-height: 16px;
-  border-radius: 8px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-pill);
+  background: var(--canvas-subtle);
+  color: var(--el-text-color-secondary);
   font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
 }
