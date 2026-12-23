@@ -12,7 +12,6 @@ import {centerPanel, closeCenterPanel} from './utils/centerPanel'
 import {refreshPendingTasks} from './utils/pendingTasksStore'
 import {refreshTaskPlans} from './utils/taskPlansStore'
 import {buildMenu, flattenMenu, groupMenu} from './router'
-import type {MenuGroup} from './router'
 
 // 中心面板（预览原文 / 复习）打开时才加载，避免 markdown-it/dompurify 常驻主包
 const CenterPreview = defineAsyncComponent(() => import('./components/CenterPreview.vue'))
@@ -46,8 +45,8 @@ function onMobileChange(e: MediaQueryListEvent) {
 }
 
 function toggleNav() {
-  // 窄屏与模块页（局部导航已常驻内容区）：汉堡按钮唤出全站抽屉
-  if (isMobile.value || moduleNav.value) {
+  // 窄屏：汉堡按钮唤出全站抽屉；宽屏：折叠 / 展开常驻左导航
+  if (isMobile.value) {
     drawerOpen.value = !drawerOpen.value
     return
   }
@@ -101,20 +100,6 @@ const handleSearchChange = (value: string) => {
 const activePath = computed(() => route.path)
 const currentTitle = computed(() => (route.meta.title as string) || '首页')
 
-function isNavActive(path: string): boolean {
-  if (path === '/') return activePath.value === '/'
-  return activePath.value === path || activePath.value.startsWith(`${path}/`)
-}
-
-// 模块局部导航（对齐 GitHub Settings 左侧竖向菜单）：
-// 非工作台分组且存在多个兄弟页面时，在内容区左侧展示当前分组导航；
-// 工作台（首页 / 看板 / 待办）本身是顶层，不再套一层局部导航。
-const moduleNav = computed<MenuGroup | null>(() => {
-  const group = menuGroups.value.find((g) => g.items.some((i) => isNavActive(i.path)))
-  if (!group || group.title === '工作台' || group.items.length < 2) return null
-  return group
-})
-
 // 全屏路由（大屏看板）脱离常规布局
 const isFullscreen = computed(() => route.meta.fullscreen === true)
 
@@ -153,36 +138,19 @@ function onCenterReviewDone() {
     <div v-else class="app-shell">
       <AppHeader
           :title="currentTitle"
-          :nav-collapsed="isMobile || !!moduleNav || navCollapsed"
+          :nav-collapsed="isMobile || navCollapsed"
           @search-change="handleSearchChange"
           @open-palette="openPalette"
           @toggle-nav="toggleNav"
       />
 
       <div class="app-body">
-        <AppNav v-if="!isMobile && !navCollapsed && !moduleNav" :groups="menuGroups"/>
+        <AppNav v-if="!isMobile && !navCollapsed" :groups="menuGroups"/>
 
         <div class="app-main">
           <div class="app-scroll">
             <div class="page-container">
-              <div class="page-grid" :class="{'has-module-nav': !!moduleNav}">
-                <nav v-if="moduleNav" class="module-nav" aria-label="模块导航">
-                  <div class="module-nav-title">{{ moduleNav.title }}</div>
-                  <router-link
-                      v-for="item in moduleNav.items"
-                      :key="item.path"
-                      :to="item.path"
-                      class="module-nav-item"
-                      :class="{active: isNavActive(item.path)}"
-                      :aria-current="isNavActive(item.path) ? 'page' : undefined"
-                  >
-                    <el-icon v-if="item.icon" class="module-nav-icon">
-                      <component :is="item.icon"/>
-                    </el-icon>
-                    <span class="module-nav-label">{{ item.title }}</span>
-                  </router-link>
-                </nav>
-
+              <div class="page-grid">
                 <div class="page-content">
                   <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
                   <router-view v-else v-slot="{Component}">
@@ -275,83 +243,15 @@ function onCenterReviewDone() {
   box-sizing: border-box;
 }
 
-/* 页面内容网格：模块局部导航（Settings 式）+ 页面主体 */
+/* 页面内容网格：单一内容列（全局导航由 AppNav / 抽屉承载，不再叠一层模块局部导航） */
 .page-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
   align-items: start;
-}
-
-.page-grid.has-module-nav {
-  grid-template-columns: var(--module-nav-w) minmax(0, 1fr);
-  gap: var(--space-2xl);
 }
 
 .page-content {
   min-width: 0;
-}
-
-.module-nav {
-  position: sticky;
-  top: var(--space-lg);
-  align-self: start;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.module-nav-title {
-  padding: 0 var(--space-sm) var(--space-md);
-  color: var(--fgColor-default);
-  font-size: var(--font-md);
-  font-weight: 600;
-  line-height: var(--leading-tight);
-}
-
-.module-nav-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  height: 36px;
-  padding: 0 var(--space-sm);
-  border-radius: var(--radius-md);
-  color: var(--fgColor-default);
-  font-size: var(--font-base);
-  font-weight: 500;
-  text-decoration: none;
-  transition: background var(--ease-fast), color var(--ease-fast);
-}
-
-.module-nav-item:hover {
-  background: var(--menu-item-hover);
-}
-
-.module-nav-item.active {
-  background: var(--bgColor-neutral-muted);
-  box-shadow: inset 4px 0 0 var(--fgColor-accent);
-  font-weight: 600;
-}
-
-.module-nav-item:focus-visible {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: -2px;
-}
-
-.module-nav-icon {
-  flex-shrink: 0;
-  font-size: var(--font-md);
-  color: var(--fgColor-muted);
-}
-
-.module-nav-item.active .module-nav-icon {
-  color: var(--fgColor-accent);
-}
-
-.module-nav-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .center-panel {
@@ -418,17 +318,6 @@ function onCenterReviewDone() {
 .center-panel-body.is-review {
   padding-left: var(--space-md);
   padding-right: var(--space-md);
-}
-
-@media (max-width: 960px) {
-  .page-grid.has-module-nav {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .module-nav {
-    display: none;
-  }
 }
 
 @media (max-width: 720px) {

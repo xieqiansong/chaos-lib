@@ -54,7 +54,6 @@
   --page-pad-x: clamp(16px, 3vw, 32px);
   --drawer-w: 320px;
   --nav-w: 248px;          /* 全局常驻左导航列宽（GitHub Dashboard 式） */
-  --module-nav-w: 196px;   /* 模块局部竖向导航列宽（GitHub Settings 式） */
   --rail-w: 296px;         /* 页面右侧信息栏宽度 */
 
   /* ===== 动效 ===== */
