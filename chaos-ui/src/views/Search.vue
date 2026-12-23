@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import {computed, ref, watch} from 'vue'
+import {Search as SearchIcon} from '@element-plus/icons-vue'
 import type {SearchEngine} from './search-engine-dropdown'
 import {ALL_ENGINES, ENGINE_CATEGORIES} from './search-engine-dropdown'
 
@@ -80,11 +81,15 @@ const handleKeydown = (e: KeyboardEvent) => {
     <el-input
         v-model="input"
         class="search-input"
-        placeholder="过滤当前页，回车搜索网页"
+        placeholder="搜索当前页，回车搜网页"
+        aria-label="搜索当前页或搜索网页"
         clearable
         @keydown="handleKeydown"
     >
       <template #prefix>
+        <el-icon class="search-prefix-icon">
+          <SearchIcon/>
+        </el-icon>
         <el-popover
             v-model:visible="popoverVisible"
             placement="bottom-start"
@@ -137,30 +142,60 @@ const handleKeydown = (e: KeyboardEvent) => {
   min-width: 0;
 }
 
+/* GitHub 顶栏搜索框：32px 高、6px 圆角、浅底描边；聚焦出现蓝色外圈 */
 .search-input :deep(.el-input__wrapper) {
-  height: var(--control-h);
-  padding-left: var(--space-05);
-  border-radius: var(--radius-lg);
+  height: var(--header-control-h);
+  padding-left: var(--space-sm);
+  border-radius: var(--radius-md);
+  background: var(--header-search-bg);
+  box-shadow: inset 0 0 0 1px var(--header-border);
+  transition: background var(--ease-fast), box-shadow var(--ease-fast);
+}
+
+.search-input :deep(.el-input__wrapper:hover) {
+  box-shadow: inset 0 0 0 1px var(--el-color-primary-light-5);
+}
+
+.search-input :deep(.el-input__wrapper.is-focus) {
+  background: var(--canvas-default);
+  box-shadow: inset 0 0 0 1px var(--el-color-primary), 0 0 0 3px var(--accent-soft);
+}
+
+.search-input :deep(.el-input__inner) {
+  color: var(--el-text-color-primary);
+  font-size: var(--font-sm);
+}
+
+.search-input :deep(.el-input__inner::placeholder) {
+  color: var(--el-text-color-placeholder);
+}
+
+.search-prefix-icon {
+  flex-shrink: 0;
+  margin-right: var(--space-xs);
+  color: var(--header-muted);
+  font-size: var(--font-base);
 }
 
 .engine-trigger {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 6px;
+  height: 20px;
+  padding: 0 var(--space-05);
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--header-muted);
   font: inherit;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   cursor: pointer;
   transition: color var(--ease-fast), background var(--ease-fast);
 }
 
 .engine-trigger:hover {
-  color: var(--el-color-primary);
-  background: var(--el-fill-color-light);
+  color: var(--el-text-color-primary);
+  background: var(--header-item-hover);
 }
 
 .engine-trigger:focus-visible {
@@ -169,7 +204,7 @@ const handleKeydown = (e: KeyboardEvent) => {
 }
 
 .caret {
-  font-size: var(--font-xs);
+  font-size: 10px;
   line-height: 1;
 }
 
@@ -206,12 +241,12 @@ const handleKeydown = (e: KeyboardEvent) => {
 }
 
 .engine-item:hover {
-  background: var(--el-fill-color-light);
+  background: var(--menu-item-hover);
 }
 
 .engine-item.active {
   border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  background: var(--accent-soft);
   color: var(--el-color-primary);
 }
 </style>

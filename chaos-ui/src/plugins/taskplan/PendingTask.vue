@@ -234,7 +234,7 @@ defineExpose({refresh: reload})
 
 <style>
 /* 逾期行高亮（跨 scoped，因 el-table 行 class 生成在组件根外）。
-   通过覆盖 el-table 的行背景变量实现，随 dark / paper 主题自适应，无需 !important。 */
+   通过覆盖 el-table 的行背景变量实现，随 light / dark 主题自适应，无需 !important。 */
 .el-table .pending-overdue-row {
   --el-table-tr-bg-color: color-mix(in srgb, var(--el-color-danger) 12%, var(--el-table-bg-color));
   --el-table-row-hover-bg-color: color-mix(in srgb, var(--el-color-danger) 20%, var(--el-table-bg-color));

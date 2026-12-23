@@ -2,7 +2,7 @@
  * Design Tokens —— 设计令牌（单一可信源）
  * -------------------------------------------------------------------------
  * 这里集中定义「间距 / 字号 / 字体 / 圆角 / 阴影 / 布局尺寸」，
- * 组件只消费变量、不散写数值；主题相关颜色见 style.css（html.dark / html.paper）。
+ * 组件只消费变量、不散写数值；主题相关颜色见 style.css（html.light / html.dark）。
  * 字号阶梯与 Element Plus 标准对齐：12 / 13 / 14 / 16 / 18 / 20 / 24。
  * ========================================================================= */
 
@@ -17,9 +17,9 @@
   --space-2xl: 32px;  /* 32px */
   --space-3xl: 48px;  /* 48px */
 
-  /* ===== 字体家族：UI 用无衬线，终端/代码/数字用等宽 ===== */
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', Consolas, 'Courier New', monospace;
+  /* ===== 字体家族：GitHub 系统字体栈（UI 无衬线 / 代码等宽） ===== */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace;
 
   /* ===== 字号阶梯（对齐 Element Plus：12 / 13 / 14 / 16 / 18 / 20 / 24） ===== */
   --font-xs:   12px;  /* 极小：提示、角标、辅助说明 */
@@ -32,24 +32,27 @@
 
   /* ===== 行高 ===== */
   --leading-tight: 1.35;
-  --leading-base:  1.6;
+  --leading-base:  1.5;
 
-  /* ===== 圆角阶梯 ===== */
+  /* ===== 圆角阶梯（GitHub：6 / 12 / 999） ===== */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 12px;
   --radius-pill: 999px;
 
-  /* ===== 阴影（light 主题在 style.css 中覆写为更柔和的暖色阴影） ===== */
-  --shadow-1: 0 1px 2px rgba(1, 4, 9, 0.35);
-  --shadow-2: 0 8px 24px rgba(1, 4, 9, 0.45);
+  /* ===== 阴影（具体颜色在 style.css 中按主题覆写） ===== */
+  --shadow-1: 0 1px 2px rgba(31, 35, 40, 0.08);
+  --shadow-2: 0 8px 24px rgba(66, 74, 83, 0.12);
+  --shadow-overlay: 0 8px 24px rgba(66, 74, 83, 0.12);
 
-  /* ===== 布局尺寸 ===== */
-  --sidebar-w: 220px;
-  --sidebar-w-collapsed: 52px;
-  --header-h: 52px;
-  --control-h: 36px;
+  /* ===== 布局尺寸（GitHub 全局顶栏 64px + 内容容器 1280px） ===== */
+  --header-h: 64px;
+  --header-control-h: 32px;
+  --control-h: 32px;
+  --page-max-width: 1280px;
+  --page-pad-x: clamp(16px, 3vw, 32px);
+  --drawer-w: 296px;
 
   /* ===== 动效 ===== */
   --ease-fast: 0.15s ease;

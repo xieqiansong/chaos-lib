@@ -177,7 +177,7 @@ function level(count: number): number {
 
 <style scoped>
 .contrib {
-  /* 色阶：从主题强调色派生，dark / paper 自动适配 */
+  /* 色阶：从主题强调色派生，light / dark 自动适配 */
   --contrib-cell-size: 12px;
   --contrib-gap: 4px;
   --contrib-l0: var(--el-fill-color-light);

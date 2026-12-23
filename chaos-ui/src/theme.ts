@@ -1,30 +1,45 @@
-// 主题状态单例：dark（终端暗色，默认）/ paper（暖纸护眼）
+// 主题状态单例：light（GitHub Light，默认）/ dark（GitHub Dark）
 import { ref } from 'vue'
 
-export type ThemeName = 'dark' | 'paper'
+export type ThemeName = 'light' | 'dark'
 
 const STORAGE_KEY = 'chaos-ui:theme'
 
-const theme = ref<ThemeName>('dark')
+const theme = ref<ThemeName>('light')
 
 function applyTheme(name: ThemeName) {
   theme.value = name
   const root = document.documentElement
-  root.classList.remove('dark', 'paper')
+  root.classList.remove('dark', 'light')
   root.classList.add(name)
 }
 
-/** 启动时调用：读取 localStorage，非法/缺失回退 dark，并应用到 <html> */
+/** 读取已保存的主题；旧版 paper（暖纸）迁移到 light，非法/缺失回退 light */
+function loadSavedTheme(): ThemeName {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (saved === 'dark') return 'dark'
+    if (saved === 'paper') return 'light'
+  } catch {
+    // localStorage 不可用时回退默认主题
+  }
+  return 'light'
+}
+
+/** 启动时调用：读取 localStorage 并应用到 <html> */
 export function initTheme() {
-  const saved = localStorage.getItem(STORAGE_KEY)
-  applyTheme(saved === 'paper' ? 'paper' : 'dark')
+  applyTheme(loadSavedTheme())
 }
 
 /** 切换主题并持久化 */
 export function toggleTheme() {
-  const next: ThemeName = theme.value === 'dark' ? 'paper' : 'dark'
+  const next: ThemeName = theme.value === 'dark' ? 'light' : 'dark'
   applyTheme(next)
-  localStorage.setItem(STORAGE_KEY, next)
+  try {
+    localStorage.setItem(STORAGE_KEY, next)
+  } catch {
+    // 忽略持久化失败
+  }
   return next
 }
 

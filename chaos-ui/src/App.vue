@@ -1,19 +1,13 @@
 <script setup lang="ts">
 import {computed, defineAsyncComponent, onErrorCaptured, onMounted, onUnmounted, ref, watch} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import Search from './views/Search.vue'
 import CommandPalette from './components/CommandPalette.vue'
-import AppSidebar from './components/AppSidebar.vue'
-import TerminalFrame from './components/TerminalFrame.vue'
-import PendingTaskBadge from './components/PendingTaskBadge.vue'
+import AppHeader from './components/AppHeader.vue'
 import ErrorState from './components/ErrorState.vue'
 import {resolveErrorMessage} from '@/api/error'
 import {centerPanel, closeCenterPanel} from './utils/centerPanel'
 import {refreshPendingTasks} from './utils/pendingTasksStore'
 import {refreshTaskPlans} from './utils/taskPlansStore'
-import {FullScreen, Moon, Sunny} from '@element-plus/icons-vue'
-import {theme, toggleTheme} from './theme'
-import {useLandscape} from './composables/useLandscape'
 import {buildMenu, flattenMenu, groupMenu} from './router'
 
 // 中心面板（预览原文 / 复习）打开时才加载，避免 markdown-it/dompurify 常驻主包
@@ -23,7 +17,7 @@ const ReviewDialog = defineAsyncComponent(() => import('./components/ReviewDialo
 const route = useRoute()
 const router = useRouter()
 
-// 侧边菜单：完全由路由表自动生成（见 router/index.ts），再按分组聚合
+// 顶栏导航：完全由路由表自动生成（见 router/index.ts），再按分组聚合
 const menuItems = computed(() => buildMenu())
 const menuGroups = computed(() => groupMenu(menuItems.value))
 
@@ -54,25 +48,28 @@ function onGlobalKeydown(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
 
-// 横屏全屏查看（仅 Android 等支持 orientation.lock 的设备显示入口）
-const {locked, supported, toggle: toggleLandscape} = useLandscape()
-
 const searchText = ref('')
-
 const handleSearchChange = (value: string) => {
   searchText.value = value
 }
 
-// 当前路由：菜单高亮 / 标题 / 面包屑的唯一依据
+// 当前路由：页面标题 / 面包屑的唯一依据
 const activePath = computed(() => route.path)
-const currentTitle = computed(() => route.meta.title || 'main')
-
-// 面包屑：由 route.matched 的 meta.title 自动生成（支持多级路由）
-const breadcrumbs = computed(() =>
-    route.matched
-        .filter(r => r.meta?.title && r.path !== '/')
-        .map(r => ({path: r.path, title: r.meta.title as string}))
+const currentTitle = computed(() => (route.meta.title as string) || '首页')
+const currentGroup = computed(() =>
+    menuGroups.value.find((g) => g.items.some((i) => activePath.value === i.path || activePath.value.startsWith(`${i.path}/`)))?.title
 )
+
+// 面包屑：首页 / 分组 / 当前页面（首页本身不重复展示）
+const breadcrumbs = computed(() => {
+  const trail: {title: string; path?: string}[] = []
+  if (activePath.value !== '/') {
+    trail.push({title: '首页', path: '/'})
+    if (currentGroup.value) trail.push({title: currentGroup.value})
+    trail.push({title: currentTitle.value})
+  }
+  return trail
+})
 
 // 全屏路由（大屏看板）脱离常规布局
 const isFullscreen = computed(() => route.meta.fullscreen === true)
@@ -108,67 +105,34 @@ function onCenterReviewDone() {
     <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
     <router-view v-else/>
   </div>
-  <div v-else class="app-layout">
-    <AppSidebar :groups="menuGroups"/>
+  <div v-else class="app-shell">
+    <AppHeader
+        :groups="menuGroups"
+        @search-change="handleSearchChange"
+        @open-palette="openPalette"
+    />
 
     <div class="app-main">
-      <TerminalFrame :title="currentTitle" prompt="chaos@main" hide-titlebar>
-        <header class="app-header">
-          <div class="header-title">
-            <el-breadcrumb separator="/" class="header-crumbs">
-              <el-breadcrumb-item :to="{path: '/'}">首页</el-breadcrumb-item>
-              <el-breadcrumb-item v-for="crumb in breadcrumbs" :key="crumb.path">
-                {{ crumb.title }}
-              </el-breadcrumb-item>
-            </el-breadcrumb>
+      <div class="app-scroll">
+        <div class="page-container">
+          <div class="page-head">
+            <nav v-if="breadcrumbs.length" class="page-crumbs" aria-label="面包屑">
+              <template v-for="(crumb, i) in breadcrumbs" :key="crumb.title">
+                <span v-if="i > 0" class="crumb-sep" aria-hidden="true">/</span>
+                <router-link v-if="crumb.path" :to="crumb.path" class="crumb-link">{{ crumb.title }}</router-link>
+                <span v-else class="crumb-current">{{ crumb.title }}</span>
+              </template>
+            </nav>
+            <h1 class="page-title">{{ currentTitle }}</h1>
           </div>
-          <div class="search-wrapper">
-            <Search @search-change="handleSearchChange"/>
-            <button
-                type="button"
-                class="kbd-hint"
-                title="打开命令面板（Ctrl+K）"
-                aria-label="打开命令面板"
-                @click="openPalette"
-            >
-              <kbd>Ctrl</kbd><kbd>K</kbd>
-            </button>
-          </div>
-          <div class="header-actions">
-            <PendingTaskBadge/>
-            <button
-                type="button"
-                class="icon-btn"
-                :title="theme === 'paper' ? '切换到暗色主题' : '切换到暖纸主题'"
-                :aria-label="theme === 'paper' ? '切换到暗色主题' : '切换到暖纸主题'"
-                @click="toggleTheme"
-            >
-              <el-icon :size="16">
-                <Moon v-if="theme === 'paper'"/>
-                <Sunny v-else/>
-              </el-icon>
-            </button>
-            <button
-                v-if="supported"
-                type="button"
-                class="icon-btn"
-                :title="locked ? '退出横屏全屏' : '横屏全屏查看'"
-                :aria-label="locked ? '退出横屏全屏' : '横屏全屏查看'"
-                @click="toggleLandscape"
-            >
-              <el-icon :size="16">
-                <FullScreen/>
-              </el-icon>
-            </button>
-          </div>
-        </header>
-        <main class="app-content">
+
           <ErrorState v-if="routeError" title="页面渲染异常" :message="routeError" @retry="retryRoute"/>
           <router-view v-else v-slot="{Component}">
             <component :is="Component" :search-text="searchText"/>
           </router-view>
-        </main>
-      </TerminalFrame>
+        </div>
+      </div>
+
       <div v-if="centerPanel" class="center-panel">
         <div class="center-panel-bar">
           <span class="center-panel-title">
@@ -205,107 +169,12 @@ function onCenterReviewDone() {
 </template>
 
 <style scoped>
-.app-layout {
+.app-shell {
   display: flex;
+  flex-direction: column;
   height: 100vh;
   overflow: hidden;
-}
-
-.app-header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-lg);
-  height: var(--header-h);
-  padding: 0 var(--space-lg);
-  border-bottom: 1px solid var(--term-border);
-  background: var(--el-bg-color);
-  flex-shrink: 0;
-}
-
-/* 侧栏收起为左上角图标时：主区域占满宽度，header 左侧留出图标位避免面包屑被遮挡 */
-.app-layout:has(.app-sidebar.is-collapsed) .app-header {
-  padding-left: calc(var(--sidebar-w-collapsed) + var(--space-lg));
-}
-
-.header-title {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  min-width: 0;
-  max-width: 280px;
-}
-
-.header-crumbs {
-  font-size: var(--font-base);
-  line-height: 1.2;
-}
-
-.header-crumbs :deep(.el-breadcrumb__inner) {
-  color: var(--el-text-color-secondary);
-  font-weight: 400;
-}
-
-.header-crumbs :deep(.el-breadcrumb__separator) {
-  margin: 0 var(--space-05);
-}
-
-.header-crumbs :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
-  color: var(--el-text-color-primary);
-  font-weight: 600;
-}
-
-.search-wrapper {
-  flex: 1;
-  max-width: 560px;
-  min-width: 240px;
-  margin: 0 auto;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.kbd-hint {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: var(--control-h);
-  padding: 0 var(--space-sm);
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--radius-lg);
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-secondary);
-  font-family: inherit;
-  cursor: pointer;
-  transition: color var(--ease-fast), border-color var(--ease-fast);
-}
-
-.kbd-hint:hover {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-}
-
-.kbd-hint:focus-visible {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: 2px;
-}
-
-.kbd-hint kbd {
-  font-family: var(--font-mono);
-  font-size: var(--font-xs);
-  line-height: 1;
-  padding: 2px 4px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 3px;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-regular);
-}
-
-.header-actions {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
+  background: var(--canvas-default);
 }
 
 .app-main {
@@ -313,9 +182,69 @@ function onCenterReviewDone() {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   min-width: 0;
   overflow: hidden;
-  padding: 0;
+  background: var(--canvas-default);
+}
+
+.app-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* GitHub 内容容器：1280px 居中，窄屏收紧左右留白 */
+.page-container {
+  width: 100%;
+  max-width: calc(var(--page-max-width) + var(--page-pad-x) * 2);
+  margin: 0 auto;
+  padding: var(--space-xl) var(--page-pad-x) var(--space-3xl);
+  box-sizing: border-box;
+}
+
+.page-head {
+  margin-bottom: var(--space-lg);
+  padding-bottom: var(--space-md);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.page-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-05);
+  margin-bottom: var(--space-05);
+  color: var(--el-text-color-secondary);
+  font-size: var(--font-xs);
+}
+
+.crumb-link {
+  color: var(--el-text-color-secondary);
+  text-decoration: none;
+}
+
+.crumb-link:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+}
+
+.crumb-sep {
+  color: var(--el-text-color-placeholder);
+}
+
+.crumb-current {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+
+.page-title {
+  margin: 0;
+  color: var(--el-text-color-primary);
+  font-size: var(--font-xl);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: -0.01em;
 }
 
 .center-panel {
@@ -324,18 +253,18 @@ function onCenterReviewDone() {
   z-index: 10;
   display: flex;
   flex-direction: column;
-  background: var(--el-bg-color);
+  background: var(--canvas-default);
 }
 
 .center-panel-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: var(--header-h);
+  height: 56px;
   padding: 0 var(--space-lg);
-  border-bottom: 1px solid var(--term-border);
-  background: var(--el-bg-color);
-  flex-shrink: 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: var(--canvas-default);
 }
 
 .center-panel-title {
@@ -349,20 +278,26 @@ function onCenterReviewDone() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: var(--header-control-h);
+  height: var(--header-control-h);
   background: transparent;
-  border: 1px solid var(--term-border);
-  color: var(--text-faint);
+  border: 1px solid transparent;
+  color: var(--el-text-color-secondary);
   font-family: inherit;
-  font-size: var(--font-xs);
+  font-size: var(--font-sm);
   cursor: pointer;
   border-radius: var(--radius-md);
+  transition: background var(--ease-fast), color var(--ease-fast);
 }
 
 .center-panel-close:hover {
-  color: var(--accent);
-  border-color: var(--accent-dim);
+  color: var(--el-text-color-primary);
+  background: var(--menu-item-hover);
+}
+
+.center-panel-close:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 .center-panel-body {
@@ -378,42 +313,14 @@ function onCenterReviewDone() {
   padding-right: var(--space-md);
 }
 
-.app-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-lg);
-}
-
-@media (max-width: 960px) {
-  .header-title {
-    max-width: 160px;
-  }
-
-  .header-crumbs {
-    display: none;
-  }
-
-  .search-wrapper {
-    margin: 0;
-  }
-
-  .kbd-hint {
-    display: none;
-  }
-}
-
 @media (max-width: 720px) {
-  .header-title {
-    display: none;
+  .page-container {
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-2xl);
   }
 
-  .app-header {
-    gap: var(--space-sm);
-    padding: 0 var(--space-md);
-  }
-
-  .app-content {
-    padding: var(--space-md);
+  .page-title {
+    font-size: var(--font-lg);
   }
 }
 </style>

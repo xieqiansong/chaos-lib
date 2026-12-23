@@ -32,7 +32,7 @@ let model: MonacoModel | null = null
 let isSelfUpdate = false
 
 function currentEditorTheme() {
-  return theme.value === 'paper' ? 'chaos-paper' : 'chaos-terminal'
+  return theme.value === 'light' ? 'chaos-light' : 'chaos-dark'
 }
 
 function createEditor() {

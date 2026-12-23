@@ -7,12 +7,12 @@
     <link rel="alternate icon" type="image/x-icon" href="/favicon.ico"/>
     <title>Chaos</title>
     <script>
-      // 尽早应用持久化主题，避免首屏闪烁（默认 dark）
+      // 尽早应用持久化主题，避免首屏闪烁（默认 GitHub Light；旧版 paper 迁移到 light）
       try {
         var t = localStorage.getItem('chaos-ui:theme')
-        document.documentElement.classList.add(t === 'paper' ? 'paper' : 'dark')
+        document.documentElement.classList.add(t === 'dark' ? 'dark' : 'light')
       } catch (e) {
-        document.documentElement.classList.add('dark')
+        document.documentElement.classList.add('light')
       }
     </script>
 </head>
