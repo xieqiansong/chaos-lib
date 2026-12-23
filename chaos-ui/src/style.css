@@ -734,3 +734,87 @@ html.dark .el-message-box {
   font-size: var(--font-sm);
   color: var(--fgColor-muted);
 }
+
+/* ===== GitHub 列表条目排版（DataList 行内通用） =====
+   DataList 的 #row 插槽内容通常为「主标题行 + 次要信息行」；
+   这里集中定义排版，页面模板只写 <span class="gh-item-name"> 等语义类。 */
+.gh-item-title-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.gh-item-name {
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--font-base);
+  font-weight: 600;
+  color: var(--fgColor-default);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gh-item-name.is-mono {
+  font-family: var(--font-mono);
+  font-size: var(--font-sm);
+}
+
+.gh-item-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px var(--space-md);
+  min-width: 0;
+  font-size: var(--font-sm);
+  color: var(--fgColor-muted);
+}
+
+.gh-item-meta > span {
+  min-width: 0;
+}
+
+.gh-item-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  color: var(--fgColor-muted);
+  font-size: var(--font-sm);
+}
+
+.gh-item-arrow {
+  color: var(--fgColor-muted);
+  font-size: var(--font-sm);
+}
+
+.gh-item-error {
+  color: var(--fgColor-danger);
+}
+
+.gh-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-05);
+  font-size: var(--font-sm);
+  color: var(--fgColor-muted);
+  white-space: nowrap;
+}
+
+/* 状态圆点：GitHub 用颜色小点 + 文字表达状态，比整块标签更轻 */
+.status-dot {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fgColor-muted);
+}
+
+.status-dot.is-success { background: var(--fgColor-success); }
+.status-dot.is-danger { background: var(--fgColor-danger); }
+.status-dot.is-warning { background: var(--fgColor-attention); }
+.status-dot.is-primary { background: var(--fgColor-accent); }
+.status-dot.is-muted { background: var(--fgColor-muted); }

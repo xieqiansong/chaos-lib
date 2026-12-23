@@ -24,7 +24,8 @@
 
 ## 前端
 
-- 业务页面放 `src/plugins/<name>/`：`api.ts` 独占该资源类型与请求函数（`useRestApi` + `action`），`.vue` 用 `DataTable`，`index.ts` 调 `registerPlugin` 声明路由；新接口一律放插件 `api.ts`（旧聚合 `src/utils/api.ts` 已删除）。应用级页面才加到 `src/router/index.ts` 的 `appRoutes`。
+- 业务页面放 `src/plugins/<name>/`：`api.ts` 独占该资源类型与请求函数（`useRestApi` + `action`），`index.ts` 调 `registerPlugin` 声明路由；新接口一律放插件 `api.ts`（旧聚合 `src/utils/api.ts` 已删除）。应用级页面才加到 `src/router/index.ts` 的 `appRoutes`。
+- 展示组件二选一：宽表 / 密集数据用 `DataTable`；数据量不大、字段适合「主标题行 + 次要信息行」的 GitHub 条目列表用 `DataList`（确定搜索/排序的 `columns`、行内容放 `#row` 插槽、行尾扩展动作放 `#actions`，共用 `useDataTable` / `useDataTableCrud` / `DataFormDialog`；行内排版用全局 `.gh-item-*` 类）。
 - 请求走 `src/utils/request.ts`；提示 / 确认 / 输入弹窗走 `src/utils/message.ts`，页面不直接 import `ElMessage` / `ElMessageBox`。
 - 写操作走 `useCrudAction().run(task, opts)`，不重写 try/catch + toast + refresh。
 - 资源名后端 snake_case、前端 camelCase；时间列 `value-format="YYYY-MM-DDTHH:mm:ssZ"`。

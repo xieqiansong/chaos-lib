@@ -52,8 +52,8 @@ export interface DataTableApiParams {
 }
 
 /** 服务端模式：响应约定 */
-export interface DataTableApiResult {
-  rows: unknown[]
+export interface DataTableApiResult<T = unknown> {
+  rows: T[]
   total: number
 }
 

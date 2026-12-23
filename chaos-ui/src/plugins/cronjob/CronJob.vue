@@ -7,7 +7,7 @@ import {showSuccess, showError, showWarning} from '@/utils/message'
 import {resolveErrorMessage} from '@/api/error'
 import {format as formatDate, formatDistanceToNowStrict, parseISO} from 'date-fns'
 import {zhCN} from 'date-fns/locale'
-import DataTable from '@/components/DataTable.vue'
+import DataList from '@/components/DataList.vue'
 import type {CrudAction, DataTableColumn, FormField} from '@/components/dataTable/types'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {cronJobApi, type BuiltinTask, type CronJob, type CronJobRun} from './api'
@@ -30,14 +30,10 @@ const statusMap: Record<string, { text: string; type: TagType }> = {
 
 const {run} = useCrudAction()
 
+// 列表不渲染表头/列，这里只保留搜索需要的字段配置
 const columns: DataTableColumn[] = [
-  {field: 'Name', title: '名称', minWidth: 280, searchable: true},
-  {field: 'CronExpr', title: 'Cron', width: 150, searchable: true, search: {placeholder: '如 */5 * * * *'}},
-  {field: 'Enabled', title: '启用', width: 80, type: 'switch'},
-  {field: 'LastStatus', title: '上次结果', width: 150},
-  {field: 'NextRun', title: '下次执行', width: 170, type: 'datetime'},
-  // 显式声明操作列：内置「编辑/删除」+ #actions 插槽的「运行/历史」
-  {field: '__actions', title: '', width: 190, type: 'actions', fixed: 'right'},
+  {field: 'Name', title: '名称', searchable: true, search: {placeholder: '搜索任务名称'}},
+  {field: 'CronExpr', title: 'Cron', searchable: true, search: {placeholder: '如 */5 * * * *'}},
 ]
 
 // 表单字段配置（与 columns 对应，驱动 DataTable 内置的 DataFormDialog）
@@ -65,11 +61,32 @@ const fields: FormField[] = [
 // 保留「新建 / 编辑 / 删除 + 运行 / 历史」；不单设「查看」，编辑弹窗已覆盖全部字段。
 const enabledActions: CrudAction[] = ['create', 'edit', 'delete']
 
-const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
+interface DataListRef {
+  refresh: () => void
+  onSwitchChange: (row: unknown, field: string, next: boolean) => Promise<void>
+}
 
-// 启停：交给 cronJobApi 的自定义 setStatus（DataTable 负责刷新与提示）
+const tableRef = ref<DataListRef | null>(null)
+
+// 启停：交给 cronJobApi 的自定义 setStatus（DataList 负责刷新与提示）
 function onEnabledChange(row: CronJob, next: boolean) {
   return cronJobApi.setStatus(row.ID, next)
+}
+
+// 行内开关：复用 DataList 内置的开关动作控制器（switchHandler / 提示 / 刷新统一收口）
+function onEnabledSwitch(row: CronJob, next: boolean) {
+  return tableRef.value?.onSwitchChange(row, 'Enabled', next)
+}
+
+// 上次结果：GitHub 风格小圆点 + 文字
+function lastStatusText(status: string): string {
+  return statusMap[status ?? '']?.text || status || '未运行'
+}
+function lastStatusDot(status: string): string {
+  const type = statusMap[status ?? '']?.type
+  if (type === 'success') return 'is-success'
+  if (type === 'danger') return 'is-danger'
+  return 'is-muted'
 }
 
 // 立即执行一次（标准 CRUD 之外的动作）：走 useCrudAction，失败提示与刷新统一收敛
@@ -239,53 +256,46 @@ function actionSummary(row: CronJob): string {
       </div>
     </div>
 
-    <DataTable
+    <DataList
         ref="tableRef"
         :columns="columns"
         :api="cronJobApi"
         :fields="fields"
         title="定时任务"
         row-key="ID"
-        table-variant="boxed"
         :switch-handler="onEnabledChange"
         :enabled-actions="enabledActions"
     >
-
-      <template #Name="{ row }">
-        <div class="cj-name">
-          <div class="cj-name-line">
-            <span class="cj-name-text">{{ row.Name }}</span>
-            <el-tag size="small" :type="actionTypeMap[row.ActionType]?.type || 'info'" effect="plain">
-              {{ actionTypeMap[row.ActionType]?.text || row.ActionType }}
-            </el-tag>
-          </div>
-          <span class="cj-config" :title="actionSummary(row)">{{ actionSummary(row) }}</span>
-        </div>
-      </template>
-
-      <template #CronExpr="{ row }">
-        <span class="font-mono">{{ row.CronExpr }}</span>
-      </template>
-
-      <template #LastStatus="{ row }">
-        <div class="cj-status">
-          <el-tag size="small" :type="statusMap[row.LastStatus ?? '']?.type || 'info'">
-            {{ statusMap[row.LastStatus ?? '']?.text || row.LastStatus }}
+      <template #row="{ row }">
+        <div class="gh-item-title-line">
+          <span class="gh-item-name">{{ row.Name }}</span>
+          <el-tag size="small" :type="actionTypeMap[row.ActionType]?.type || 'info'" effect="plain">
+            {{ actionTypeMap[row.ActionType]?.text || row.ActionType }}
           </el-tag>
-          <span v-if="row.LastRunAt" class="text-secondary text-xs">{{ relativeTime(row.LastRunAt) }}</span>
+          <span class="gh-status">
+            <span class="status-dot" :class="lastStatusDot(row.LastStatus)"></span>
+            {{ lastStatusText(row.LastStatus) }}
+          </span>
         </div>
-      </template>
-
-      <template #NextRun="{ row }">
-        <span v-if="!row.Enabled" class="text-secondary">已停用</span>
-        <span v-else>{{ fmtTime(row.NextRun) }}</span>
+        <div class="gh-item-meta">
+          <span class="cj-cron font-mono">{{ row.CronExpr }}</span>
+          <span class="cj-config" :title="actionSummary(row)">{{ actionSummary(row) }}</span>
+          <span v-if="row.LastRunAt" :title="fmtTime(row.LastRunAt)">上次 {{ relativeTime(row.LastRunAt) }}</span>
+          <span v-if="!row.Enabled">已停用</span>
+          <span v-else :title="fmtTime(row.NextRun)">下次 {{ fmtTime(row.NextRun) }}</span>
+        </div>
       </template>
 
       <template #actions="{ row }">
+        <el-switch
+            :model-value="row.Enabled"
+            size="small"
+            @update:model-value="(v: boolean) => onEnabledSwitch(row, v)"
+        />
         <el-button size="small" type="primary" text @click="runJob(row)">运行</el-button>
         <el-button size="small" text @click="openHistory(row)">历史</el-button>
       </template>
-    </DataTable>
+    </DataList>
 
     <section class="builtin-tasks">
       <div class="section-head">
@@ -382,42 +392,24 @@ function actionSummary(row: CronJob): string {
   color: var(--el-color-danger);
 }
 
-.cj-name {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.cj-name-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-width: 0;
-}
-
-.cj-name-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
+.cj-cron {
+  padding: 0 6px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-sm);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-default);
+  font-size: var(--font-xs);
+  line-height: 18px;
 }
 
 .cj-config {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 520px;
+  max-width: 460px;
   font-family: var(--font-mono);
   font-size: var(--font-xs);
-  color: var(--el-text-color-secondary);
-}
-
-.cj-status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  white-space: nowrap;
 }
 
 .run-output {

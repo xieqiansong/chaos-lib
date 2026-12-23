@@ -1,19 +1,17 @@
 <script setup lang="ts">
-// SSH 连接管理界面：配置驱动表格 + 内置 CRUD（参考 StandardData 基线）。
-// 仅声明 columns 与 fields，凭据字段经 showIf 按认证方式切换；测试连接经 #actions 槽自定义。
+// SSH 连接管理界面（GitHub 条目列表）：保存 SSH 主机与凭据（密码或私钥），供端口转发规则复用。
+// 仅声明搜索列 columns 与表单 fields，凭据字段经 showIf 按认证方式切换；测试连接经 #actions 槽自定义。
 import {showSuccess, showError} from '@/utils/message'
 import {resolveErrorMessage} from '@/api/error'
-import DataTable from '@/components/DataTable.vue'
+import DataList from '@/components/DataList.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
 import {sshConnApi, type SshConnection} from './api'
 
+// 列表不渲染表头/列，这里只保留搜索需要的字段配置
 const columns: DataTableColumn[] = [
-  {field: 'Name', title: '名称', minWidth: 140, searchable: true},
-  {field: 'Host', title: '主机', minWidth: 180, searchable: true,
-    formatter: (row: SshConnection) => `${row.Username}@${row.Host}:${row.Port}`},
-  {field: 'AuthType', title: '认证方式', width: 100,
-    formatter: (row: SshConnection) => (row.AuthType === 'key' ? '私钥' : '密码')},
-  {field: 'Remark', title: '备注', minWidth: 140, searchable: true},
+  {field: 'Name', title: '名称', searchable: true, search: {placeholder: '搜索连接名称'}},
+  {field: 'Host', title: '主机', searchable: true, search: {placeholder: '搜索主机地址'}},
+  {field: 'Remark', title: '备注', searchable: true, search: {placeholder: '搜索备注'}},
 ]
 
 const fields: FormField[] = [
@@ -46,16 +44,36 @@ async function testConn(row: SshConnection) {
 
 <template>
   <div>
-    <DataTable
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">SSH 连接</h1>
+        <p class="page-subtitle">保存 SSH 主机与凭据（密码或私钥），供端口转发规则复用</p>
+      </div>
+    </div>
+
+    <DataList
         :columns="columns"
         :api="sshConnApi"
         :fields="fields"
         title="SSH 连接"
         row-key="ID"
     >
-      <template #actions="{row}">
+      <template #row="{ row }">
+        <div class="gh-item-title-line">
+          <span class="gh-item-name">{{ row.Name }}</span>
+          <el-tag size="small" effect="plain" type="info">
+            {{ row.AuthType === 'key' ? '私钥认证' : '密码认证' }}
+          </el-tag>
+        </div>
+        <div class="gh-item-meta">
+          <span class="font-mono">{{ row.Username }}@{{ row.Host }}:{{ row.Port }}</span>
+          <span v-if="row.Remark" class="gh-item-desc">备注：{{ row.Remark }}</span>
+        </div>
+      </template>
+
+      <template #actions="{ row }">
         <el-button size="small" text @click="testConn(row)">测试</el-button>
       </template>
-    </DataTable>
+    </DataList>
   </div>
 </template>

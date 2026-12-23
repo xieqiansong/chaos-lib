@@ -33,16 +33,10 @@ const lastReviewFilters: {value: number; label: string}[] = [
     {value: 90, label: '3个月前'},
 ]
 
-// 列定义：仅声明展示列，操作列交由 #actions 插槽；不启用标准 CRUD。
+// 列表不渲染表头/列，这里只保留搜索与排序需要的字段配置；其余展示在 PendingTask.vue 的 #row 插槽
 const columns: DataTableColumn[] = [
-    {field: 'PlanType', title: '类型', width: 90},
-    {field: 'PlanName', title: '任务名称', minWidth: 200, searchable: true, search: {placeholder: '请输入任务名称'}},
-    {field: 'ContentSize', title: '字数', width: 80},
-    {field: 'FsrsReps', title: '复习次数', width: 90},
-    {field: 'Status', title: '状态', width: 90},
-    {field: 'FsrsLastReview', title: '上次复习', width: 140},
-    {field: 'StartedAt', title: '开始时间', width: 140, sortable: true},
-    {field: '__actions', title: '操作', width: 240, type: 'actions', fixed: 'right'},
+    {field: 'PlanName', title: '任务名称', searchable: true, search: {placeholder: '请输入任务名称'}},
+    {field: 'StartedAt', title: '开始时间', sortable: true},
 ]
 
 const postponePresets = [1, 3, 7]
@@ -94,7 +88,7 @@ export function usePendingTask() {
     }
 
     // DataTable 取数：把分页 + 本页自定义 early/planId + 排序拼成 query，对齐后端 GetPendingTasks。
-    async function fetchPending(params: DataTableApiParams): Promise<DataTableApiResult> {
+    async function fetchPending(params: DataTableApiParams): Promise<DataTableApiResult<PendingTask>> {
         const query = buildPendingQuery(params, {
             earlyMode: earlyMode.value,
             filterPlanId: filterPlanId.value,
@@ -109,7 +103,7 @@ export function usePendingTask() {
     }
 
     // 逾期行高亮：StartedAt 已到即标记（与原 cellStyle 行为一致，整行背景提示）
-    function rowClassName({row}: {row: PendingTask}): string {
+    function rowClassName(row: PendingTask): string {
         if (row.StartedAt && Date.now() > parseISO(row.StartedAt).getTime()) {
             return 'pending-overdue-row'
         }

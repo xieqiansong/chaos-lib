@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 待办任务页：只保留模板与 DataTable 插槽，状态与动作收敛在 usePendingTask（./usePendingTask.ts）。
+// 待办任务页：只保留模板与 DataList 插槽，状态与动作收敛在 usePendingTask（./usePendingTask.ts）。
 import {CircleClose} from '@element-plus/icons-vue'
-import DataTable from '@/components/DataTable.vue'
+import DataList from '@/components/DataList.vue'
 import RatingDialog from '@/components/RatingDialog.vue'
 import {PLAN_TYPE_MAP} from '@/constants'
 import {usePendingTask} from './usePendingTask'
@@ -22,7 +22,7 @@ defineExpose({refresh: reload})
 
 <template>
   <div class="pending-tasks-wrapper">
-    <DataTable
+    <DataList
         ref="dataTableRef"
         :columns="columns"
         :api="fetchPending"
@@ -100,40 +100,25 @@ defineExpose({refresh: reload})
         <span v-if="selectedTasks.length" class="selected-count">已选 {{ selectedTasks.length }} 项</span>
       </template>
 
-      <!-- 类型：标签 -->
-      <template #PlanType="{ row }">
-        <el-tag size="small" :type="PLAN_TYPE_MAP[row.PlanType]?.type || 'info'">
-          {{ PLAN_TYPE_MAP[row.PlanType]?.text || row.PlanType }}
-        </el-tag>
-      </template>
-
-      <!-- 字数 -->
-      <template #ContentSize="{ row }">
-        <span v-if="row.ContentSize > 0">{{ row.ContentSize.toLocaleString() }}</span>
-        <span v-else class="text-secondary">-</span>
-      </template>
-
-      <!-- 复习次数 -->
-      <template #FsrsReps="{ row }">
-        <span v-if="row.PlanType === 'interval'">{{ row.FsrsReps }}</span>
-        <span v-else class="text-secondary">-</span>
-      </template>
-
-      <!-- 状态 -->
-      <template #Status="{ row }">
-        <el-tag v-if="row.IsOverdue" size="small" type="danger">已逾期</el-tag>
-        <el-tag v-else size="small" type="primary">待处理</el-tag>
-      </template>
-
-      <!-- 上次复习时间 -->
-      <template #FsrsLastReview="{ row }">
-        <span v-if="row.FsrsLastReview" class="fsrs-review-time">{{ formatTime(row.FsrsLastReview) }}</span>
-        <span v-else class="text-secondary">-</span>
-      </template>
-
-      <!-- 开始时间 -->
-      <template #StartedAt="{ row }">
-        {{ formatTime(row.StartedAt) }}
+      <!-- 任务条目：主行（状态点 + 任务名称 + 类型标签 + 逾期/待处理），次行（开始时间 / 字数 / 复习信息） -->
+      <template #row="{ row }">
+        <div class="gh-item-title-line">
+          <span class="status-dot" :class="row.IsOverdue ? 'is-danger' : 'is-primary'"></span>
+          <span class="gh-item-name">{{ row.PlanName }}</span>
+          <el-tag size="small" :type="PLAN_TYPE_MAP[row.PlanType]?.type || 'info'" effect="plain">
+            {{ PLAN_TYPE_MAP[row.PlanType]?.text || row.PlanType }}
+          </el-tag>
+          <span class="gh-status">{{ row.IsOverdue ? '已逾期' : '待处理' }}</span>
+        </div>
+        <div class="gh-item-meta">
+          <span>开始 {{ formatTime(row.StartedAt) }}</span>
+          <span v-if="row.ContentSize > 0">字数 {{ row.ContentSize.toLocaleString() }}</span>
+          <template v-if="row.PlanType === 'interval'">
+            <span>复习 {{ row.FsrsReps }} 次</span>
+            <span v-if="row.FsrsLastReview">上次复习 {{ formatTime(row.FsrsLastReview) }}</span>
+            <span v-else>未复习</span>
+          </template>
+        </div>
       </template>
 
       <!-- 行内操作 -->
@@ -147,7 +132,7 @@ defineExpose({refresh: reload})
           <el-button size="small" type="success" text @click="completeTask(row)">完成</el-button>
         </div>
       </template>
-    </DataTable>
+    </DataList>
 
     <RatingDialog
         v-model="showRatingDialog"
@@ -192,10 +177,6 @@ defineExpose({refresh: reload})
   height: 100%;
 }
 
-.fsrs-review-time {
-  font-variant-numeric: tabular-nums;
-}
-
 .plan-filter {
   width: 224px;
   margin-left: var(--space-sm);
@@ -233,10 +214,13 @@ defineExpose({refresh: reload})
 </style>
 
 <style>
-/* 逾期行高亮（跨 scoped，因 el-table 行 class 生成在组件根外）。
-   通过覆盖 el-table 的行背景变量实现，随 light / dark 主题自适应，无需 !important。 */
-.el-table .pending-overdue-row {
-  --el-table-tr-bg-color: color-mix(in srgb, var(--el-color-danger) 12%, var(--el-table-bg-color));
-  --el-table-row-hover-bg-color: color-mix(in srgb, var(--el-color-danger) 20%, var(--el-table-bg-color));
+/* 逾期条目高亮（DataList 行自带 datalist-row 类）。
+   通过浅红底色提示逾期，随 light / dark 主题自适应。 */
+.datalist-row.pending-overdue-row {
+  background: color-mix(in srgb, var(--fgColor-danger) 10%, var(--bgColor-default));
+}
+
+.datalist-row.pending-overdue-row:hover {
+  background: color-mix(in srgb, var(--fgColor-danger) 16%, var(--bgColor-default));
 }
 </style>

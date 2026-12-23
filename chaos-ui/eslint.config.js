@@ -12,6 +12,8 @@ export default tseslint.config(
             'node_modules/**',
             'public/assets/monaco/**',
             'coverage/**',
+            '.scratch/**',
+            '.temp/**',
         ],
     },
     js.configs.recommended,
