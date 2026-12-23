@@ -686,3 +686,51 @@ html.dark .el-message-box {
 
 /* ===== 边框 ===== */
 .border-light { border: 1px solid var(--el-border-color-lighter); }
+
+/* ===== GitHub 风格页面头（重构页面统一使用） =====
+   左侧「标题 + 灰色副标题」，右侧工具区；替代散落的 section-toolbar 堆叠。 */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
+.page-title {
+  margin: 0;
+  font-size: var(--font-xl);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  color: var(--fgColor-default);
+}
+
+.page-subtitle {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-sm);
+  color: var(--fgColor-muted);
+}
+
+/* 区块头（内置任务等次级区块）：与 page-head 同结构但更小 */
+.section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+
+.section-head .section-title {
+  font-size: var(--font-md);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  margin: 0;
+  color: var(--fgColor-default);
+  white-space: nowrap;
+}
+
+.section-head .section-subtitle {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--font-sm);
+  color: var(--fgColor-muted);
+}

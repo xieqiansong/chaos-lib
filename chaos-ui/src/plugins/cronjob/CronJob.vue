@@ -1,18 +1,14 @@
 <script setup lang="ts">
-// 定时任务界面：参考标准数据，由通用 DataTable（内置查看/编辑/删除 + 弹窗）驱动完整 CRUD。
-// 仅声明 columns 与 fields 两份配置即可，无需任何增删改查样板。
-//
-// 本资源相对标准基线有四个「自定义」点（均属扩展能力，不污染基线）：
-//   1. 启停有副作用（挂载 / 摘除 cron 调度），走自定义 /:id/status 接口，由 switch-handler 注入。
-//   2. 「运行 / 历史」是标准 CRUD 之外的动作，经 #actions 插槽追加到操作列。
-//   3. 下次执行时间（NextRun）由后端按 cron 表达式实时计算，不落库 —— 前端只负责渲染。
-//   4. 工具栏的 cron 表达式校验沿用自定义 /preview 接口，避免填错表达式却要到点才发现。
+// 定时任务界面（GitHub 风格重构）：
+// 页面头承载「Cron 表达式校验器」；任务表精简列（名称 / Cron / 动作 / 启用 / 上次结果 / 下次执行）；
+// 内置任务由表格改为响应式卡片网格；运行历史由居中弹窗改为右侧抽屉，避免遮挡任务表。
 import {onMounted, onUnmounted, ref, watch} from 'vue'
 import {showSuccess, showError, showWarning} from '@/utils/message'
 import {resolveErrorMessage} from '@/api/error'
-import {format as formatDate, parseISO} from 'date-fns'
+import {format as formatDate, formatDistanceToNowStrict, parseISO} from 'date-fns'
+import {zhCN} from 'date-fns/locale'
 import DataTable from '@/components/DataTable.vue'
-import type {DataTableColumn, FormField} from '@/components/dataTable/types'
+import type {CrudAction, DataTableColumn, FormField} from '@/components/dataTable/types'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {cronJobApi, type BuiltinTask, type CronJob, type CronJobRun} from './api'
 
@@ -35,20 +31,13 @@ const statusMap: Record<string, { text: string; type: TagType }> = {
 const {run} = useCrudAction()
 
 const columns: DataTableColumn[] = [
-  {field: 'Name', title: '名称', minWidth: 150, searchable: true},
+  {field: 'Name', title: '名称', minWidth: 280, searchable: true},
   {field: 'CronExpr', title: 'Cron', width: 150, searchable: true, search: {placeholder: '如 */5 * * * *'}},
-  {
-    field: 'ActionType', title: '动作', width: 80, searchable: true,
-    search: {type: 'select', options: [{label: 'HTTP', value: 'http'}, {label: '命令', value: 'shell'}]},
-  },
-  {field: 'ActionConfig', title: '动作配置', minWidth: 200},
   {field: 'Enabled', title: '启用', width: 80, type: 'switch'},
-  {field: 'TimeoutSec', title: '超时(秒)', width: 90, align: 'right'},
-  {field: 'LastStatus', title: '上次结果', width: 100},
-  {field: 'LastRunAt', title: '上次执行', width: 170, type: 'datetime'},
+  {field: 'LastStatus', title: '上次结果', width: 150},
   {field: 'NextRun', title: '下次执行', width: 170, type: 'datetime'},
-  // 显式声明操作列以放宽宽度：内置「查看/编辑/删除」+ #actions 插槽的「运行/历史」
-  {field: '__actions', title: '操作', width: 230, type: 'actions', fixed: 'right'},
+  // 显式声明操作列：内置「编辑/删除」+ #actions 插槽的「运行/历史」
+  {field: '__actions', title: '', width: 190, type: 'actions', fixed: 'right'},
 ]
 
 // 表单字段配置（与 columns 对应，驱动 DataTable 内置的 DataFormDialog）
@@ -73,6 +62,9 @@ const fields: FormField[] = [
   {field: 'Enabled', title: '启用', type: 'switch', span: 8, defaultValue: true},
 ]
 
+// 保留「新建 / 编辑 / 删除 + 运行 / 历史」；不单设「查看」，编辑弹窗已覆盖全部字段。
+const enabledActions: CrudAction[] = ['create', 'edit', 'delete']
+
 const tableRef = ref<InstanceType<typeof DataTable> | null>(null)
 
 // 启停：交给 cronJobApi 的自定义 setStatus（DataTable 负责刷新与提示）
@@ -92,7 +84,7 @@ function runJob(row: CronJob) {
   })
 }
 
-// 运行历史（标准 CRUD 之外的只读弹窗）
+// 运行历史（标准 CRUD 之外的只读抽屉）
 const showHistory = ref(false)
 const historyJobName = ref('')
 const runs = ref<CronJobRun[]>([])
@@ -113,11 +105,12 @@ async function openHistory(row: CronJob) {
   }
 }
 
-// cron 表达式校验（工具栏）：输入后防抖调用 /preview
+// cron 表达式校验（页面头）：输入后防抖调用 /preview
 const previewExpr = ref('')
 const previewValid = ref<boolean | null>(null)
 const previewError = ref('')
 const previewRuns = ref<string[]>([])
+const previewLoading = ref(false)
 let previewTimer: ReturnType<typeof setTimeout> | null = null
 
 async function runPreview() {
@@ -128,6 +121,7 @@ async function runPreview() {
     previewRuns.value = []
     return
   }
+  previewLoading.value = true
   try {
     const res = await cronJobApi.preview(expr, 5)
     previewValid.value = !!res?.valid
@@ -137,6 +131,8 @@ async function runPreview() {
     previewValid.value = false
     previewError.value = resolveErrorMessage(e, '校验失败')
     previewRuns.value = []
+  } finally {
+    previewLoading.value = false
   }
 }
 
@@ -154,6 +150,21 @@ function fmtTime(s: string | null): string {
   const d = parseISO(s)
   if (isNaN(d.getTime())) return s
   return formatDate(d, 'yyyy-MM-dd HH:mm:ss')
+}
+
+// 相对时间（GitHub 风格）：卡片上显示「3 分钟前 / 15 秒后」，完整时间放 title
+function relativeTime(s: string | null): string {
+  if (!s) return '—'
+  const d = parseISO(s)
+  if (isNaN(d.getTime())) return s
+  return formatDistanceToNowStrict(d, {addSuffix: true, locale: zhCN})
+}
+
+function fmtClock(s: string | null): string {
+  if (!s) return '—'
+  const d = parseISO(s)
+  if (isNaN(d.getTime())) return s
+  return formatDate(d, 'HH:mm:ss')
 }
 
 function duration(start: string, end: string | null): string {
@@ -202,6 +213,32 @@ function actionSummary(row: CronJob): string {
 
 <template>
   <div class="cronjob-view">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">定时任务</h1>
+        <p class="page-subtitle">周期性 HTTP 请求或命令，可手动运行并查看历史</p>
+      </div>
+      <div class="cron-check">
+        <el-input
+            v-model="previewExpr"
+            placeholder="校验 Cron 表达式，如 */5 * * * * *"
+            style="width: 240px"
+            size="small"
+            clearable
+        />
+        <el-button size="small" :loading="previewLoading" @click="runPreview">校验</el-button>
+        <div v-if="previewExpr" class="cron-preview" :class="{ invalid: previewValid === false }">
+          <template v-if="previewValid === false">
+            <span class="cron-preview-error">{{ previewError || '表达式无效' }}</span>
+          </template>
+          <template v-else-if="previewValid">
+            <span class="cron-preview-label">未来触发</span>
+            <span v-for="t in previewRuns" :key="t" class="cron-preview-time">{{ t }}</span>
+          </template>
+        </div>
+      </div>
+    </div>
+
     <DataTable
         ref="tableRef"
         :columns="columns"
@@ -211,22 +248,32 @@ function actionSummary(row: CronJob): string {
         row-key="ID"
         table-variant="boxed"
         :switch-handler="onEnabledChange"
+        :enabled-actions="enabledActions"
     >
 
-      <template #ActionType="{ row }">
-        <el-tag size="small" :type="actionTypeMap[row.ActionType]?.type || 'info'">
-          {{ actionTypeMap[row.ActionType]?.text || row.ActionType }}
-        </el-tag>
+      <template #Name="{ row }">
+        <div class="cj-name">
+          <div class="cj-name-line">
+            <span class="cj-name-text">{{ row.Name }}</span>
+            <el-tag size="small" :type="actionTypeMap[row.ActionType]?.type || 'info'" effect="plain">
+              {{ actionTypeMap[row.ActionType]?.text || row.ActionType }}
+            </el-tag>
+          </div>
+          <span class="cj-config" :title="actionSummary(row)">{{ actionSummary(row) }}</span>
+        </div>
       </template>
 
-      <template #ActionConfig="{ row }">
-        <span class="text-secondary text-xs break-all">{{ actionSummary(row) }}</span>
+      <template #CronExpr="{ row }">
+        <span class="font-mono">{{ row.CronExpr }}</span>
       </template>
 
       <template #LastStatus="{ row }">
-        <el-tag size="small" :type="statusMap[row.LastStatus ?? '']?.type || 'info'">
-          {{ statusMap[row.LastStatus ?? '']?.text || row.LastStatus }}
-        </el-tag>
+        <div class="cj-status">
+          <el-tag size="small" :type="statusMap[row.LastStatus ?? '']?.type || 'info'">
+            {{ statusMap[row.LastStatus ?? '']?.text || row.LastStatus }}
+          </el-tag>
+          <span v-if="row.LastRunAt" class="text-secondary text-xs">{{ relativeTime(row.LastRunAt) }}</span>
+        </div>
       </template>
 
       <template #NextRun="{ row }">
@@ -240,46 +287,42 @@ function actionSummary(row: CronJob): string {
       </template>
     </DataTable>
 
-    <div class="builtin-tasks">
-      <div class="builtin-head">
+    <section class="builtin-tasks">
+      <div class="section-head">
         <div>
-          <span class="builtin-title">内置任务</span>
-          <span class="text-secondary text-xs">由插件在代码中声明，只读</span>
+          <h2 class="section-title">内置任务</h2>
+          <p class="section-subtitle">随代码发布，只读</p>
         </div>
         <el-button size="small" text :loading="builtinLoading" @click="loadBuiltin">刷新</el-button>
       </div>
-      <el-table :data="builtinTasks" v-loading="builtinLoading" border stripe size="small">
-        <el-table-column prop="Name" label="名称" min-width="160"/>
-        <el-table-column prop="Cron" label="Cron" width="150"/>
-        <el-table-column label="上次执行" width="170">
-          <template #default="{ row }">{{ fmtTime(row.LastRunAt) }}</template>
-        </el-table-column>
-        <el-table-column label="耗时" width="90">
-          <template #default="{ row }">{{ fmtDurationMs(row.LastDurationMs) }}</template>
-        </el-table-column>
-        <el-table-column label="上次结果" width="100">
-          <template #default="{ row }">
-            <el-tag v-if="row.Running" size="small" type="warning">运行中</el-tag>
-            <el-tooltip v-else-if="row.LastStatus === 'failed'" :content="row.LastError" placement="top">
-              <el-tag size="small" type="danger">失败</el-tag>
-            </el-tooltip>
-            <el-tag v-else size="small" :type="statusMap[row.LastStatus]?.type || 'info'">
-              {{ statusMap[row.LastStatus]?.text || '—' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="下次执行" width="170">
-          <template #default="{ row }">{{ fmtTime(row.NextRun) }}</template>
-        </el-table-column>
-      </el-table>
-      <div class="builtin-hint text-secondary text-xs">
-        内置任务随代码发布；未启用时仍按计划触发但内部直接跳过，执行失败只记录状态，不影响其它任务。
-      </div>
-    </div>
 
-    <el-dialog v-model="showHistory" :title="`运行历史 — ${historyJobName}`" width="736px">
-      <el-table :data="runs" v-loading="runsLoading" border stripe size="small" max-height="50vh">
-        <el-table-column label="开始时间" width="170">
+      <div v-loading="builtinLoading" class="builtin-list">
+        <article v-for="t in builtinTasks" :key="t.Name" class="builtin-card">
+          <div class="builtin-card-head">
+            <span class="builtin-name">{{ t.Name }}</span>
+            <el-tag v-if="t.Running" size="small" type="warning">运行中</el-tag>
+            <el-tag v-else-if="t.LastStatus === 'failed'" size="small" type="danger">失败</el-tag>
+            <el-tag v-else size="small" type="success">正常</el-tag>
+          </div>
+          <div class="builtin-card-meta">
+            <span class="builtin-cron font-mono">{{ t.Cron }}</span>
+            <span :title="fmtTime(t.LastRunAt)">上次 {{ relativeTime(t.LastRunAt) }}</span>
+            <span>耗时 {{ fmtDurationMs(t.LastDurationMs) }}</span>
+            <span class="text-secondary" :title="fmtTime(t.NextRun)">下次 {{ fmtClock(t.NextRun) }}</span>
+          </div>
+          <div v-if="t.LastStatus === 'failed' && t.LastError" class="builtin-error">{{ t.LastError }}</div>
+        </article>
+        <div v-if="!builtinLoading && !builtinTasks.length" class="tree-empty">暂无内置任务</div>
+      </div>
+
+      <p class="builtin-hint text-secondary text-xs">
+        内置任务随代码发布；未启用时仍按计划触发但内部直接跳过，执行失败只记录状态，不影响其它任务。
+      </p>
+    </section>
+
+    <el-drawer v-model="showHistory" :title="`运行历史 — ${historyJobName}`" size="640px" direction="rtl">
+      <el-table :data="runs" v-loading="runsLoading" size="small">
+        <el-table-column label="时间" width="170">
           <template #default="{ row }">{{ fmtTime(row.StartedAt) }}</template>
         </el-table-column>
         <el-table-column label="耗时" width="90">
@@ -296,20 +339,85 @@ function actionSummary(row: CronJob): string {
           </template>
         </el-table-column>
       </el-table>
-    </el-dialog>
+    </el-drawer>
   </div>
 </template>
 
 <style scoped>
+.cronjob-view :deep(.compact-empty) {
+  min-height: 88px;
+  padding: var(--space-md);
+}
+
 .cron-check {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
+  max-width: 480px;
 }
 
-.cron-check .el-input {
-  width: 256px;
+.cron-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: var(--space-xs);
+}
+
+.cron-preview-label {
+  font-size: var(--font-xs);
+  color: var(--el-text-color-secondary);
+}
+
+.cron-preview-time {
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+  color: var(--el-text-color-regular);
+}
+
+.cron-preview-error {
+  font-size: var(--font-xs);
+  color: var(--el-color-danger);
+}
+
+.cj-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cj-name-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.cj-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.cj-config {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 520px;
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+  color: var(--el-text-color-secondary);
+}
+
+.cj-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  white-space: nowrap;
 }
 
 .run-output {
@@ -325,22 +433,68 @@ function actionSummary(row: CronJob): string {
 }
 
 .builtin-tasks {
-  margin-top: var(--space-lg);
+  margin-top: var(--space-xl);
 }
 
-.builtin-head {
+.builtin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-md);
+}
+
+.builtin-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-lg);
+  background: var(--el-bg-color);
+  padding: var(--space-md);
+}
+
+.builtin-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-sm);
   margin-bottom: var(--space-sm);
 }
 
-.builtin-title {
+.builtin-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
-  margin-right: var(--space-sm);
+  font-size: var(--font-base);
+  color: var(--el-text-color-primary);
+}
+
+.builtin-cron {
+  padding: 0 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-sm);
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+}
+
+.builtin-card-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex-wrap: wrap;
+  font-size: var(--font-xs);
+  color: var(--el-text-color-secondary);
+}
+
+.builtin-error {
+  margin-top: var(--space-sm);
+  font-size: var(--font-xs);
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  word-break: break-all;
 }
 
 .builtin-hint {
-  margin-top: var(--space-xs);
+  margin-top: var(--space-md);
 }
 </style>

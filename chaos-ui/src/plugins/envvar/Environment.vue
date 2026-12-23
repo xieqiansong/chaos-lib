@@ -1,5 +1,7 @@
 <script setup lang="ts">
-// 环境变量页：模板绑定与布局；状态与动作收敛在 useEnvVars（./useEnvVars.ts）。
+// 环境变量页（GitHub 风格重构）：模板绑定与布局；状态与动作收敛在 useEnvVars（./useEnvVars.ts）。
+// 左右两栏改为「系统变量 / 用户变量」并列；变量行改为键名等宽 + 值省略号，点击选中、双击编辑，
+// 展开子项保留（数组型变量）；次要操作仅在 hover 出现，减少视觉噪音。
 import {Rank, Close} from '@element-plus/icons-vue'
 import {useEnvVars} from './useEnvVars'
 
@@ -16,16 +18,16 @@ const {
 } = useEnvVars({searchText: () => props.searchText})
 </script>
 
-
 <template>
   <div class="env-view">
-    <div class="section-toolbar">
-      <span v-if="data" class="text-secondary text-xs">
-        本机 · {{ data.Meta?.Hostname || '本机' }}
-      </span>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">环境变量</h1>
+        <p class="page-subtitle">本机 · {{ data?.Meta?.Hostname || '本机' }}</p>
+      </div>
       <div class="section-actions">
-        <el-button size="small" @click="fetchEnv" :loading="loading" plain>刷新</el-button>
-        <el-button size="small" @click="syncEnv" :loading="loading">同步到快照</el-button>
+        <el-button size="small" :loading="loading" @click="fetchEnv">刷新</el-button>
+        <el-button size="small" :loading="loading" @click="syncEnv">同步到快照</el-button>
       </div>
     </div>
 
@@ -39,7 +41,7 @@ const {
         @close="data!.Warnings = data!.Warnings.filter((_, j) => j !== i)"
     />
 
-    <el-skeleton v-if="loading && !data" :rows="8" animated/>
+    <div v-if="loading && !data" class="env-skeleton"/>
 
     <div v-if="data" class="env-columns">
       <div v-for="scope in scopes" :key="scope" class="env-column">
@@ -49,19 +51,18 @@ const {
           <el-button size="small" text class="column-add" @click="openAddDialog(scope)">+ 添加</el-button>
         </div>
         <div class="column-body">
-          <div class="env-tree">
-            <div
-                v-for="[key, value] in filteredVariables(scope)"
-                :key="key"
-                class="tree-var"
-            >
-              <!-- 变量行：NAME=VALUE 单行显示 -->
-              <div class="tree-var-row" :class="{ selected: selectedKey[scope] === key }" @click="selectVar(scope, key)">
+          <div class="env-rows">
+            <div v-for="[key, value] in filteredVariables(scope)" :key="key" class="env-row">
+              <div
+                  class="env-row-main"
+                  :class="{ selected: selectedKey[scope] === key }"
+                  @click="selectVar(scope, key)"
+              >
                 <span class="tree-expander" @click.stop="toggleExpand(scope, key, value)">
-                  {{ isExpanded(scope, key) ? '-' : '+' }}
+                  {{ isExpanded(scope, key) ? '−' : '+' }}
                 </span>
-                <span class="tree-var-name">{{ key }}</span>
-                <span class="tree-var-eq">=</span>
+                <span class="env-key">{{ key }}</span>
+                <span class="env-eq">=</span>
                 <el-input
                     v-if="inlineEdit[scope] === key"
                     v-model="inlineValue"
@@ -74,21 +75,20 @@ const {
                 />
                 <span
                     v-else
-                    class="tree-var-value"
+                    class="env-value"
                     :title="`双击编辑：${value}`"
                     @dblclick="startInlineEdit(scope, key, value)"
                 >{{ value }}</span>
-                <span class="tree-var-ops">
+                <span class="env-ops">
                   <el-button size="small" text type="danger" @click.stop="deleteVar(scope, key)">删除</el-button>
                 </span>
               </div>
 
-              <!-- 展开即显示输入框列表：可直接编辑、拖拽排序、删除、新增 -->
-              <div v-if="isExpanded(scope, key)" class="tree-sub-list">
+              <div v-if="isExpanded(scope, key)" class="env-sub">
                 <div
                     v-for="(item, idx) in (editArrays[editId(scope, key)] ?? [])"
                     :key="idx"
-                    class="tree-sub-row"
+                    class="env-sub-row"
                     :class="{ 'sub-dragging': dragging?.scope === scope && dragging.key === key && dragging.idx === idx }"
                     draggable="true"
                     @dragstart="onDragStart(scope, key, idx, $event)"
@@ -149,7 +149,7 @@ const {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: var(--space-sm);
+  gap: var(--space-md);
 }
 
 .env-column {
@@ -158,6 +158,7 @@ const {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-lg);
   background: var(--el-bg-color);
   overflow: hidden;
 }
@@ -165,8 +166,8 @@ const {
 .column-header {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-sm);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
   border-bottom: 1px solid var(--el-border-color-lighter);
   flex-shrink: 0;
 }
@@ -191,18 +192,88 @@ const {
   overflow: auto;
 }
 
-.env-tree {
-  width: max-content;
-  min-width: 100%;
-  padding: var(--space-xs) var(--space-sm);
+.env-rows {
+  padding: var(--space-xs) var(--space-md);
   font-size: var(--font-sm);
-  line-height: 1.6;
 }
 
-/* ===== 展开器（方框 +/-，仿 RapidEE） ===== */
+/* ===== 变量行：KEY = VALUE ===== */
+.env-row {
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.env-row:last-child {
+  border-bottom: none;
+}
+
+.env-row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  white-space: nowrap;
+  cursor: default;
+  transition: background var(--ease-fast);
+}
+
+.env-row-main:hover {
+  background: var(--el-fill-color-light);
+}
+
+.env-row-main.selected {
+  background: var(--el-color-primary-light-9);
+}
+
+.env-key {
+  color: var(--term-cyan);
+  font-family: var(--font-mono);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.env-eq {
+  color: var(--el-text-color-secondary);
+}
+
+.env-value {
+  color: var(--el-text-color-regular);
+  cursor: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 120px;
+  max-width: 46vw;
+}
+
+.inline-value-input {
+  width: min(560px, 40vw);
+}
+
+/* 删除按钮仅在整行 hover（或键盘聚焦到按钮）时显示；保留占位，避免布局跳动 */
+.env-ops {
+  display: flex;
+  gap: 2px;
+  margin-left: var(--space-md);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.env-row-main:hover .env-ops,
+.env-ops:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.env-ops .el-button {
+  margin-left: 0;
+  padding: 2px 4px;
+}
+
+/* ===== 展开器（方框 +/−） ===== */
 .tree-expander {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -216,65 +287,17 @@ const {
   cursor: pointer;
 }
 
-/* ===== 变量行：NAME=VALUE 单行 ===== */
-.tree-var-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  padding: 2px 4px;
-  white-space: nowrap;
-  border-radius: 2px;
-  cursor: default;
-}
-
-.tree-var-row.selected {
-  background: var(--el-table-current-row-bg-color);
-}
-
-.tree-var-name {
-  color: var(--term-cyan);
-}
-
-.tree-var-eq {
-  color: var(--el-text-color-secondary);
-}
-
-.tree-var-value {
-  color: var(--el-text-color-regular);
-  cursor: text;
-}
-
-.inline-value-input {
-  width: min(560px, 40vw);
-}
-
-/* 删除按钮仅在整行 hover（或键盘聚焦到按钮）时显示；保留占位，避免布局跳动 */
-.tree-var-ops {
-  display: flex;
-  gap: 2px;
-  margin-left: var(--space-md);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.12s ease;
-}
-
-.tree-var-row:hover .tree-var-ops,
-.tree-var-ops:focus-within {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.tree-var-ops .el-button {
-  margin-left: 0;
-  padding: 2px 4px;
+.tree-expander:hover {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
 }
 
 /* ===== 展开后的值子项：展开即可编辑 ===== */
-.tree-sub-list {
-  padding-left: 23px;
+.env-sub {
+  padding: var(--space-xs) var(--space-sm) var(--space-xs) calc(var(--space-md) + 24px);
 }
 
-.tree-sub-row {
+.env-sub-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -283,11 +306,11 @@ const {
   cursor: grab;
 }
 
-.tree-sub-row:active {
+.env-sub-row:active {
   cursor: grabbing;
 }
 
-.tree-sub-row.sub-dragging {
+.env-sub-row.sub-dragging {
   opacity: 0.4;
 }
 
@@ -304,6 +327,10 @@ const {
 
 .sub-add {
   padding: 2px 4px;
+}
+
+.env-skeleton {
+  flex: 1;
 }
 
 .tree-empty {
