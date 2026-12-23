@@ -20,6 +20,13 @@ const {
 
 <template>
   <div class="home">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">首页</h1>
+        <p class="page-subtitle">书签栏、常用书签与浏览器历史</p>
+      </div>
+    </div>
+
     <!-- 书签栏：直接子节点横向展示（文件夹点击竖向下拉）；不响应顶部搜索 -->
     <div v-loading="bookmarksLoading" class="bm-bar">
       <CompactEmpty v-if="!barChildren.length" description="暂无书签，点击「刷新」同步浏览器书签栏"/>

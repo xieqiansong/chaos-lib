@@ -1,5 +1,15 @@
 <template>
   <div>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">数据监控</h1>
+        <p class="page-subtitle">只读查看数据库表大小、行数与索引统计，点击表名查看列和索引详情</p>
+      </div>
+      <div class="section-actions">
+        <el-button size="small" :icon="Refresh" :loading="loading" @click="refreshAll">刷新</el-button>
+      </div>
+    </div>
+
     <div class="metric-strip mb-md">
       <div class="metric-chip">
         <span class="metric-label">数据库类型</span>
@@ -7,20 +17,21 @@
       </div>
       <div class="metric-chip">
         <span class="metric-label">版本</span>
-        <span class="metric-value text-sm truncate">{{ overview.version || '—' }}</span>
+        <span class="metric-value text-sm truncate" :title="overview.version">{{ overview.version || '—' }}</span>
       </div>
       <div class="metric-chip">
         <span class="metric-label">总大小</span>
-        <span class="metric-value">{{ formatBytes(overview.totalBytes) }}</span>
-        <el-tooltip v-if="!overview.sizeSupported" content="单表大小不可用（SQLite 缺 dbstat）" placement="top">
-          <el-icon class="warning-icon"><Warning /></el-icon>
-        </el-tooltip>
+        <span class="metric-value">
+          {{ formatBytes(overview.totalBytes) }}
+          <el-tooltip v-if="!overview.sizeSupported" content="单表大小不可用（SQLite 缺 dbstat）" placement="top">
+            <el-icon class="warning-icon"><Warning /></el-icon>
+          </el-tooltip>
+        </span>
       </div>
       <div class="metric-chip">
         <span class="metric-label">表 / 行</span>
         <span class="metric-value">{{ overview.tableCount }} / {{ overview.totalRows.toLocaleString() }}</span>
       </div>
-      <el-button class="metric-refresh" size="small" :icon="Refresh" :loading="loading" @click="refreshAll">刷新</el-button>
     </div>
 
     <el-alert
@@ -200,38 +211,52 @@ onMounted(() => {
 
 <style scoped>
 .metric-strip {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-md);
 }
-.metric-refresh {
-  margin-left: auto;
-  flex-shrink: 0;
-}
+
 .metric-chip {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-05);
   min-width: 0;
-  white-space: nowrap;
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-md);
+  background: var(--bgColor-default);
 }
+
 .metric-label {
-  color: var(--el-text-color-secondary);
-  font-size: var(--el-font-size-small);
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
   flex-shrink: 0;
 }
+
 .metric-value {
-  color: var(--el-text-color-primary);
-  font-size: var(--el-font-size-base);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  max-width: 100%;
+  color: var(--fgColor-default);
+  font-size: var(--font-xl);
   font-weight: 600;
-  min-width: 0;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
 }
+
 .metric-value.text-sm {
-  font-size: var(--el-font-size-small);
+  display: block;
+  font-size: var(--font-sm);
   font-weight: 500;
+  line-height: 1.5;
+}
+
+@media (max-width: 900px) {
+  .metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .warning-icon {
   color: var(--el-color-warning);

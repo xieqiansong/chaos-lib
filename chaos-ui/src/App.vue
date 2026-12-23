@@ -46,7 +46,8 @@ function onMobileChange(e: MediaQueryListEvent) {
 }
 
 function toggleNav() {
-  if (isMobile.value) {
+  // 窄屏与模块页（局部导航已常驻内容区）：汉堡按钮唤出全站抽屉
+  if (isMobile.value || moduleNav.value) {
     drawerOpen.value = !drawerOpen.value
     return
   }
@@ -152,14 +153,14 @@ function onCenterReviewDone() {
     <div v-else class="app-shell">
       <AppHeader
           :title="currentTitle"
-          :nav-collapsed="isMobile || navCollapsed"
+          :nav-collapsed="isMobile || !!moduleNav || navCollapsed"
           @search-change="handleSearchChange"
           @open-palette="openPalette"
           @toggle-nav="toggleNav"
       />
 
       <div class="app-body">
-        <AppNav v-if="!isMobile && !navCollapsed" :groups="menuGroups"/>
+        <AppNav v-if="!isMobile && !navCollapsed && !moduleNav" :groups="menuGroups"/>
 
         <div class="app-main">
           <div class="app-scroll">
@@ -419,7 +420,7 @@ function onCenterReviewDone() {
   padding-right: var(--space-md);
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 960px) {
   .page-grid.has-module-nav {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;

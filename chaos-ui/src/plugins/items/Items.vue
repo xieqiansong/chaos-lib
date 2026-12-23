@@ -19,12 +19,18 @@ const {
 
 <template>
     <div>
-    <div class="toolbar">
-        <el-button type="primary" size="small" @click="purchaseVisible = true">购入新物品</el-button>
-        <el-button size="small" @click="openQuery('low')">低库存预警</el-button>
-        <el-button size="small" @click="openQuery('warranty')">保修到期</el-button>
-        <el-button size="small" @click="openQuery('stat')">分类统计</el-button>
-        <el-button size="small" @click="openQuery('forecast')">补货预测</el-button>
+    <div class="page-head">
+        <div>
+            <h1 class="page-title">个人物品</h1>
+            <p class="page-subtitle">管理家庭物品清单，支持购入登记、库存预警、保修到期与补货预测</p>
+        </div>
+        <div class="section-actions items-actions">
+            <el-button type="primary" size="small" @click="purchaseVisible = true">购入新物品</el-button>
+            <el-button size="small" @click="openQuery('low')">低库存预警</el-button>
+            <el-button size="small" @click="openQuery('warranty')">保修到期</el-button>
+            <el-button size="small" @click="openQuery('stat')">分类统计</el-button>
+            <el-button size="small" @click="openQuery('forecast')">补货预测</el-button>
+        </div>
     </div>
 
         <DataTable ref="tableRef" :columns="columns" :api="itemsApi" :fields="fields"
@@ -222,6 +228,9 @@ const {
 </template>
 
 <style scoped>
-.toolbar { margin-bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+.items-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .drawer-actions { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
 </style>

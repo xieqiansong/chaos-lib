@@ -16,8 +16,12 @@ const {
 
 <template>
   <div class="polyform">
-    <div class="section-toolbar">
-      <div class="section-actions">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">格式转换</h1>
+        <p class="page-subtitle">JSON / YAML / CSV / XML / INI / CBOR / Java Class / Go Struct 等格式互转</p>
+      </div>
+      <div class="section-actions pf-actions">
         <span class="pf-auto">
           <span class="text-secondary text-xs">自动转换</span>
           <el-switch v-model="autoConvert" size="small" @change="autoConvert && doConvert()"/>
@@ -174,7 +178,7 @@ const {
       <el-col :span="12">
         <div class="pf-panel">
           <div class="pf-panel-bar">
-            <span class="term-prompt">in$</span>
+            <span class="pf-panel-label">输入</span>
             <el-select v-model="from" size="small" class="pf-select">
               <el-option v-for="f in SOURCE_FORMATS" :key="f.id" :label="f.label" :value="f.id"/>
             </el-select>
@@ -203,7 +207,7 @@ const {
       <el-col :span="12">
         <div class="pf-panel">
           <div class="pf-panel-bar">
-            <span class="term-prompt">out$</span>
+            <span class="pf-panel-label">输出</span>
             <el-select v-model="to" size="small" class="pf-select">
               <el-option v-for="f in FORMAT_LIST" :key="f.id" :label="f.label" :value="f.id"/>
             </el-select>
@@ -239,8 +243,7 @@ const {
 .polyform {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 0;
+  min-width: 0;
 }
 
 .pf-auto {
@@ -249,25 +252,29 @@ const {
   gap: var(--space-xs);
 }
 
-/* 工具栏与选项行之间的间距对齐 DataTable 工具栏的 row-gap（8px） */
-.polyform .section-toolbar {
-  margin-bottom: var(--space-sm);
+.pf-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .pf-options {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: var(--space-sm);
-  margin-bottom: var(--space-sm);
-  overflow-x: auto;
+  padding: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-md);
+  background: var(--bgColor-muted);
 }
 
 .pf-options-label {
   flex-shrink: 0;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--fgColor-default);
   font-size: var(--font-sm);
 }
 
@@ -277,14 +284,15 @@ const {
   flex-wrap: wrap;
   flex-shrink: 0;
   gap: var(--space-xs);
-  padding: 0 var(--space-md);
+  padding: 0 var(--space-sm);
+  border-left: 1px solid var(--borderColor-muted);
 }
 
 .pf-opt-title {
   margin-right: var(--space-sm);
   font-weight: 600;
-  color: var(--accent);
-  font-size: var(--font-sm);
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
 }
 
 .pf-opt-block :deep(.el-form-item) {
@@ -304,9 +312,14 @@ const {
   width: 104px;
 }
 
+/* 编辑区给足高度：基于视口计算，避免依赖父级未定的 height:100% 而塌缩 */
 .pf-row {
-  flex: 1;
-  min-height: 0;
+  height: clamp(380px, calc(100vh - var(--header-h) - 300px), 680px);
+  min-height: 380px;
+}
+
+.pf-row :deep(.el-col) {
+  height: 100%;
 }
 
 .pf-panel {
@@ -314,8 +327,8 @@ const {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--term-border);
-  border-radius: 2px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-md);
   background: var(--el-bg-color);
   overflow: hidden;
 }
@@ -325,13 +338,20 @@ const {
   align-items: center;
   gap: var(--space-xs);
   padding: var(--space-05) var(--space-sm);
-  border-bottom: 1px solid var(--term-border);
-  background: var(--el-fill-color-lighter);
+  border-bottom: 1px solid var(--borderColor-default);
+  background: var(--bgColor-muted);
   flex-wrap: wrap;
 }
 
 .pf-select {
   width: 104px;
+}
+
+.pf-panel-label {
+  font-size: var(--font-sm);
+  font-weight: 600;
+  color: var(--fgColor-default);
+  white-space: nowrap;
 }
 
 .pf-bar-actions {
@@ -362,7 +382,8 @@ const {
   justify-content: space-between;
   gap: var(--space-sm);
   padding: var(--space-05) var(--space-sm);
-  border-top: 1px solid var(--term-border);
+  border-top: 1px solid var(--borderColor-muted);
+  background: var(--bgColor-muted);
   font-size: var(--font-xs);
   color: var(--el-text-color-secondary);
 }

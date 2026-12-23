@@ -1,6 +1,10 @@
 <template>
   <div>
-    <div class="section-toolbar">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">SDK版本</h1>
+        <p class="page-subtitle">管理各 SDK 的多版本来源，点击版本即可切换当前版本</p>
+      </div>
       <div class="section-actions">
         <el-button type="primary" :icon="Setting" size="small" @click="openManage">管理来源</el-button>
       </div>
@@ -10,7 +14,7 @@
 
     <el-row :gutter="8">
       <el-col v-for="(info, type) in sdkList" :key="type" :xs="24" :sm="12" :md="8" :lg="6">
-        <el-card class="sdk-card" shadow="hover">
+        <el-card class="sdk-card" shadow="never">
           <template #header>
             <div class="card-header">
               <span class="sdk-type">{{ type }}</span>
@@ -34,8 +38,8 @@
                 :key="v"
                 class="version-tag"
                 :type="v === info.CurrentVersion ? 'success' : 'info'"
-                :effect="v === info.CurrentVersion ? 'dark' : 'plain'"
-                :class="{ clickable: canSwitch(type), disabled: !canSwitch(type) }"
+                effect="plain"
+                :class="{ clickable: canSwitch(type), disabled: !canSwitch(type), 'is-current': v === info.CurrentVersion }"
                 @click="canSwitch(type) ? switchVersion(type, v) : onSingleClick(type)"
             >
               {{ v }}
@@ -311,11 +315,21 @@ onMounted(() => {
 <style scoped>
 /* body 内边距单独收紧，header 通过变量收紧 */
 .sdk-card {
-  --el-card-padding: 8px;
+  --el-card-padding: 12px 14px;
+  margin-bottom: var(--space-sm);
+  border-color: var(--borderColor-default);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+
+.sdk-card :deep(.el-card__header) {
+  padding: 10px 14px;
+  border-bottom-color: var(--borderColor-muted);
+  background: var(--bgColor-muted);
 }
 
 .sdk-card :deep(.el-card__body) {
-  padding: 8px;
+  padding: 12px 14px;
 }
 
 .card-header {
@@ -351,7 +365,7 @@ onMounted(() => {
 .version-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 4px;
 }
 
 .version-tag.clickable {
@@ -361,6 +375,14 @@ onMounted(() => {
 .version-tag.disabled {
   cursor: not-allowed;
   opacity: 0.7;
+}
+
+/* 当前版本：GitHub Label 风格浅绿底 + 绿描边，避免整块深绿按钮感 */
+.version-tag.is-current {
+  border-color: var(--borderColor-success-emphasis);
+  background: var(--bgColor-success-muted);
+  color: var(--fgColor-success);
+  font-weight: 600;
 }
 
 .empty-hint {

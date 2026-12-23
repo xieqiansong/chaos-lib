@@ -15,6 +15,33 @@ const {
 
 <template>
   <div class="bookmark-cleanup-wrapper">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">书签整理</h1>
+        <p class="page-subtitle">清理长期未使用的书签与空文件夹，并批量归档到指定文件夹</p>
+      </div>
+      <div class="bm-toolbar">
+        <el-button size="small" plain @click="extDialogVisible = true">
+          扩展连接
+          <el-tag v-if="testOk" size="small" type="success" effect="light" class="bm-btn-tag">已连通</el-tag>
+          <el-tag v-else-if="extConfigured" size="small" type="info" effect="light" class="bm-btn-tag">已配置</el-tag>
+          <el-tag v-else size="small" type="warning" effect="light" class="bm-btn-tag">未配置</el-tag>
+        </el-button>
+        <el-button size="small" plain @click="openFolderDialog">
+          空文件夹清理
+          <span v-if="emptyFolders.length" class="bm-badge">{{ emptyFolders.length }}</span>
+        </el-button>
+        <span class="bm-hint">未使用时长</span>
+        <el-select v-model="days" size="small" class="bm-days-select" @change="onDaysChange">
+          <el-option v-for="o in dayOptions" :key="o.value" :label="o.label" :value="o.value"/>
+        </el-select>
+        <el-button size="small" type="danger" plain :loading="archiving" @click="doBatchArchive">
+          批量归档
+        </el-button>
+        <el-button size="small" @click="refresh">刷新</el-button>
+      </div>
+    </div>
+
     <el-alert
         v-if="!extApiAvailable"
         type="warning"
@@ -34,29 +61,6 @@ const {
         title="长期未使用的书签"
         @selection-change="onSelectionChange"
     >
-      <template #toolbar>
-        <div class="bm-toolbar">
-          <el-button size="small" plain @click="extDialogVisible = true">
-            扩展连接
-            <el-tag v-if="testOk" size="small" type="success" effect="light" class="bm-btn-tag">已连通</el-tag>
-            <el-tag v-else-if="extConfigured" size="small" type="info" effect="light" class="bm-btn-tag">已配置</el-tag>
-            <el-tag v-else size="small" type="warning" effect="light" class="bm-btn-tag">未配置</el-tag>
-          </el-button>
-          <el-button size="small" plain @click="openFolderDialog">
-            空文件夹清理
-            <span v-if="emptyFolders.length" class="bm-badge">{{ emptyFolders.length }}</span>
-          </el-button>
-          <span class="bm-hint">未使用时长</span>
-          <el-select v-model="days" size="small" class="bm-days-select" @change="onDaysChange">
-            <el-option v-for="o in dayOptions" :key="o.value" :label="o.label" :value="o.value"/>
-          </el-select>
-          <el-button size="small" type="danger" plain :loading="archiving" @click="doBatchArchive">
-            批量归档
-          </el-button>
-          <el-button size="small" @click="refresh">刷新</el-button>
-        </div>
-      </template>
-
       <template #url="{row}">
         <a :href="row.url" target="_blank" rel="noopener" :title="row.url">{{ row.url }}</a>
       </template>
@@ -214,8 +218,10 @@ const {
 .bm-toolbar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-sm);
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .bm-btn-tag {
