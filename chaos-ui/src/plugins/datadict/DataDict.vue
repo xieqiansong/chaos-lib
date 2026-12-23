@@ -132,13 +132,6 @@ function onDataStatusSwitch(row: DictData, next: boolean) {
 
 <template>
     <div class="dict-page">
-        <div class="page-head">
-            <div>
-                <h1 class="page-title">数据字典</h1>
-                <p class="page-subtitle">左侧维护字典类型，右侧维护当前类型下的数据项（支持父子级）；业务模块通过类型编码 + 值引用</p>
-            </div>
-        </div>
-
         <div class="dict-layout">
             <!-- 左：字典类型 -->
             <section class="dict-pane dict-types">

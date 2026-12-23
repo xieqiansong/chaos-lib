@@ -44,13 +44,6 @@ async function testConn(row: SshConnection) {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">SSH 连接</h1>
-        <p class="page-subtitle">保存 SSH 主机与凭据（密码或私钥），供端口转发规则复用</p>
-      </div>
-    </div>
-
     <DataList
         :columns="columns"
         :api="sshConnApi"

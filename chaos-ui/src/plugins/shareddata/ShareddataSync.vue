@@ -144,13 +144,6 @@ function providerTagText(p: ProviderStatus): string {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">数据共享</h1>
-        <p class="page-subtitle">多 Provider 集群状态、各主题最新消息与广播</p>
-      </div>
-    </div>
-
     <div class="metric-strip mb-md">
       <div class="metric-chip">
         <span class="metric-label">服务</span>

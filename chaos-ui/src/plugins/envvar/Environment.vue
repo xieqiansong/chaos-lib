@@ -20,11 +20,7 @@ const {
 
 <template>
   <div class="env-view">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">环境变量</h1>
-        <p class="page-subtitle">本机 · {{ data?.Meta?.Hostname || '本机' }}</p>
-      </div>
+    <div class="section-toolbar">
       <div class="section-actions">
         <el-button size="small" :loading="loading" @click="fetchEnv">刷新</el-button>
         <el-button size="small" :loading="loading" @click="syncEnv">同步到快照</el-button>

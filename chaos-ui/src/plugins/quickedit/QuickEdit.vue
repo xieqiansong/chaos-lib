@@ -27,11 +27,7 @@ onMounted(() => {
 
 <template>
   <div class="quickedit-root">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">快速编辑</h1>
-        <p class="page-subtitle">登记文件后可在线编辑，保存时自动生成历史快照并支持回滚</p>
-      </div>
+    <div class="section-toolbar">
       <div class="section-actions">
         <el-button size="small" @click="fetchFiles" :loading="loading">刷新</el-button>
         <el-button size="small" type="primary" @click="showCreateModal = true">+ 登记</el-button>
@@ -168,7 +164,7 @@ onMounted(() => {
 .quickedit-root {
   display: flex;
   flex-direction: column;
-  height: max(520px, calc(100vh - var(--header-h) - 240px));
+  height: max(520px, calc(100vh - var(--header-h) - 170px));
   min-height: 520px;
 }
 

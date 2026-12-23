@@ -15,12 +15,7 @@ const {
 
 <template>
   <div class="bookmark-cleanup-wrapper">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">书签整理</h1>
-        <p class="page-subtitle">清理长期未使用的书签与空文件夹，并批量归档到指定文件夹</p>
-      </div>
-      <div class="bm-toolbar">
+    <div class="bm-toolbar bm-toolbar-page">
         <el-button size="small" plain @click="extDialogVisible = true">
           扩展连接
           <el-tag v-if="testOk" size="small" type="success" effect="light" class="bm-btn-tag">已连通</el-tag>
@@ -39,7 +34,6 @@ const {
           批量归档
         </el-button>
         <el-button size="small" @click="refresh">刷新</el-button>
-      </div>
     </div>
 
     <el-alert
@@ -222,6 +216,10 @@ const {
   gap: var(--space-sm);
   flex-wrap: wrap;
   min-width: 0;
+}
+
+.bm-toolbar-page {
+  margin-bottom: var(--space-md);
 }
 
 .bm-btn-tag {

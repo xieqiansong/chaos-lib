@@ -42,12 +42,6 @@ function onEnabledChange(row: StandardData, next: boolean) {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">标准数据</h1>
-        <p class="page-subtitle">统一维护标准参考数据，支持按名称与编码筛选、启停与 JSON 配置</p>
-      </div>
-    </div>
     <DataTable
         :columns="columns"
         :api="standardDataApi"

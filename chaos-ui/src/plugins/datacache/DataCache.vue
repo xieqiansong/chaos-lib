@@ -56,13 +56,6 @@ function dataTypeLabel(v: string): string {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">数据缓存</h1>
-        <p class="page-subtitle">键值缓存，支持文本与二进制（base64）存储</p>
-      </div>
-    </div>
-
     <DataTable
         :columns="columns"
         :api="dataCacheApi"

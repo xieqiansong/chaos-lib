@@ -84,13 +84,6 @@ function statusDotClass(s: string): string {
 
 <template>
   <div class="filelink-view">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">文件链接</h1>
-        <p class="page-subtitle">维护源路径到目标路径的符号链接，启用后自动建立联接并检测状态</p>
-      </div>
-    </div>
-
     <DataList
         ref="listRef"
         :columns="columns"

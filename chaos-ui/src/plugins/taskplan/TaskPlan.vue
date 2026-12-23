@@ -24,11 +24,7 @@ const {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">任务计划</h1>
-        <p class="page-subtitle">维护任务计划树，支持周期、间隔、重读与待办类型</p>
-      </div>
+    <div class="section-toolbar">
       <div class="section-actions">
         <el-button size="small" type="primary" @click="openCreateRoot">+ 新建任务</el-button>
       </div>

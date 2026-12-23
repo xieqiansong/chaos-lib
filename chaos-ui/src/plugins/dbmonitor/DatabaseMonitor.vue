@@ -1,10 +1,6 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">数据监控</h1>
-        <p class="page-subtitle">只读查看数据库表大小、行数与索引统计，点击表名查看列和索引详情</p>
-      </div>
+    <div class="section-toolbar">
       <div class="section-actions">
         <el-button size="small" :icon="Refresh" :loading="loading" @click="refreshAll">刷新</el-button>
       </div>

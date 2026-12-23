@@ -19,11 +19,7 @@ const {
 
 <template>
     <div>
-    <div class="page-head">
-        <div>
-            <h1 class="page-title">个人物品</h1>
-            <p class="page-subtitle">管理家庭物品清单，支持购入登记、库存预警、保修到期与补货预测</p>
-        </div>
+    <div class="section-toolbar">
         <div class="section-actions items-actions">
             <el-button type="primary" size="small" @click="purchaseVisible = true">购入新物品</el-button>
             <el-button size="small" @click="openQuery('low')">低库存预警</el-button>

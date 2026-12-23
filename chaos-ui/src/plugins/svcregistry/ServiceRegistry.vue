@@ -88,13 +88,6 @@ function onStatusSwitch(row: ServiceRegistry, next: boolean) {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">服务注册中心</h1>
-        <p class="page-subtitle">统一端口 → 服务节点 → 内部端口的权威映射，变更自动广播并同步各节点转发规则</p>
-      </div>
-    </div>
-
     <DataList
         ref="listRef"
         :columns="columns"

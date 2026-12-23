@@ -150,11 +150,7 @@ onMounted(() => {
 
 <template>
   <div class="dashboard">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">看板</h1>
-        <p class="page-subtitle">今日概况、任务趋势与年度完成贡献</p>
-      </div>
+    <div class="section-toolbar dashboard-toolbar">
       <div class="section-actions">
         <el-button size="small" @click="goBoard">全屏时钟</el-button>
       </div>

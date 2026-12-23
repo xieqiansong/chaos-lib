@@ -122,13 +122,6 @@ function onStatusChange(row: PortForward, next: boolean) {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">端口转发</h1>
-        <p class="page-subtitle">本地（-L）/ 远程（-R）/ 直连（纯 TCP）转发规则，开关控制期望状态并同步运行态</p>
-      </div>
-    </div>
-
     <DataList
         ref="tableRef"
         :columns="columns"

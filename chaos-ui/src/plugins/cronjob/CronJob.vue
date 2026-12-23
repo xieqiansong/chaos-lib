@@ -230,11 +230,7 @@ function actionSummary(row: CronJob): string {
 
 <template>
   <div class="cronjob-view">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">定时任务</h1>
-        <p class="page-subtitle">周期性 HTTP 请求或命令，可手动运行并查看历史</p>
-      </div>
+    <div class="section-toolbar cron-toolbar">
       <div class="cron-check">
         <el-input
             v-model="previewExpr"
@@ -365,6 +361,10 @@ function actionSummary(row: CronJob): string {
   gap: var(--space-sm);
   flex-wrap: wrap;
   max-width: 480px;
+}
+
+.cron-toolbar {
+  justify-content: flex-end;
 }
 
 .cron-preview {

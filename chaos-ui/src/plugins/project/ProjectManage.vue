@@ -255,13 +255,6 @@ onMounted(() => {
 
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">项目管理</h1>
-        <p class="page-subtitle">左侧选择项目组，右侧查看、认领与管理该组下的项目</p>
-      </div>
-    </div>
-
     <div class="project-layout">
       <!-- 左：项目组 -->
       <section class="project-groups">

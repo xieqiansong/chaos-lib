@@ -16,11 +16,7 @@ const {
 
 <template>
   <div class="polyform">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">格式转换</h1>
-        <p class="page-subtitle">JSON / YAML / CSV / XML / INI / CBOR / Java Class / Go Struct 等格式互转</p>
-      </div>
+    <div class="section-toolbar pf-toolbar">
       <div class="section-actions pf-actions">
         <span class="pf-auto">
           <span class="text-secondary text-xs">自动转换</span>
@@ -314,7 +310,7 @@ const {
 
 /* 编辑区给足高度：基于视口计算，避免依赖父级未定的 height:100% 而塌缩 */
 .pf-row {
-  height: clamp(380px, calc(100vh - var(--header-h) - 300px), 680px);
+  height: clamp(380px, calc(100vh - var(--header-h) - 230px), 680px);
   min-height: 380px;
 }
 

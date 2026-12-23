@@ -22,13 +22,6 @@ defineExpose({refresh: reload})
 
 <template>
   <div class="pending-tasks-wrapper">
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">待办任务</h1>
-        <p class="page-subtitle">今日待办、已逾期与待复习任务，支持预览、跳转与批量延期</p>
-      </div>
-    </div>
-
     <DataList
         ref="dataTableRef"
         :columns="columns"

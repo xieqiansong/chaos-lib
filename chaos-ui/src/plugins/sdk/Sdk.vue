@@ -1,10 +1,6 @@
 <template>
   <div>
-    <div class="page-head">
-      <div>
-        <h1 class="page-title">SDK版本</h1>
-        <p class="page-subtitle">管理各 SDK 的多版本来源，点击版本即可切换当前版本</p>
-      </div>
+    <div class="section-toolbar">
       <div class="section-actions">
         <el-button type="primary" :icon="Setting" size="small" @click="openManage">管理来源</el-button>
       </div>
