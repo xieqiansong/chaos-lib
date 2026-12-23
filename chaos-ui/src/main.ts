@@ -1,4 +1,6 @@
 import {createApp} from 'vue';
+// 全量引入 GitHub Primer CSS：官方令牌（随 data-color-mode 切换）+ 全部组件/基础样式
+import '@primer/css/dist/primer.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 // ElMessage / ElMessageBox 为 JS 函数式调用且各处均为显式 import，
 // unplugin 按需解析器不会为它们注入样式，必须在入口手动引入

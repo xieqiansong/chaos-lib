@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-color-mode="light" data-light-theme="light" data-dark-theme="dark">
 <head>
     <meta charset="UTF-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
@@ -8,10 +8,14 @@
     <title>Chaos</title>
     <script>
       // 尽早应用持久化主题，避免首屏闪烁（默认 GitHub Light；旧版 paper 迁移到 light）
+      // data-color-mode 驱动 @primer/css 官方令牌，html.light/html.dark 供 Element Plus 暗色变量使用
       try {
         var t = localStorage.getItem('chaos-ui:theme')
-        document.documentElement.classList.add(t === 'dark' ? 'dark' : 'light')
+        var isDark = t === 'dark'
+        document.documentElement.setAttribute('data-color-mode', isDark ? 'dark' : 'light')
+        document.documentElement.classList.add(isDark ? 'dark' : 'light')
       } catch (e) {
+        document.documentElement.setAttribute('data-color-mode', 'light')
         document.documentElement.classList.add('light')
       }
     </script>

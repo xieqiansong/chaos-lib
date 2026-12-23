@@ -25,236 +25,169 @@ html {
 }
 
 /* =========================================================================
- * GitHub Light（默认主题，对齐 github.com Primer Light）
+ * GitHub Primer 设计令牌映射
+ * -------------------------------------------------------------------------
+ * 全量引入 @primer/css/dist/primer.css 后，官方令牌（--bgColor-* / --fgColor-* /
+ * --borderColor-* / --button-* 等）随 <html data-color-mode> 自动切换 Light / Dark；
+ * 这里只负责把 Element Plus 与应用语义变量映射到官方令牌。
  * ========================================================================= */
-html.light {
-  color-scheme: light;
+html.light,
+html.dark {
+  /* 应用语义令牌 */
+  --surface-0: var(--bgColor-default);
+  --surface-1: var(--bgColor-muted);
+  --surface-2: var(--control-bgColor-hover);
+  --text-1: var(--fgColor-default);
+  --text-2: var(--fgColor-default);
+  --text-3: var(--fgColor-muted);
+  --text-faint: var(--fgColor-muted);
+  --accent: var(--fgColor-accent);
+  --accent-dim: var(--bgColor-accent-emphasis);
+  --accent-muted: var(--fgColor-muted);
+  --accent-soft: var(--bgColor-accent-muted);
 
-  /* 语义令牌：surface（背景层级）/ text（文字层级）/ accent（强调色） */
-  --surface-0: #ffffff;
-  --surface-1: #f6f8fa;
-  --surface-2: #eaeef2;
-  --text-1: #1f2328;
-  --text-2: #3d444d;
-  --text-3: #59636e;
-  --text-faint: #6e7781;
-  --accent: #0969da;
-  --accent-dim: #0550ae;
-  --accent-muted: #6e7781;
-  --accent-soft: rgba(9, 105, 218, 0.1);
+  /* Element Plus 背景 / 填充 */
+  --el-bg-color: var(--bgColor-default);
+  --el-bg-color-page: var(--bgColor-muted);
+  --el-bg-color-overlay: var(--overlay-bgColor);
+  --el-fill-color-blank: var(--bgColor-default);
+  --el-fill-color: var(--bgColor-muted);
+  --el-fill-color-light: var(--control-bgColor-rest);
+  --el-fill-color-lighter: var(--bgColor-muted);
+  --el-fill-color-extra-light: var(--bgColor-muted);
 
-  /* 覆盖 Element Plus 浅色变量为 GitHub Light 配色 */
-  --el-bg-color: var(--surface-0);
-  --el-bg-color-page: var(--surface-1);
-  --el-bg-color-overlay: var(--surface-0);
-  --el-fill-color-blank: var(--surface-0);
-  --el-fill-color: var(--surface-1);
-  --el-fill-color-light: #f3f4f6;
-  --el-fill-color-lighter: var(--surface-1);
-  --el-fill-color-extra-light: #f6f8fa;
+  /* Element Plus 文字 */
+  --el-text-color-primary: var(--fgColor-default);
+  --el-text-color-regular: var(--fgColor-default);
+  --el-text-color-secondary: var(--fgColor-muted);
+  --el-text-color-placeholder: var(--fgColor-muted);
+  --el-text-color-disabled: var(--fgColor-disabled);
 
-  /* 文字 */
-  --el-text-color-primary: var(--text-1);
-  --el-text-color-regular: var(--text-2);
-  --el-text-color-secondary: var(--text-3);
-  --el-text-color-placeholder: var(--text-faint);
-  --el-text-color-disabled: #8c959f;
+  /* Element Plus 边框 */
+  --el-border-color: var(--borderColor-default);
+  --el-border-color-light: var(--borderColor-default);
+  --el-border-color-lighter: var(--borderColor-muted);
+  --el-border-color-extra-light: var(--borderColor-muted);
 
-  /* 边框 */
-  --el-border-color: #d0d7de;
-  --el-border-color-light: #d0d7de;
-  --el-border-color-lighter: #eaeef2;
-  --el-border-color-extra-light: #f0f2f4;
+  /* Element Plus 主色（GitHub 链接蓝）及派生色阶 */
+  --el-color-primary: var(--fgColor-accent);
+  --el-color-primary-light-3: color-mix(in srgb, var(--fgColor-accent) 75%, var(--bgColor-default));
+  --el-color-primary-light-5: color-mix(in srgb, var(--fgColor-accent) 52%, var(--bgColor-default));
+  --el-color-primary-light-7: var(--borderColor-accent-muted);
+  --el-color-primary-light-8: var(--bgColor-accent-muted);
+  --el-color-primary-light-9: var(--bgColor-accent-muted);
+  --el-color-primary-dark-2: var(--bgColor-accent-emphasis);
 
-  /* 主色：GitHub 链接蓝 */
-  --el-color-primary: #0969da;
-  --el-color-primary-light-3: #218bff;
-  --el-color-primary-light-5: #54aeff;
-  --el-color-primary-light-7: #b6e3ff;
-  --el-color-primary-light-8: #ddf4ff;
-  --el-color-primary-light-9: #ddf4ff;
-  --el-color-primary-dark-2: #0550ae;
+  /* Element Plus 语义色（GitHub Primer 功能色 + 对应浅底/描边） */
+  --el-color-success: var(--fgColor-success);
+  --el-color-success-light-3: color-mix(in srgb, var(--fgColor-success) 70%, var(--bgColor-default));
+  --el-color-success-light-5: color-mix(in srgb, var(--fgColor-success) 48%, var(--bgColor-default));
+  --el-color-success-light-7: var(--borderColor-success-muted);
+  --el-color-success-light-8: var(--bgColor-success-muted);
+  --el-color-success-light-9: var(--bgColor-success-muted);
+  --el-color-success-dark-2: var(--borderColor-success-emphasis);
 
-  /* 语义色（GitHub Primer） */
-  --el-color-success: #1a7f37;
-  --el-color-warning: #9a6700;
-  --el-color-danger: #cf222e;
-  --el-color-error: #cf222e;
-  --el-color-info: #59636e;
+  --el-color-warning: var(--fgColor-attention);
+  --el-color-warning-light-3: color-mix(in srgb, var(--fgColor-attention) 70%, var(--bgColor-default));
+  --el-color-warning-light-5: color-mix(in srgb, var(--fgColor-attention) 48%, var(--bgColor-default));
+  --el-color-warning-light-7: var(--borderColor-attention-muted);
+  --el-color-warning-light-8: var(--bgColor-attention-muted);
+  --el-color-warning-light-9: var(--bgColor-attention-muted);
+  --el-color-warning-dark-2: var(--borderColor-attention-emphasis);
 
-  /* 表格：统一走 Element 变量，行 hover 使用浅灰底 */
-  --el-table-bg-color: var(--surface-0);
-  --el-table-tr-bg-color: var(--surface-0);
-  --el-table-header-bg-color: var(--surface-1);
-  --el-table-text-color: var(--text-2);
-  --el-table-header-text-color: var(--text-3);
-  --el-table-border-color: var(--el-border-color-lighter);
-  --el-table-row-hover-bg-color: var(--surface-1);
-  --el-table-current-row-bg-color: var(--accent-soft);
+  --el-color-danger: var(--fgColor-danger);
+  --el-color-danger-light-3: color-mix(in srgb, var(--fgColor-danger) 70%, var(--bgColor-default));
+  --el-color-danger-light-5: color-mix(in srgb, var(--fgColor-danger) 48%, var(--bgColor-default));
+  --el-color-danger-light-7: var(--borderColor-danger-muted);
+  --el-color-danger-light-8: var(--bgColor-danger-muted);
+  --el-color-danger-light-9: var(--bgColor-danger-muted);
+  --el-color-danger-dark-2: var(--borderColor-danger-emphasis);
 
-  /* 阴影 */
-  --shadow-1: 0 1px 2px rgba(31, 35, 40, 0.08);
-  --shadow-2: 0 8px 24px rgba(66, 74, 83, 0.12);
-  --shadow-overlay: 0 8px 24px rgba(66, 74, 83, 0.12);
+  --el-color-error: var(--fgColor-danger);
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
 
-  /* GitHub 顶栏 / 菜单 / 控件变量 */
-  --header-bg: #f6f8fa;
-  --header-border: #d0d7de;
-  --header-fg: #1f2328;
-  --header-muted: #59636e;
-  --header-item-hover: rgba(31, 35, 40, 0.08);
-  --header-search-bg: #ffffff;
-  --canvas-default: #ffffff;
-  --canvas-subtle: #f6f8fa;
-  --canvas-overlay: #ffffff;
-  --canvas-inset: #f6f8fa;
-  --overlay-border: #d0d7de;
-  --overlay-shadow: 0 8px 24px rgba(66, 74, 83, 0.12);
-  --menu-item-hover: #f3f4f6;
-  --avatar-bg: #afb8c1;
-  --avatar-fg: #ffffff;
-  --gh-tab-underline: #fd8c73;
-  --gh-primary-bg: #1f883d;
-  --gh-primary-border: rgba(31, 35, 40, 0.15);
-  --gh-primary-hover: #1a7f37;
-  --gh-primary-active: #187733;
-  --backdrop: rgba(31, 35, 40, 0.5);
+  --el-color-info: var(--fgColor-muted);
+  --el-color-info-light-3: color-mix(in srgb, var(--fgColor-muted) 70%, var(--bgColor-default));
+  --el-color-info-light-5: color-mix(in srgb, var(--fgColor-muted) 48%, var(--bgColor-default));
+  --el-color-info-light-7: var(--borderColor-neutral-muted);
+  --el-color-info-light-8: var(--bgColor-neutral-muted);
+  --el-color-info-light-9: var(--bgColor-neutral-muted);
+  --el-color-info-dark-2: var(--fgColor-muted);
 
-  /* 终端外壳变量（保留给旧组件消费，映射到 GitHub 语义色） */
+  /* Element Plus 表格 */
+  --el-table-bg-color: var(--bgColor-default);
+  --el-table-tr-bg-color: var(--bgColor-default);
+  --el-table-header-bg-color: var(--bgColor-muted);
+  --el-table-text-color: var(--fgColor-default);
+  --el-table-header-text-color: var(--fgColor-muted);
+  --el-table-border-color: var(--borderColor-muted);
+  --el-table-row-hover-bg-color: var(--bgColor-neutral-muted);
+  --el-table-current-row-bg-color: var(--bgColor-accent-muted);
+
+  /* 阴影（Primer 官方投影） */
+  --shadow-1: var(--shadow-resting-small);
+  --shadow-2: var(--shadow-floating-small);
+  --shadow-overlay: var(--shadow-floating-small);
+
+  /* 画布 / 顶栏 / 菜单 / 控件变量 */
+  --canvas-default: var(--bgColor-default);
+  --canvas-subtle: var(--bgColor-muted);
+  --canvas-overlay: var(--overlay-bgColor);
+  --canvas-inset: var(--bgColor-inset);
+  --header-fg: var(--fgColor-default);
+  --header-muted: var(--fgColor-muted);
+  --header-item-hover: var(--bgColor-neutral-muted);
+  --header-search-bg: var(--bgColor-default);
+  --overlay-border: var(--overlay-borderColor);
+  --overlay-shadow: var(--shadow-floating-small);
+  --menu-item-hover: var(--control-bgColor-hover);
+  --avatar-bg: var(--borderColor-emphasis);
+  --avatar-fg: var(--fgColor-onEmphasis);
+  --gh-tab-underline: var(--underlineNav-borderColor-active);
+  --gh-primary-bg: var(--button-primary-bgColor-rest);
+  --gh-primary-border: var(--button-primary-borderColor-rest);
+  --gh-primary-hover: var(--button-primary-bgColor-hover);
+  --gh-primary-active: var(--button-primary-bgColor-active);
+  --gh-primary-disabled-bg: var(--button-primary-bgColor-disabled);
+  --backdrop: var(--overlay-backdrop-bgColor);
+
+  /* 终端外壳变量（保留给旧组件消费，映射到 Primer 语义色） */
   --term-bg: var(--surface-0);
-  --term-bg-deep: var(--surface-1);
-  --term-border: #d0d7de;
+  --term-bg-deep: var(--canvas-inset);
+  --term-border: var(--borderColor-default);
   --term-amber: var(--el-color-warning);
   --term-red: var(--el-color-danger);
-  --term-cyan: #0969da;
-  --term-glow: rgba(9, 105, 218, 0.25);
+  --term-cyan: var(--fgColor-accent);
+  --term-glow: color-mix(in srgb, var(--fgColor-accent) 25%, transparent);
   --term-scanline: transparent;
-  --term-mask: rgba(31, 35, 40, 0.5);
-  --term-shadow-soft: rgba(31, 35, 40, 0.08);
-  --term-shadow-strong: rgba(31, 35, 40, 0.16);
+  --term-mask: var(--overlay-backdrop-bgColor);
+  --term-shadow-soft: var(--shadow-resting-small);
+  --term-shadow-strong: var(--shadow-floating-small);
   --term-active-bg: var(--accent-soft);
-  --term-area-top: rgba(9, 105, 218, 0.25);
-  --term-area-bottom: rgba(9, 105, 218, 0.02);
-  --term-titlebar-a: var(--surface-1);
-  --term-titlebar-b: var(--surface-0);
-  --term-ring: rgba(9, 105, 218, 0.08);
-  --term-inner: rgba(9, 105, 218, 0.05);
+  --term-area-top: var(--borderColor-accent-muted);
+  --term-area-bottom: color-mix(in srgb, var(--fgColor-accent) 3%, transparent);
+  --term-titlebar-a: var(--bgColor-muted);
+  --term-titlebar-b: var(--bgColor-default);
+  --term-ring: color-mix(in srgb, var(--fgColor-accent) 8%, transparent);
+  --term-inner: color-mix(in srgb, var(--fgColor-accent) 5%, transparent);
 }
 
-/* =========================================================================
- * GitHub Dark（对齐 github.com Primer Dark）
- * ========================================================================= */
+/* 顶栏底色：Light 用 muted 灰、Dark 用 inset 深黑（对齐 github.com 全局顶栏） */
+html.light {
+  color-scheme: light;
+  --header-bg: var(--bgColor-muted);
+  --header-border: var(--borderColor-default);
+}
+
 html.dark {
   color-scheme: dark;
-
-  --surface-0: #0d1117;
-  --surface-1: #161b22;
-  --surface-2: #21262d;
-  --text-1: #f0f6fc;
-  --text-2: #c9d1d9;
-  --text-3: #9198a1;
-  --text-faint: #6e7681;
-  --accent: #4493f8;
-  --accent-dim: #1f6feb;
-  --accent-muted: #9198a1;
-  --accent-soft: rgba(56, 139, 253, 0.15);
-
-  /* 覆盖 Element Plus 暗色变量为 GitHub Dark（Primer dark）配色 */
-  --el-bg-color: var(--surface-0);
-  --el-bg-color-page: #010409;
-  --el-bg-color-overlay: var(--surface-1);
-  --el-fill-color-blank: var(--surface-0);
-  --el-fill-color: var(--surface-1);
-  --el-fill-color-light: #1c2128;
-  --el-fill-color-lighter: var(--surface-2);
-  --el-fill-color-extra-light: #262c33;
-
-  /* 文字 */
-  --el-text-color-primary: var(--text-1);
-  --el-text-color-regular: var(--text-2);
-  --el-text-color-secondary: var(--text-3);
-  --el-text-color-placeholder: var(--text-faint);
-  --el-text-color-disabled: #656c76;
-
-  /* 边框 */
-  --el-border-color: #30363d;
-  --el-border-color-light: #30363d;
-  --el-border-color-lighter: #21262d;
-  --el-border-color-extra-light: #21262d;
-
-  /* 主色：GitHub 链接蓝 */
-  --el-color-primary: #2f81f7;
-  --el-color-primary-light-3: #4493f8;
-  --el-color-primary-light-5: #58a6ff;
-  --el-color-primary-light-7: #79c0ff;
-  --el-color-primary-light-8: #a5d6ff;
-  --el-color-primary-light-9: #12283f;
-  --el-color-primary-dark-2: #1f6feb;
-
-  /* 语义色（GitHub Dark） */
-  --el-color-success: #3fb950;
-  --el-color-warning: #d29922;
-  --el-color-danger: #f85149;
-  --el-color-error: #f85149;
-  --el-color-info: #9198a1;
-
-  /* 表格 */
-  --el-table-bg-color: var(--surface-0);
-  --el-table-tr-bg-color: var(--surface-0);
-  --el-table-header-bg-color: var(--surface-1);
-  --el-table-text-color: var(--text-2);
-  --el-table-header-text-color: var(--text-3);
-  --el-table-border-color: var(--el-border-color-lighter);
-  --el-table-row-hover-bg-color: rgba(101, 108, 118, 0.12);
-  --el-table-current-row-bg-color: rgba(56, 139, 253, 0.15);
-
-  /* 阴影 */
-  --shadow-1: 0 1px 2px rgba(1, 4, 9, 0.35);
-  --shadow-2: 0 8px 24px rgba(1, 4, 9, 0.45);
-  --shadow-overlay: 0 8px 24px rgba(1, 4, 9, 0.5);
-
-  /* GitHub 顶栏 / 菜单 / 控件变量 */
-  --header-bg: #010409;
-  --header-border: #30363d;
-  --header-fg: #f0f6fc;
-  --header-muted: #9198a1;
-  --header-item-hover: rgba(177, 186, 196, 0.12);
-  --header-search-bg: #0d1117;
-  --canvas-default: #0d1117;
-  --canvas-subtle: #161b22;
-  --canvas-overlay: #161b22;
-  --canvas-inset: #010409;
-  --overlay-border: #30363d;
-  --overlay-shadow: 0 8px 24px rgba(1, 4, 9, 0.5);
-  --menu-item-hover: #21262d;
-  --avatar-bg: #30363d;
-  --avatar-fg: #f0f6fc;
-  --gh-tab-underline: #fd8c73;
-  --gh-primary-bg: #238636;
-  --gh-primary-border: rgba(240, 246, 252, 0.1);
-  --gh-primary-hover: #2ea043;
-  --gh-primary-active: #238636;
-  --backdrop: rgba(1, 4, 9, 0.6);
-
-  /* 终端外壳变量（保留给旧组件消费，映射到 GitHub Dark 语义色） */
-  --term-bg: var(--surface-0);
-  --term-bg-deep: #010409;
-  --term-border: #30363d;
-  --term-amber: var(--el-color-warning);
-  --term-red: var(--el-color-danger);
-  --term-cyan: #39c5cf;
-  --term-glow: rgba(68, 147, 248, 0.35);
-  --term-scanline: transparent;
-  --term-mask: rgba(1, 4, 9, 0.72);
-  --term-shadow-soft: rgba(68, 147, 248, 0.06);
-  --term-shadow-strong: rgba(68, 147, 248, 0.18);
-  --term-active-bg: var(--accent-soft);
-  --term-area-top: rgba(68, 147, 248, 0.25);
-  --term-area-bottom: rgba(68, 147, 248, 0.02);
-  --term-titlebar-a: var(--surface-1);
-  --term-titlebar-b: var(--surface-0);
-  --term-ring: rgba(68, 147, 248, 0.08);
-  --term-inner: rgba(68, 147, 248, 0.06);
+  --header-bg: var(--bgColor-inset);
+  --header-border: var(--borderColor-default);
 }
 
 /* ===== 全局基础 ===== */
@@ -273,9 +206,22 @@ a {
   color: var(--el-color-primary);
 }
 
-/* GitHub 风格按钮：圆角 6px，浅灰描边；主按钮为 GitHub 绿 */
+/* GitHub Primer .btn 风格按钮：圆角 6px，默认浅灰描边描边；主按钮为 GitHub 绿 */
 .el-button {
   border-radius: var(--radius-md);
+}
+
+/* 默认按钮：完整映射 Primer 默认按钮的 rest / hover / active 状态令牌 */
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):not(.is-text):not(.is-link):not(.is-plain) {
+  --el-button-bg-color: var(--button-default-bgColor-rest);
+  --el-button-border-color: var(--button-default-borderColor-rest);
+  --el-button-hover-bg-color: var(--button-default-bgColor-hover);
+  --el-button-hover-border-color: var(--button-default-borderColor-hover);
+  --el-button-active-bg-color: var(--button-default-bgColor-active);
+  --el-button-active-border-color: var(--button-default-borderColor-active);
+  --el-button-text-color: var(--button-default-fgColor-rest);
+  --el-button-hover-text-color: var(--button-default-fgColor-rest);
+  --el-button-active-text-color: var(--button-default-fgColor-rest);
 }
 
 .el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
@@ -285,9 +231,9 @@ a {
   --el-button-hover-border-color: var(--gh-primary-border);
   --el-button-active-bg-color: var(--gh-primary-active);
   --el-button-active-border-color: var(--gh-primary-border);
-  --el-button-text-color: #ffffff;
-  --el-button-hover-text-color: #ffffff;
-  --el-button-active-text-color: #ffffff;
+  --el-button-text-color: var(--fgColor-onEmphasis);
+  --el-button-hover-text-color: var(--fgColor-onEmphasis);
+  --el-button-active-text-color: var(--fgColor-onEmphasis);
 }
 
 /* 主按钮禁用态：GitHub 风格淡绿而非蓝色 */
@@ -295,9 +241,9 @@ a {
 .el-button--primary.is-disabled:hover,
 .el-button--primary.is-disabled:focus,
 .el-button--primary.is-disabled:active {
-  --el-button-disabled-bg-color: color-mix(in srgb, var(--gh-primary-bg) 45%, var(--canvas-default));
-  --el-button-disabled-border-color: transparent;
-  --el-button-disabled-text-color: rgba(255, 255, 255, 0.9);
+  --el-button-disabled-bg-color: var(--gh-primary-disabled-bg);
+  --el-button-disabled-border-color: var(--button-primary-borderColor-disabled);
+  --el-button-disabled-text-color: var(--button-primary-fgColor-disabled);
 }
 
 /* ===== 终端工具类（保留给旧组件，CRT 扫描线已随 GitHub 主题移除） ===== */

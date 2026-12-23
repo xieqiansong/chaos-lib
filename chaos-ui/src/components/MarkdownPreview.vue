@@ -73,14 +73,11 @@ const renderedHtml = computed(() =>
   text-align: center;
 }
 
+/* 版式、标题层级、代码块、引用、表格全部交给 @primer/css 的 .markdown-body 官方样式 */
 .markdown-body {
   max-width: 880px;
   margin: 0 auto;
   padding: 0 var(--space-md);
-  font-family: var(--el-font-family);
-  font-size: var(--el-font-size-base);
-  line-height: 1.7;
-  color: var(--el-text-color-primary);
   text-align: left;
   word-break: break-word;
 }
@@ -91,50 +88,4 @@ const renderedHtml = computed(() =>
   filter: blur(8px);
   user-select: none;
 }
-
-.markdown-body :deep(h1),
-.markdown-body :deep(h2),
-.markdown-body :deep(h3),
-.markdown-body :deep(h4) {
-  margin: 1.2em 0 0.6em;
-  line-height: 1.3;
-}
-
-.markdown-body :deep(h1) { font-size: 1.6em; }
-.markdown-body :deep(h2) { font-size: 1.35em; }
-.markdown-body :deep(h3) { font-size: 1.15em; }
-.markdown-body :deep(p) { margin: 0.6em 0; }
-.markdown-body :deep(a) { color: var(--el-color-primary); }
-.markdown-body :deep(code) {
-  background: var(--el-fill-color-light);
-  padding: 0.1em 0.4em;
-  border-radius: 4px;
-  font-size: 0.9em;
-}
-.markdown-body :deep(pre) {
-  background: var(--el-fill-color-light);
-  padding: 12px;
-  border-radius: var(--el-border-radius-base);
-  overflow: auto;
-}
-.markdown-body :deep(pre code) { background: transparent; padding: 0; }
-.markdown-body :deep(blockquote) {
-  margin: 0.6em 0;
-  padding-left: 12px;
-  border-left: 3px solid var(--el-border-color);
-  color: var(--el-text-color-secondary);
-}
-.markdown-body :deep(table) {
-  border-collapse: collapse;
-  width: 100%;
-  margin: 0.6em 0;
-}
-.markdown-body :deep(th),
-.markdown-body :deep(td) {
-  border: 1px solid var(--el-border-color-lighter);
-  padding: 6px 10px;
-}
-.markdown-body :deep(img) { max-width: 100%; }
-.markdown-body :deep(ul),
-.markdown-body :deep(ol) { padding-left: 1.4em; }
 </style>

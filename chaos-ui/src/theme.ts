@@ -10,6 +10,10 @@ const theme = ref<ThemeName>('light')
 function applyTheme(name: ThemeName) {
   theme.value = name
   const root = document.documentElement
+  // Primer 官方令牌由 data-color-mode 驱动；Element Plus 暗色变量仍依赖 html.dark
+  root.setAttribute('data-color-mode', name)
+  root.setAttribute('data-light-theme', 'light')
+  root.setAttribute('data-dark-theme', 'dark')
   root.classList.remove('dark', 'light')
   root.classList.add(name)
 }
