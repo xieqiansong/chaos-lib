@@ -1,6 +1,7 @@
 package portfwd
 
 import (
+	"context"
 	"net/http"
 
 	"chaos-go/internal/framework/crud"
@@ -42,8 +43,8 @@ var pfOpts = crud.Opts[PortForwarding]{
 	AfterDelete:  StopPortForwardOnDelete,
 }
 var pfToggle = &crud.ToggleOpts{
-	Setter:   func(id int, status bool) (any, error) { return SetForwardStatus(id, status) },
-	ErrRules: ruleErrRules,
+	SetterCtx: func(ctx context.Context, id int, status bool) (any, error) { return SetForwardStatus(ctx, id, status) },
+	ErrRules:  ruleErrRules,
 }
 
 func RegisterV1(rg *web.RouterGroup) {
@@ -64,7 +65,7 @@ func testSshV1(c *web.Context) {
 }
 
 func doTestSsh(c *web.Context, id int) {
-	result, err := TestSshConn(id)
+	result, err := TestSshConn(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, connErrRules, http.StatusBadRequest)
 		return

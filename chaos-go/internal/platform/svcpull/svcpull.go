@@ -1,6 +1,7 @@
 package svcpull
 
 import (
+	"context"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -84,7 +85,7 @@ func bindAddressForMode(direction string) string {
 func resolveGatewaySshIdFor(e *svcEntry, direction string) (int, bool) {
 	if direction == portfwd.DirectionRemote {
 		if hint := strings.TrimSpace(e.GatewayHint); hint != "" {
-			conns, err := portfwd.FindAllSshConns()
+			conns, err := portfwd.FindAllSshConns(context.Background())
 			if err != nil {
 				slog.Warn("svcpull: 查询 SSH 连接列表失败", "err", err)
 			} else {
@@ -120,7 +121,7 @@ func RunSync() {
 //  3. 多条 SSH 连接，过滤掉明显不是跳板的（不匹配任何常见跳板节点名），剩下唯一一条 → 用它
 //  4. 以上都不满足 → 返回 0, false
 func resolveGatewaySshId(providerNode string) (int, bool) {
-	conns, err := portfwd.FindAllSshConns()
+	conns, err := portfwd.FindAllSshConns(context.Background())
 	if err != nil {
 		slog.Warn("svcpull: 查询 SSH 连接列表失败", "err", err)
 		return 0, false

@@ -52,7 +52,7 @@ func ValidateSshConnForUpdate(conn *SshConnection) error {
 }
 
 func GuardSshConnDeletion(conn *SshConnection) error {
-	count, err := CountPortForwardingsByConn(conn.ID)
+	count, err := CountPortForwardingsByConn(context.Background(), conn.ID)
 	if err != nil {
 		return fmt.Errorf("校验关联转发失败: %v", err)
 	}
@@ -62,8 +62,8 @@ func GuardSshConnDeletion(conn *SshConnection) error {
 	return nil
 }
 
-func TestSshConn(id int) (*SshTestResult, error) {
-	conn, err := FindSshConnByID(id)
+func TestSshConn(ctx context.Context, id int) (*SshTestResult, error) {
+	conn, err := FindSshConnByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func ValidatePortForward(pf *PortForwarding) error {
 		if pf.SshConnectionId <= 0 {
 			return fmt.Errorf("请选择 SSH 连接")
 		}
-		exists, err := SshConnExists(pf.SshConnectionId)
+		exists, err := SshConnExists(context.Background(), pf.SshConnectionId)
 		if err != nil {
 			return fmt.Errorf("校验 SSH 连接失败: %v", err)
 		}
@@ -155,8 +155,8 @@ func StopPortForwardOnDelete(pf *PortForwarding) error {
 //
 // daemon mode: write DB + trigger reconcile + check result.
 // legacy mode: directly AddForward / RemoveForward on GlobalPortForwarder.
-func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
-	rule, err := FindPortForwardingByID(id)
+func SetForwardStatus(ctx context.Context, id int, enable bool) (*PortForwardingResponse, error) {
+	rule, err := FindPortForwardingByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -166,12 +166,12 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 
 	if useDaemon() {
 		if enable && rule.Direction != DirectionDirect {
-			if _, err := FindSshConnByID(rule.SshConnectionId); err != nil {
+			if _, err := FindSshConnByID(ctx, rule.SshConnectionId); err != nil {
 				return nil, ErrConnRequired
 			}
 		}
 		rule.Status = enable
-		if err := SavePortForwarding(rule); err != nil {
+		if err := SavePortForwarding(ctx, rule); err != nil {
 			return nil, fmt.Errorf("更新状态失败: %w", err)
 		}
 		running, reason, reconnects, startedAt := daemon.SyncAndCheck(context.Background(), rule.ID)
@@ -179,7 +179,7 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 			// daemon 没有把规则跑起来：reason != "" 是明确拒绝（端口占用 / SSH 失败等），
 			// reason == "" 说明 sync 或 status 请求本身失败（daemon 卡死 / 不可达）。
 			rule.Status = false
-			SavePortForwarding(rule)
+			SavePortForwarding(ctx, rule)
 			out := toPortForwardingResponse(rule, false, reason, 0, 0)
 			if reason == "" {
 				return &out, fmt.Errorf("daemon 未响应，端口转发未启动（请检查 chaos-daemon 是否正常）")
@@ -199,7 +199,7 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 
 		var conn *SshConnection
 		if rule.Direction != DirectionDirect {
-			loaded, err := FindSshConnByID(rule.SshConnectionId)
+			loaded, err := FindSshConnByID(ctx, rule.SshConnectionId)
 			if err != nil {
 				return nil, ErrConnRequired
 			}
@@ -218,7 +218,7 @@ func SetForwardStatus(id int, enable bool) (*PortForwardingResponse, error) {
 		}
 		rule.Status = false
 	}
-	if err := SavePortForwarding(rule); err != nil {
+	if err := SavePortForwarding(ctx, rule); err != nil {
 		return nil, fmt.Errorf("更新状态失败: %w", err)
 	}
 	running, lastErr := GlobalPortForwarder.Status(rule.ID)
@@ -276,11 +276,11 @@ func PortForwardingsToResponse(rows []*PortForwarding) any {
 
 // PruneAutoForwards cleans up auto-generated forwarding rules whose source
 // is no longer in the authoritative registry snapshot.
-func PruneAutoForwards(source string, keepNames []string) (int, error) {
+func PruneAutoForwards(ctx context.Context, source string, keepNames []string) (int, error) {
 	if !strings.HasPrefix(source, SourceServiceRegistryPrefix) {
 		return 0, nil
 	}
-	rules, err := FindPortForwardingsBySource(source)
+	rules, err := FindPortForwardingsBySource(ctx, source)
 	if err != nil {
 		return 0, err
 	}
@@ -296,12 +296,12 @@ func PruneAutoForwards(source string, keepNames []string) (int, error) {
 		}
 		if useDaemon() {
 			rules[i].Status = false
-			if err := SavePortForwarding(&rules[i]); err != nil {
+			if err := SavePortForwarding(ctx, &rules[i]); err != nil {
 				slog.Error("portfwd: 标记自动转发禁用失败",
 					"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
 				continue
 			}
-			if err := DeletePortForwarding(&rules[i]); err != nil {
+			if err := DeletePortForwarding(ctx, &rules[i]); err != nil {
 				slog.Error("portfwd: 删除自动转发失败",
 					"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
 				continue
@@ -317,7 +317,7 @@ func PruneAutoForwards(source string, keepNames []string) (int, error) {
 				continue
 			}
 		}
-		if err := DeletePortForwarding(&rules[i]); err != nil {
+		if err := DeletePortForwarding(ctx, &rules[i]); err != nil {
 			slog.Error("portfwd: 删除自动转发失败",
 				"ruleId", rules[i].ID, "name", rules[i].Name, "err", err)
 			continue

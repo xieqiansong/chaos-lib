@@ -83,7 +83,7 @@ func run() {
 		}
 
 		// 注册表中已删除 / 不适用于本节点的条目 → 清理该发布者来源的自动转发
-		removed, err := portfwd.PruneAutoForwards(source, keep)
+		removed, err := portfwd.PruneAutoForwards(context.Background(), source, keep)
 		if err != nil {
 			slog.Warn("svcpull: 清理过期自动转发失败", "source", source, "err", err)
 			continue
@@ -216,7 +216,7 @@ func handleActive(p *svcEntry, gatewaySshId int, source string) {
 		}
 	}
 	if rule.Status {
-		conn, lerr := portfwd.FindSshConnByID(rule.SshConnectionId)
+		conn, lerr := portfwd.FindSshConnByID(context.Background(), rule.SshConnectionId)
 		if lerr != nil {
 			slog.Warn("svcpull: 跳板 SSH 连接不存在，转发待自愈启动", "service_key", p.ServiceKey, "err", lerr)
 			return

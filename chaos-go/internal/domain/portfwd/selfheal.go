@@ -19,7 +19,7 @@ func SelfHealForwards(ctx context.Context) {
 		slog.Info("自愈：已清理僵尸转发", "count", len(zombies))
 	}
 
-	rules, err := FindEnabledPortForwardings()
+	rules, err := FindEnabledPortForwardings(ctx)
 	if err != nil {
 		slog.Warn("端口转发自愈扫描失败", "err", err)
 		return
@@ -40,7 +40,7 @@ func SelfHealForwards(ctx context.Context) {
 		var conn *SshConnection
 		var preClient *ssh.Client
 		if rule.Direction != DirectionDirect {
-			loaded, lerr := FindSshConnByID(rule.SshConnectionId)
+			loaded, lerr := FindSshConnByID(ctx, rule.SshConnectionId)
 			if lerr != nil {
 				continue
 			}

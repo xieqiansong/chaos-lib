@@ -1,26 +1,27 @@
 package portfwd
 
 import (
+	"context"
 	"errors"
 
 	"chaos-go/internal/framework/config"
 	"gorm.io/gorm"
 )
 
-func db() (*gorm.DB, error) {
+func db(ctx context.Context) (*gorm.DB, error) {
 	g, err := config.DB()
 	if err != nil {
 		return nil, ErrDBUnavailable
 	}
-	return g, nil
+	return g.WithContext(ctx), nil
 }
 
 func isNotFound(err error) bool {
 	return errors.Is(err, gorm.ErrRecordNotFound)
 }
 
-func SshConnExists(id int) (bool, error) {
-	g, err := db()
+func SshConnExists(ctx context.Context, id int) (bool, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -34,8 +35,8 @@ func SshConnExists(id int) (bool, error) {
 	return true, nil
 }
 
-func FindSshConnByID(id int) (*SshConnection, error) {
-	g, err := db()
+func FindSshConnByID(ctx context.Context, id int) (*SshConnection, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -49,8 +50,8 @@ func FindSshConnByID(id int) (*SshConnection, error) {
 	return &conn, nil
 }
 
-func FindAllSshConns() ([]SshConnection, error) {
-	g, err := db()
+func FindAllSshConns(ctx context.Context) ([]SshConnection, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +62,8 @@ func FindAllSshConns() ([]SshConnection, error) {
 	return conns, nil
 }
 
-func CountPortForwardingsByConn(connID int) (int64, error) {
-	g, err := db()
+func CountPortForwardingsByConn(ctx context.Context, connID int) (int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -75,8 +76,8 @@ func CountPortForwardingsByConn(connID int) (int64, error) {
 	return count, nil
 }
 
-func FindPortForwardingByID(id int) (*PortForwarding, error) {
-	g, err := db()
+func FindPortForwardingByID(ctx context.Context, id int) (*PortForwarding, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -90,8 +91,8 @@ func FindPortForwardingByID(id int) (*PortForwarding, error) {
 	return &rule, nil
 }
 
-func FindEnabledPortForwardings() ([]PortForwarding, error) {
-	g, err := db()
+func FindEnabledPortForwardings(ctx context.Context) ([]PortForwarding, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -103,8 +104,8 @@ func FindEnabledPortForwardings() ([]PortForwarding, error) {
 	return rules, nil
 }
 
-func FindPortForwardingsBySource(source string) ([]PortForwarding, error) {
-	g, err := db()
+func FindPortForwardingsBySource(ctx context.Context, source string) ([]PortForwarding, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -115,16 +116,16 @@ func FindPortForwardingsBySource(source string) ([]PortForwarding, error) {
 	return rules, nil
 }
 
-func DeletePortForwarding(rule *PortForwarding) error {
-	g, err := db()
+func DeletePortForwarding(ctx context.Context, rule *PortForwarding) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Delete(rule).Error
 }
 
-func SavePortForwarding(rule *PortForwarding) error {
-	g, err := db()
+func SavePortForwarding(ctx context.Context, rule *PortForwarding) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}

@@ -72,22 +72,22 @@ func TestPortfwdRepositoryValidationAndGuards(t *testing.T) {
 	db := testutil.NewTestDB(t, &SshConnection{}, &PortForwarding{})
 
 	// 空库查询
-	if conns, err := FindAllSshConns(); err != nil || len(conns) != 0 {
+	if conns, err := FindAllSshConns(context.Background()); err != nil || len(conns) != 0 {
 		t.Fatalf("空库 FindAllSshConns 不正确: %+v err=%v", conns, err)
 	}
-	if ok, err := SshConnExists(1); err != nil || ok {
+	if ok, err := SshConnExists(context.Background(), 1); err != nil || ok {
 		t.Fatalf("不存在连接 SshConnExists 应为 false: ok=%v err=%v", ok, err)
 	}
-	if _, err := FindSshConnByID(1); !errors.Is(err, ErrConnNotFound) {
+	if _, err := FindSshConnByID(context.Background(), 1); !errors.Is(err, ErrConnNotFound) {
 		t.Fatalf("不存在连接应返回 ErrConnNotFound，得到 %v", err)
 	}
-	if _, err := FindPortForwardingByID(1); !errors.Is(err, ErrRuleNotFound) {
+	if _, err := FindPortForwardingByID(context.Background(), 1); !errors.Is(err, ErrRuleNotFound) {
 		t.Fatalf("不存在规则应返回 ErrRuleNotFound，得到 %v", err)
 	}
-	if rules, err := FindEnabledPortForwardings(); err != nil || len(rules) != 0 {
+	if rules, err := FindEnabledPortForwardings(context.Background()); err != nil || len(rules) != 0 {
 		t.Fatalf("空库 FindEnabledPortForwardings 不正确: len=%d err=%v", len(rules), err)
 	}
-	if rules, err := FindPortForwardingsBySource("svcreg:x"); err != nil || len(rules) != 0 {
+	if rules, err := FindPortForwardingsBySource(context.Background(), "svcreg:x"); err != nil || len(rules) != 0 {
 		t.Fatalf("空库 FindPortForwardingsBySource 不正确: len=%d err=%v", len(rules), err)
 	}
 
@@ -108,13 +108,13 @@ func TestPortfwdRepositoryValidationAndGuards(t *testing.T) {
 	if err := db.Create(conn2).Error; err != nil {
 		t.Fatalf("create conn2: %v", err)
 	}
-	if conns, err := FindAllSshConns(); err != nil || len(conns) != 2 || conns[0].ID != conn.ID || conns[1].ID != conn2.ID {
+	if conns, err := FindAllSshConns(context.Background()); err != nil || len(conns) != 2 || conns[0].ID != conn.ID || conns[1].ID != conn2.ID {
 		t.Fatalf("FindAllSshConns 排序不正确: %+v err=%v", conns, err)
 	}
-	if ok, err := SshConnExists(conn.ID); err != nil || !ok {
+	if ok, err := SshConnExists(context.Background(), conn.ID); err != nil || !ok {
 		t.Fatalf("已存在连接 SshConnExists 应为 true: ok=%v err=%v", ok, err)
 	}
-	if got, err := FindSshConnByID(conn.ID); err != nil || got.Name != "c1" {
+	if got, err := FindSshConnByID(context.Background(), conn.ID); err != nil || got.Name != "c1" {
 		t.Fatalf("FindSshConnByID 不正确: %+v err=%v", got, err)
 	}
 	if err := GuardSshConnDeletion(conn2); err != nil {
@@ -136,34 +136,34 @@ func TestPortfwdRepositoryValidationAndGuards(t *testing.T) {
 		TargetHost: "127.0.0.1", TargetPort: 80, SortOrder: 0, Status: true, Source: "manual",
 	})
 
-	if count, err := CountPortForwardingsByConn(conn.ID); err != nil || count != 1 {
+	if count, err := CountPortForwardingsByConn(context.Background(), conn.ID); err != nil || count != 1 {
 		t.Fatalf("CountPortForwardingsByConn = %d, err=%v, want 1", count, err)
 	}
 	if err := GuardSshConnDeletion(conn); err == nil || !strings.Contains(err.Error(), "1 条") {
 		t.Fatalf("被引用连接删除应报错，得到 %v", err)
 	}
-	enabled, err := FindEnabledPortForwardings()
+	enabled, err := FindEnabledPortForwardings(context.Background())
 	if err != nil || len(enabled) != 2 || enabled[0].ID != r3.ID || enabled[1].ID != r1.ID {
 		t.Fatalf("FindEnabledPortForwardings 排序/过滤不正确: %+v err=%v", enabled, err)
 	}
-	bySource, err := FindPortForwardingsBySource("svcreg:nodeA")
+	bySource, err := FindPortForwardingsBySource(context.Background(), "svcreg:nodeA")
 	if err != nil || len(bySource) != 2 || bySource[0].ID != r1.ID || bySource[1].ID != r2.ID {
 		t.Fatalf("FindPortForwardingsBySource 不正确: %+v err=%v", bySource, err)
 	}
-	if got, err := FindPortForwardingByID(r2.ID); err != nil || got.Name != "r2" {
+	if got, err := FindPortForwardingByID(context.Background(), r2.ID); err != nil || got.Name != "r2" {
 		t.Fatalf("FindPortForwardingByID 不正确: %+v err=%v", got, err)
 	}
 	r2.Status = true
-	if err := SavePortForwarding(r2); err != nil {
+	if err := SavePortForwarding(context.Background(), r2); err != nil {
 		t.Fatalf("SavePortForwarding: %v", err)
 	}
-	if got, err := FindPortForwardingByID(r2.ID); err != nil || !got.Status {
+	if got, err := FindPortForwardingByID(context.Background(), r2.ID); err != nil || !got.Status {
 		t.Fatalf("SavePortForwarding 未生效: %+v err=%v", got, err)
 	}
-	if err := DeletePortForwarding(r3); err != nil {
+	if err := DeletePortForwarding(context.Background(), r3); err != nil {
 		t.Fatalf("DeletePortForwarding: %v", err)
 	}
-	if _, err := FindPortForwardingByID(r3.ID); !errors.Is(err, ErrRuleNotFound) {
+	if _, err := FindPortForwardingByID(context.Background(), r3.ID); !errors.Is(err, ErrRuleNotFound) {
 		t.Fatalf("删除后应查不到规则，得到 %v", err)
 	}
 }
@@ -302,13 +302,13 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 	defer func() { daemon.GlobalClient = oldDaemon }()
 	daemon.GlobalClient = nil
 
-	if _, err := SetForwardStatus(999999, true); !errors.Is(err, ErrRuleNotFound) {
+	if _, err := SetForwardStatus(context.Background(), 999999, true); !errors.Is(err, ErrRuleNotFound) {
 		t.Fatalf("不存在规则应返回 ErrRuleNotFound，得到 %v", err)
 	}
 	badRule := pfSaveRule(t, db, PortForwarding{
 		Name: "bad", Direction: "bogus", Port: freeTCPPort(t), TargetHost: "h", TargetPort: 80,
 	})
-	if _, err := SetForwardStatus(badRule.ID, true); !errors.Is(err, ErrInvalidRule) {
+	if _, err := SetForwardStatus(context.Background(), badRule.ID, true); !errors.Is(err, ErrInvalidRule) {
 		t.Fatalf("非法方向应返回 ErrInvalidRule，得到 %v", err)
 	}
 
@@ -316,34 +316,34 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 		Name: "legacy", Direction: DirectionDirect, BindAddress: "127.0.0.1",
 		Port: freeTCPPort(t), TargetHost: "127.0.0.1", TargetPort: 80,
 	})
-	if _, err := SetForwardStatus(legacyRule.ID, false); !errors.Is(err, ErrNotRunning) {
+	if _, err := SetForwardStatus(context.Background(), legacyRule.ID, false); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("未运行停止应返回 ErrNotRunning，得到 %v", err)
 	}
-	resp, err := SetForwardStatus(legacyRule.ID, true)
+	resp, err := SetForwardStatus(context.Background(), legacyRule.ID, true)
 	if err != nil {
 		t.Fatalf("legacy 启动: %v", err)
 	}
 	if !resp.Status || !resp.Running {
 		t.Fatalf("legacy 启动响应不正确: %+v", resp)
 	}
-	if _, err := SetForwardStatus(legacyRule.ID, true); !errors.Is(err, ErrAlreadyRunning) {
+	if _, err := SetForwardStatus(context.Background(), legacyRule.ID, true); !errors.Is(err, ErrAlreadyRunning) {
 		t.Fatalf("重复启动应返回 ErrAlreadyRunning，得到 %v", err)
 	}
-	stopResp, err := SetForwardStatus(legacyRule.ID, false)
+	stopResp, err := SetForwardStatus(context.Background(), legacyRule.ID, false)
 	if err != nil {
 		t.Fatalf("legacy 停止: %v", err)
 	}
 	if stopResp.Status || stopResp.Running {
 		t.Fatalf("legacy 停止响应不正确: %+v", stopResp)
 	}
-	if _, err := SetForwardStatus(legacyRule.ID, false); !errors.Is(err, ErrNotRunning) {
+	if _, err := SetForwardStatus(context.Background(), legacyRule.ID, false); !errors.Is(err, ErrNotRunning) {
 		t.Fatalf("重复停止应返回 ErrNotRunning，得到 %v", err)
 	}
 	localRule := pfSaveRule(t, db, PortForwarding{
 		Name: "local-missing-conn", Direction: DirectionLocal, Port: freeTCPPort(t),
 		TargetHost: "h", TargetPort: 80, SshConnectionId: 999999,
 	})
-	if _, err := SetForwardStatus(localRule.ID, true); !errors.Is(err, ErrConnRequired) {
+	if _, err := SetForwardStatus(context.Background(), localRule.ID, true); !errors.Is(err, ErrConnRequired) {
 		t.Fatalf("legacy local 缺连接应返回 ErrConnRequired，得到 %v", err)
 	}
 
@@ -359,7 +359,7 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 	fake.statusResp = daemon.StatusResponse{Rules: []daemon.RuleStatus{
 		{RuleID: legacyRule.ID, Running: true, SSHReconnectCount: 2, StartedAt: 123},
 	}}
-	dResp, err := SetForwardStatus(legacyRule.ID, true)
+	dResp, err := SetForwardStatus(context.Background(), legacyRule.ID, true)
 	if err != nil {
 		t.Fatalf("daemon 启动: %v", err)
 	}
@@ -385,7 +385,7 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 
 	// daemon local 缺连接
 	fake.statusResp = daemon.StatusResponse{}
-	if _, err := SetForwardStatus(localRule.ID, true); !errors.Is(err, ErrConnRequired) {
+	if _, err := SetForwardStatus(context.Background(), localRule.ID, true); !errors.Is(err, ErrConnRequired) {
 		t.Fatalf("daemon local 缺连接应返回 ErrConnRequired，得到 %v", err)
 	}
 
@@ -395,7 +395,7 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 		Port: freeTCPPort(t), TargetHost: "127.0.0.1", TargetPort: 80,
 	})
 	fake.syncResp = daemon.SyncResponse{Skipped: []daemon.SkippedRule{{RuleID: skipRule.ID, Reason: "端口占用"}}}
-	failResp, err := SetForwardStatus(skipRule.ID, true)
+	failResp, err := SetForwardStatus(context.Background(), skipRule.ID, true)
 	if err == nil || !strings.Contains(err.Error(), "daemon 启动失败: 端口占用") {
 		t.Fatalf("daemon skipped 错误信息不正确: err=%v", err)
 	}
@@ -414,7 +414,7 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 	})
 	fake.syncResp = daemon.SyncResponse{}
 	fake.statusResp = daemon.StatusResponse{}
-	failResp2, err := SetForwardStatus(noRespRule.ID, true)
+	failResp2, err := SetForwardStatus(context.Background(), noRespRule.ID, true)
 	if err == nil || !strings.Contains(err.Error(), "daemon 未响应") {
 		t.Fatalf("daemon 无响应错误信息不正确: err=%v", err)
 	}
@@ -429,7 +429,7 @@ func TestSetForwardStatusLegacyAndDaemon(t *testing.T) {
 	})
 	fake.syncResp = daemon.SyncResponse{}
 	fake.statusResp = daemon.StatusResponse{Rules: []daemon.RuleStatus{{RuleID: stopRule.ID, Running: false}}}
-	stopResp2, err := SetForwardStatus(stopRule.ID, false)
+	stopResp2, err := SetForwardStatus(context.Background(), stopRule.ID, false)
 	if err != nil {
 		t.Fatalf("daemon 停止: %v", err)
 	}
@@ -491,17 +491,17 @@ func TestPortfwdResponsesRunningStatusAndPrune(t *testing.T) {
 	if err := pf.AddForward(context.Background(), dropRule, nil, nil); err != nil {
 		t.Fatalf("AddForward drop: %v", err)
 	}
-	if removed, err := PruneAutoForwards("manual", []string{"keep"}); err != nil || removed != 0 {
+	if removed, err := PruneAutoForwards(context.Background(), "manual", []string{"keep"}); err != nil || removed != 0 {
 		t.Fatalf("非 svcreg 来源不应清理: removed=%d err=%v", removed, err)
 	}
-	removed, err := PruneAutoForwards("svcreg:nodeA", []string{"keep"})
+	removed, err := PruneAutoForwards(context.Background(), "svcreg:nodeA", []string{"keep"})
 	if err != nil || removed != 1 {
 		t.Fatalf("legacy PruneAutoForwards = %d, err=%v, want 1", removed, err)
 	}
-	if _, err := FindPortForwardingByID(dropRule.ID); !errors.Is(err, ErrRuleNotFound) {
+	if _, err := FindPortForwardingByID(context.Background(), dropRule.ID); !errors.Is(err, ErrRuleNotFound) {
 		t.Fatalf("drop 规则应被删除，得到 %v", err)
 	}
-	if _, err := FindPortForwardingByID(keepRule.ID); err != nil {
+	if _, err := FindPortForwardingByID(context.Background(), keepRule.ID); err != nil {
 		t.Fatalf("keep 规则应保留: %v", err)
 	}
 	if running, _ := pf.Status(dropRule.ID); running {
@@ -556,11 +556,11 @@ func TestPortfwdResponsesRunningStatusAndPrune(t *testing.T) {
 		Port: freeTCPPort(t), TargetHost: "127.0.0.1", TargetPort: 80, Source: "svcreg:nodeB", Status: true,
 	})
 	beforeSync := fake.syncCalls
-	removed, err = PruneAutoForwards("svcreg:nodeB", []string{"keep2"})
+	removed, err = PruneAutoForwards(context.Background(), "svcreg:nodeB", []string{"keep2"})
 	if err != nil || removed != 1 {
 		t.Fatalf("daemon PruneAutoForwards = %d, err=%v, want 1", removed, err)
 	}
-	if _, err := FindPortForwardingByID(drop2.ID); !errors.Is(err, ErrRuleNotFound) {
+	if _, err := FindPortForwardingByID(context.Background(), drop2.ID); !errors.Is(err, ErrRuleNotFound) {
 		t.Fatalf("daemon drop2 应被删除，得到 %v", err)
 	}
 	var kept2 PortForwarding
