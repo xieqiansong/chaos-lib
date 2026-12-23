@@ -19,7 +19,7 @@ func GetTaskDailyStats(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	points, err := DailyStats(days)
+	points, err := DailyStats(c.Request.Context(), days)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -33,7 +33,7 @@ func GetTaskActiveStats(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	points, err := ActiveStats(start, end)
+	points, err := ActiveStats(c.Request.Context(), start, end)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -51,7 +51,7 @@ func GetTaskContributionStats(c *web.Context) {
 		}
 		planID = id
 	}
-	stats, err := BuildContributionStats(planID, strings.TrimSpace(c.Query("rootName")))
+	stats, err := BuildContributionStats(c.Request.Context(), planID, strings.TrimSpace(c.Query("rootName")))
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return

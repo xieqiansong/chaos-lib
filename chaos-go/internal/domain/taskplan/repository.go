@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"errors"
 
 	"chaos-go/internal/framework/config"
@@ -9,16 +10,16 @@ import (
 
 var ErrDBUnavailable = errors.New("taskplan: database unavailable")
 
-func db() (*gorm.DB, error) {
+func db(ctx context.Context) (*gorm.DB, error) {
 	g, err := config.DB()
 	if err != nil {
 		return nil, ErrDBUnavailable
 	}
-	return g, nil
+	return g.WithContext(ctx), nil
 }
 
-func CollectDescendantPlanIDs(rootID int) ([]int, error) {
-	g, err := db()
+func CollectDescendantPlanIDs(ctx context.Context, rootID int) ([]int, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +41,8 @@ func CollectDescendantPlanIDs(rootID int) ([]int, error) {
 	return ids, walk(rootID)
 }
 
-func FindActiveTaskPlan(id int) (*TaskPlan, error) {
-	g, err := db()
+func FindActiveTaskPlan(ctx context.Context, id int) (*TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -55,8 +56,8 @@ func FindActiveTaskPlan(id int) (*TaskPlan, error) {
 	return &plan, nil
 }
 
-func GetTaskPlanByID(id int) (*TaskPlan, error) {
-	g, err := db()
+func GetTaskPlanByID(ctx context.Context, id int) (*TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -70,32 +71,32 @@ func GetTaskPlanByID(id int) (*TaskPlan, error) {
 	return &plan, nil
 }
 
-func CreateTaskPlanRow(plan *TaskPlan) error {
-	g, err := db()
+func CreateTaskPlanRow(ctx context.Context, plan *TaskPlan) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Create(plan).Error
 }
 
-func UpdateTaskPlanColumns(id int, updates map[string]interface{}) error {
-	g, err := db()
+func UpdateTaskPlanColumns(ctx context.Context, id int, updates map[string]interface{}) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Model(&TaskPlan{}).Where("id = ?", id).Updates(updates).Error
 }
 
-func SaveTaskPlan(plan *TaskPlan) error {
-	g, err := db()
+func SaveTaskPlan(ctx context.Context, plan *TaskPlan) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Save(plan).Error
 }
 
-func CountChildPlans(id int) (int64, error) {
-	g, err := db()
+func CountChildPlans(ctx context.Context, id int) (int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -106,8 +107,8 @@ func CountChildPlans(id int) (int64, error) {
 	return c, nil
 }
 
-func CountActiveTasks(planID int) (int64, error) {
-	g, err := db()
+func CountActiveTasks(ctx context.Context, planID int) (int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -118,16 +119,16 @@ func CountActiveTasks(planID int) (int64, error) {
 	return c, nil
 }
 
-func UpdatePlanColumnsByIDs(ids []int, updates map[string]interface{}) error {
-	g, err := db()
+func UpdatePlanColumnsByIDs(ctx context.Context, ids []int, updates map[string]interface{}) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Model(&TaskPlan{}).Where("id IN ?", ids).Updates(updates).Error
 }
 
-func ListPlans(planType, status string) ([]TaskPlan, error) {
-	g, err := db()
+func ListPlans(ctx context.Context, planType, status string) ([]TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -145,8 +146,8 @@ func ListPlans(planType, status string) ([]TaskPlan, error) {
 	return plans, nil
 }
 
-func ListPlanTreeRows() ([]TaskPlan, error) {
-	g, err := db()
+func ListPlanTreeRows(ctx context.Context) ([]TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}

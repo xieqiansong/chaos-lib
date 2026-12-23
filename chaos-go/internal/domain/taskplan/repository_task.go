@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -8,8 +9,8 @@ import (
 	"gorm.io/gorm"
 )
 
-func FindActiveTask(id int) (*Task, error) {
-	g, err := db()
+func FindActiveTask(ctx context.Context, id int) (*Task, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -23,8 +24,8 @@ func FindActiveTask(id int) (*Task, error) {
 	return &task, nil
 }
 
-func FindActiveTaskForPlan(planID int) (*Task, bool) {
-	g, err := db()
+func FindActiveTaskForPlan(ctx context.Context, planID int) (*Task, bool) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, false
 	}
@@ -35,8 +36,8 @@ func FindActiveTaskForPlan(planID int) (*Task, bool) {
 	return &task, true
 }
 
-func FindTaskAt(planID int, t time.Time) (*Task, bool) {
-	g, err := db()
+func FindTaskAt(ctx context.Context, planID int, t time.Time) (*Task, bool) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, false
 	}
@@ -47,32 +48,32 @@ func FindTaskAt(planID int, t time.Time) (*Task, bool) {
 	return &task, true
 }
 
-func SaveTask(task *Task) error {
-	g, err := db()
+func SaveTask(ctx context.Context, task *Task) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Save(task).Error
 }
 
-func UpdateTaskColumns(id int, updates map[string]interface{}) error {
-	g, err := db()
+func UpdateTaskColumns(ctx context.Context, id int, updates map[string]interface{}) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Model(&Task{}).Where("id = ?", id).Updates(updates).Error
 }
 
-func CreateTask(task *Task) error {
-	g, err := db()
+func CreateTask(ctx context.Context, task *Task) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
 	return g.Create(task).Error
 }
 
-func ListTasksByPlan(planID int) ([]Task, error) {
-	g, err := db()
+func ListTasksByPlan(ctx context.Context, planID int) ([]Task, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -83,8 +84,8 @@ func ListTasksByPlan(planID int) ([]Task, error) {
 	return tasks, nil
 }
 
-func CompleteActiveTasksForPlan(planID int, now time.Time) error {
-	g, err := db()
+func CompleteActiveTasksForPlan(ctx context.Context, planID int, now time.Time) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
@@ -102,14 +103,14 @@ func CompleteActiveTasksForPlan(planID int, now time.Time) error {
 	return tx.Commit().Error
 }
 
-func SoftDeletePlanAndTasks(planID int, cascade bool) (int, error) {
-	g, err := db()
+func SoftDeletePlanAndTasks(ctx context.Context, planID int, cascade bool) (int, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return 0, err
 	}
 	now := time.Now()
 	if cascade {
-		ids, err := CollectDescendantPlanIDs(planID)
+		ids, err := CollectDescendantPlanIDs(ctx, planID)
 		if err != nil {
 			return 0, err
 		}
@@ -143,8 +144,8 @@ func SoftDeletePlanAndTasks(planID int, cascade bool) (int, error) {
 	return 0, tx.Commit().Error
 }
 
-func ListScheduledPlans(planType TaskPlanType, status TaskPlanStatus) ([]TaskPlan, error) {
-	g, err := db()
+func ListScheduledPlans(ctx context.Context, planType TaskPlanType, status TaskPlanStatus) ([]TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -156,8 +157,8 @@ func ListScheduledPlans(planType TaskPlanType, status TaskPlanStatus) ([]TaskPla
 	return plans, nil
 }
 
-func CountActiveUpcomingTasks(planID int, now time.Time) (int64, error) {
-	g, err := db()
+func CountActiveUpcomingTasks(ctx context.Context, planID int, now time.Time) (int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -170,8 +171,8 @@ func CountActiveUpcomingTasks(planID int, now time.Time) (int64, error) {
 	return c, nil
 }
 
-func FindLatestTaskByPlan(planID int) (*Task, error) {
-	g, err := db()
+func FindLatestTaskByPlan(ctx context.Context, planID int) (*Task, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -182,8 +183,8 @@ func FindLatestTaskByPlan(planID int) (*Task, error) {
 	return &last, nil
 }
 
-func QueryPendingTasks(now time.Time, early bool, planID int, name string, lastReviewDaysAgo int, sort, order string, q pagination.Query) ([]PendingTask, int64, error) {
-	g, err := db()
+func QueryPendingTasks(ctx context.Context, now time.Time, early bool, planID int, name string, lastReviewDaysAgo int, sort, order string, q pagination.Query) ([]PendingTask, int64, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -198,7 +199,7 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name string, lastR
 		base = base.Where("(tasks.started_at IS NULL OR tasks.started_at <= ?)", now)
 	}
 	if planID > 0 {
-		ids, err := CollectDescendantPlanIDs(planID)
+		ids, err := CollectDescendantPlanIDs(ctx, planID)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -274,8 +275,8 @@ func QueryPendingTasks(now time.Time, early bool, planID int, name string, lastR
 	return result, total, nil
 }
 
-func DailyCompletionRows(cutoff time.Time) ([]time.Time, error) {
-	g, err := db()
+func DailyCompletionRows(ctx context.Context, cutoff time.Time) ([]time.Time, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -299,8 +300,8 @@ func DailyCompletionRows(cutoff time.Time) ([]time.Time, error) {
 	return out, nil
 }
 
-func ActiveStartRows(start, end time.Time) ([]time.Time, error) {
-	g, err := db()
+func ActiveStartRows(ctx context.Context, start, end time.Time) ([]time.Time, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -329,8 +330,8 @@ type ContributionRow struct {
 	StartedAt time.Time
 }
 
-func ContributionRows(planIDs []int, start time.Time) ([]ContributionRow, error) {
-	g, err := db()
+func ContributionRows(ctx context.Context, planIDs []int, start time.Time) ([]ContributionRow, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -346,8 +347,8 @@ func ContributionRows(planIDs []int, start time.Time) ([]ContributionRow, error)
 	return rows, nil
 }
 
-func FindActiveUnsuspendedPlanByID(id int) (*TaskPlan, error) {
-	g, err := db()
+func FindActiveUnsuspendedPlanByID(ctx context.Context, id int) (*TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -361,8 +362,8 @@ func FindActiveUnsuspendedPlanByID(id int) (*TaskPlan, error) {
 	return &plan, nil
 }
 
-func FindActiveUnsuspendedPlansByName(name string) ([]TaskPlan, error) {
-	g, err := db()
+func FindActiveUnsuspendedPlansByName(ctx context.Context, name string) ([]TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -373,8 +374,8 @@ func FindActiveUnsuspendedPlansByName(name string) ([]TaskPlan, error) {
 	return plans, nil
 }
 
-func ListChildren(planID int) ([]TaskPlan, error) {
-	g, err := db()
+func ListChildren(ctx context.Context, planID int) ([]TaskPlan, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}

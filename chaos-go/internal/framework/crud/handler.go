@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/envelope"
 	"chaos-go/internal/framework/httpx"
 	"chaos-go/internal/framework/pagination"
@@ -101,7 +100,12 @@ func (h *handler[T]) listAction(c *web.Context) {
 		q.PageSize = pagination.DefaultPageSize
 	}
 
-	base := config.GetDB().Model(new(T))
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "查询", err)
+		return
+	}
+	base := db.Model(new(T))
 	if kw := strings.TrimSpace(meta.Keyword); kw != "" && len(h.opts.Searchable) > 0 {
 		ors := make([]string, 0, len(h.opts.Searchable))
 		args := make([]any, 0, len(h.opts.Searchable))
@@ -167,8 +171,13 @@ func (h *handler[T]) getAction(c *web.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "查询", err)
+		return
+	}
 	var row T
-	if err := config.GetDB().First(&row, "id = ?", req.ID).Error; err != nil {
+	if err := db.First(&row, "id = ?", req.ID).Error; err != nil {
 		fail(c, http.StatusNotFound, "记录不存在")
 		return
 	}
@@ -191,7 +200,12 @@ func (h *handler[T]) createAction(c *web.Context) {
 
 	// 2. 事务：Begin → Create → Commit
 	txStart := time.Now()
-	tx := config.GetDB().Begin()
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "创建", err)
+		return
+	}
+	tx := db.Begin()
 	txBeginMs := time.Since(txStart).Milliseconds()
 	if err := tx.Create(ptr).Error; err != nil {
 		tx.Rollback()
@@ -225,8 +239,13 @@ func (h *handler[T]) updateAction(c *web.Context) {
 
 	// 1. 事务外预读行 + 前置校验（hook 内可自由查 DB，不会与后续事务嵌套）
 	preStart := time.Now()
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "更新", err)
+		return
+	}
 	var ptr T
-	if err := config.GetDB().First(&ptr, "id = ?", idReq.ID).Error; err != nil {
+	if err := db.First(&ptr, "id = ?", idReq.ID).Error; err != nil {
 		fail(c, http.StatusNotFound, "记录不存在")
 		return
 	}
@@ -257,7 +276,7 @@ func (h *handler[T]) updateAction(c *web.Context) {
 
 	// 3. 事务：Begin → Updates → 重读 → Commit
 	txStart := time.Now()
-	tx := config.GetDB().Begin()
+	tx := db.Begin()
 	txBeginMs := time.Since(txStart).Milliseconds()
 
 	// 重新用 tx 读一次最新状态
@@ -298,7 +317,12 @@ func (h *handler[T]) deleteAction(c *web.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	tx := config.GetDB().Begin()
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "删除", err)
+		return
+	}
+	tx := db.Begin()
 	var ptr T
 	if err := tx.First(&ptr, "id = ?", req.ID).Error; err != nil {
 		tx.Rollback()
@@ -342,7 +366,12 @@ func (h *handler[T]) batchCreateAction(c *web.Context) {
 			return
 		}
 	}
-	tx := config.GetDB().Begin()
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "批量创建", err)
+		return
+	}
+	tx := db.Begin()
 	if err := tx.Create(&req.Items).Error; err != nil {
 		tx.Rollback()
 		failInternal(c, "批量创建", err)
@@ -369,7 +398,12 @@ func (h *handler[T]) batchDeleteAction(c *web.Context) {
 		fail(c, http.StatusBadRequest, "ids 为空")
 		return
 	}
-	tx := config.GetDB().Begin()
+	db, err := requestDB(c)
+	if err != nil {
+		failInternal(c, "批量删除", err)
+		return
+	}
+	tx := db.Begin()
 	if err := tx.Where("id IN ?", req.IDs).Delete(new(T)).Error; err != nil {
 		tx.Rollback()
 		failInternal(c, "批量删除", err)
@@ -393,7 +427,13 @@ func (h *handler[T]) statusAction(toggle *ToggleOpts) web.HandlerFunc {
 			fail(c, http.StatusBadRequest, err)
 			return
 		}
-		row, err := toggle.Setter(req.ID, req.Status)
+		var row any
+		var err error
+		if toggle.SetterCtx != nil {
+			row, err = toggle.SetterCtx(c.Request.Context(), req.ID, req.Status)
+		} else {
+			row, err = toggle.Setter(req.ID, req.Status)
+		}
 		if err != nil {
 			httpx.MapError(c, err, toggle.ErrRules)
 			return

@@ -19,7 +19,7 @@ const retentionDays = 15
 func RegisterV1(rg *web.RouterGroup) {
 	g := rg.Group("/system-jobs")
 	g.POST("/sweep", func(c *web.Context) {
-		taskplan.SweepScheduledTaskPlans()
+		taskplan.SweepScheduledTaskPlans(c.Request.Context())
 		renv.Success(c, nil)
 	})
 	g.POST("/portForwardSelfHeal", func(c *web.Context) {

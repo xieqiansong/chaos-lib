@@ -58,7 +58,7 @@ func createPlanAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := CreatePlan(req)
+	resp, err := CreatePlan(c.Request.Context(), req)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -67,7 +67,7 @@ func createPlanAction(c *web.Context) {
 }
 
 func ListTaskPlans(c *web.Context) {
-	plans, err := ListPlans(c.Query("planType"), c.Query("status"))
+	plans, err := ListPlans(c.Request.Context(), c.Query("planType"), c.Query("status"))
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -76,7 +76,7 @@ func ListTaskPlans(c *web.Context) {
 }
 
 func GetTaskPlanTree(c *web.Context) {
-	tree, err := PlanTree(c.Query("search"))
+	tree, err := PlanTree(c.Request.Context(), c.Query("search"))
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -89,7 +89,7 @@ func GetTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	plan, err := FindActiveTaskPlan(id)
+	plan, err := FindActiveTaskPlan(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -107,7 +107,7 @@ func updatePlanAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	plan, err := UpdatePlan(id, req)
+	plan, err := UpdatePlan(c.Request.Context(), id, req)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -120,7 +120,7 @@ func StartTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	resp, err := StartPlan(id)
+	resp, err := StartPlan(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -133,7 +133,7 @@ func CompleteTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	plan, err := CompletePlan(id)
+	plan, err := CompletePlan(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -146,7 +146,7 @@ func ArchiveTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	plan, err := ArchivePlan(id)
+	plan, err := ArchivePlan(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -159,7 +159,7 @@ func DeleteTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	resp, err := DeletePlan(id, c.Query("cascade") == "true")
+	resp, err := DeletePlan(c.Request.Context(), id, c.Query("cascade") == "true")
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -172,7 +172,7 @@ func SuspendTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	if err := SuspendPlans(id); err != nil {
+	if err := SuspendPlans(c.Request.Context(), id); err != nil {
 		httpx.MapError(c, err, errRules)
 		return
 	}
@@ -184,7 +184,7 @@ func ResumeTaskPlan(c *web.Context) {
 	if !ok {
 		return
 	}
-	if err := ResumePlans(id); err != nil {
+	if err := ResumePlans(c.Request.Context(), id); err != nil {
 		httpx.MapError(c, err, errRules)
 		return
 	}
@@ -207,7 +207,7 @@ func setPlanPriorityAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, "优先级不能为负数")
 		return
 	}
-	if err := SetPlanPriority(id, req.Priority); err != nil {
+	if err := SetPlanPriority(c.Request.Context(), id, req.Priority); err != nil {
 		httpx.MapError(c, err, errRules)
 		return
 	}
@@ -227,7 +227,7 @@ func batchUpdatePlansAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, "请求格式错误")
 		return
 	}
-	if err := BatchUpdatePlans(id, req.PlanType, req.Priority); err != nil {
+	if err := BatchUpdatePlans(c.Request.Context(), id, req.PlanType, req.Priority); err != nil {
 		httpx.MapError(c, err, errRules)
 		return
 	}
@@ -239,7 +239,7 @@ func ListPlanTasks(c *web.Context) {
 	if !ok {
 		return
 	}
-	tasks, err := PlanTasks(id)
+	tasks, err := PlanTasks(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -252,7 +252,7 @@ func GetTaskPlanRaw(c *web.Context) {
 	if !ok {
 		return
 	}
-	raw, err := FetchPlanRaw(id)
+	raw, err := FetchPlanRaw(c.Request.Context(), id)
 	if err != nil {
 		if errors.Is(err, ErrNoRawLink) {
 			renv.Error(c, http.StatusNotFound, err.Error())
@@ -274,7 +274,7 @@ func reviewPlanAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	resp, err := ReviewPlan(id, req)
+	resp, err := ReviewPlan(c.Request.Context(), id, req)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -309,7 +309,7 @@ func GetPendingTasks(c *web.Context) {
 
 	q := pagination.Parse(c)
 
-	result, total, err := QueryPendingTasks(now, early, planID, name, lastReviewDaysAgo, c.Query("sort"), c.Query("order"), q)
+	result, total, err := QueryPendingTasks(c.Request.Context(), now, early, planID, name, lastReviewDaysAgo, c.Query("sort"), c.Query("order"), q)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -326,7 +326,7 @@ func completeTaskAction(c *web.Context) {
 		Rating *int `json:"rating"`
 	}
 	_ = envelope.Bind(c, &req)
-	resp, err := CompleteTaskByID(id, req.Rating)
+	resp, err := CompleteTaskByID(c.Request.Context(), id, req.Rating)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -346,7 +346,7 @@ func postponeTaskAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, "延期天数必须为正整数")
 		return
 	}
-	if err := PostponeTaskByID(id, req.Days); err != nil {
+	if err := PostponeTaskByID(c.Request.Context(), id, req.Days); err != nil {
 		httpx.MapError(c, err, errRules)
 		return
 	}
@@ -366,7 +366,7 @@ func batchPostponeTasksAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, "请选择至少一个任务")
 		return
 	}
-	resp, err := PostponeTasks(req.IDs, req.Days)
+	resp, err := PostponeTasks(c.Request.Context(), req.IDs, req.Days)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -379,7 +379,7 @@ func CancelTask(c *web.Context) {
 	if !ok {
 		return
 	}
-	resp, err := CancelTaskByID(id)
+	resp, err := CancelTaskByID(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -404,7 +404,7 @@ func aiReviewScoreAction(c *web.Context) {
 	// 如果传了 planId，构建评分上下文
 	var scoreCtx *ScoreReviewContext
 	if req.PlanID != nil {
-		scoreCtx = buildScoreContext(*req.PlanID)
+		scoreCtx = buildScoreContext(c.Request.Context(), *req.PlanID)
 	}
 
 	// 题目界定必答范围；前端未显式提供时退回使用计划名称

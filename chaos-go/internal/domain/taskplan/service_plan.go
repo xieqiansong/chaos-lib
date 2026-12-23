@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -100,7 +101,7 @@ func filterPlansWithAncestors(plans []TaskPlan, keyword string) []TaskPlan {
 	return filtered
 }
 
-func CreatePlan(req CreatePlanRequest) (*PlanResponse, error) {
+func CreatePlan(ctx context.Context, req CreatePlanRequest) (*PlanResponse, error) {
 	planType := req.PlanType
 	if planType == "" {
 		planType = TaskPlanTypeTodo
@@ -134,7 +135,7 @@ func CreatePlan(req CreatePlanRequest) (*PlanResponse, error) {
 		IntervalHour:   req.IntervalHour,
 		IntervalMinute: req.IntervalMinute,
 	}
-	if err := CreateTaskPlanRow(&plan); err != nil {
+	if err := CreateTaskPlanRow(ctx, &plan); err != nil {
 		return nil, fmt.Errorf("创建任务计划失败: %w", err)
 	}
 
@@ -153,7 +154,7 @@ func CreatePlan(req CreatePlanRequest) (*PlanResponse, error) {
 		UpdatedAt: plan.UpdatedAt,
 	}
 	if plan.PlanType == TaskPlanTypeTodo {
-		firstTask, err := generateTask(&plan, *req.StartedAt, nil)
+		firstTask, err := generateTask(ctx, &plan, *req.StartedAt, nil)
 		if err != nil {
 			return nil, fmt.Errorf("生成任务失败: %w", err)
 		}
@@ -162,8 +163,8 @@ func CreatePlan(req CreatePlanRequest) (*PlanResponse, error) {
 	return resp, nil
 }
 
-func UpdatePlan(id int, req UpdatePlanRequest) (*TaskPlan, error) {
-	if _, err := FindActiveTaskPlan(id); err != nil {
+func UpdatePlan(ctx context.Context, id int, req UpdatePlanRequest) (*TaskPlan, error) {
+	if _, err := FindActiveTaskPlan(ctx, id); err != nil {
 		return nil, err
 	}
 	if err := validateIntervalFields(req.IntervalDays, req.IntervalHour, req.IntervalMinute); err != nil {
@@ -204,13 +205,13 @@ func UpdatePlan(id int, req UpdatePlanRequest) (*TaskPlan, error) {
 		updated["interval_minute"] = *req.IntervalMinute
 	}
 	if len(updated) == 0 {
-		return GetTaskPlanByID(id)
+		return GetTaskPlanByID(ctx, id)
 	}
 	updated["updated_at"] = time.Now()
-	if err := UpdateTaskPlanColumns(id, updated); err != nil {
+	if err := UpdateTaskPlanColumns(ctx, id, updated); err != nil {
 		return nil, fmt.Errorf("更新失败: %w", err)
 	}
-	plan, err := GetTaskPlanByID(id)
+	plan, err := GetTaskPlanByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("读取失败: %w", err)
 	}
@@ -227,8 +228,8 @@ func validateIntervalFields(days, hours, minutes *int) error {
 	return nil
 }
 
-func StartPlan(id int) (*PlanStateResponse, error) {
-	plan, err := FindActiveTaskPlan(id)
+func StartPlan(ctx context.Context, id int) (*PlanStateResponse, error) {
+	plan, err := FindActiveTaskPlan(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -241,11 +242,11 @@ func StartPlan(id int) (*PlanStateResponse, error) {
 
 	plan.Status = TaskPlanStatusStarted
 	plan.UpdatedAt = time.Now()
-	if err := SaveTaskPlan(plan); err != nil {
+	if err := SaveTaskPlan(ctx, plan); err != nil {
 		return nil, fmt.Errorf("更新失败: %w", err)
 	}
 
-	activeCount, err := CountActiveTasks(plan.ID)
+	activeCount, err := CountActiveTasks(ctx, plan.ID)
 	if err != nil {
 		return nil, fmt.Errorf("检查任务失败: %w", err)
 	}
@@ -257,7 +258,7 @@ func StartPlan(id int) (*PlanStateResponse, error) {
 		UpdatedAt: plan.UpdatedAt,
 	}
 	if activeCount == 0 {
-		respTask, err := generateTask(plan, time.Now(), nil)
+		respTask, err := generateTask(ctx, plan, time.Now(), nil)
 		if err != nil {
 			return nil, fmt.Errorf("生成任务失败: %w", err)
 		}
@@ -266,8 +267,8 @@ func StartPlan(id int) (*PlanStateResponse, error) {
 	return resp, nil
 }
 
-func CompletePlan(id int) (*TaskPlan, error) {
-	plan, err := FindActiveTaskPlan(id)
+func CompletePlan(ctx context.Context, id int) (*TaskPlan, error) {
+	plan, err := FindActiveTaskPlan(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -277,14 +278,14 @@ func CompletePlan(id int) (*TaskPlan, error) {
 	now := time.Now()
 	plan.Status = TaskPlanStatusCompleted
 	plan.UpdatedAt = now
-	if err := CompleteActiveTasksForPlan(id, now); err != nil {
+	if err := CompleteActiveTasksForPlan(ctx, id, now); err != nil {
 		return nil, fmt.Errorf("更新任务失败: %w", err)
 	}
 	return plan, nil
 }
 
-func ArchivePlan(id int) (*TaskPlan, error) {
-	plan, err := FindActiveTaskPlan(id)
+func ArchivePlan(ctx context.Context, id int) (*TaskPlan, error) {
+	plan, err := FindActiveTaskPlan(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -293,22 +294,22 @@ func ArchivePlan(id int) (*TaskPlan, error) {
 	}
 	plan.Status = TaskPlanStatusArchived
 	plan.UpdatedAt = time.Now()
-	if err := SaveTaskPlan(plan); err != nil {
+	if err := SaveTaskPlan(ctx, plan); err != nil {
 		return nil, fmt.Errorf("更新失败: %w", err)
 	}
 	return plan, nil
 }
 
-func DeletePlan(id int, cascade bool) (*DeletePlanResponse, error) {
-	if _, err := FindActiveTaskPlan(id); err != nil {
+func DeletePlan(ctx context.Context, id int, cascade bool) (*DeletePlanResponse, error) {
+	if _, err := FindActiveTaskPlan(ctx, id); err != nil {
 		return nil, err
 	}
 	if !cascade {
-		childCount, err := CountChildPlans(id)
+		childCount, err := CountChildPlans(ctx, id)
 		if err != nil {
 			return nil, fmt.Errorf("检查子任务失败: %w", err)
 		}
-		activeTaskCount, err := CountActiveTasks(id)
+		activeTaskCount, err := CountActiveTasks(ctx, id)
 		if err != nil {
 			return nil, fmt.Errorf("检查任务失败: %w", err)
 		}
@@ -319,7 +320,7 @@ func DeletePlan(id int, cascade bool) (*DeletePlanResponse, error) {
 			return nil, &InvalidStateError{Msg: "存在未完成的任务，无法删除"}
 		}
 	}
-	deletedPlanCount, err := SoftDeletePlanAndTasks(id, cascade)
+	deletedPlanCount, err := SoftDeletePlanAndTasks(ctx, id, cascade)
 	if err != nil {
 		return nil, fmt.Errorf("删除任务计划失败: %w", err)
 	}
@@ -330,22 +331,22 @@ func DeletePlan(id int, cascade bool) (*DeletePlanResponse, error) {
 	return resp, nil
 }
 
-func SuspendPlans(id int) error {
-	return updateDescendants(id, map[string]interface{}{"is_suspended": true}, "挂起失败")
+func SuspendPlans(ctx context.Context, id int) error {
+	return updateDescendants(ctx, id, map[string]interface{}{"is_suspended": true}, "挂起失败")
 }
 
-func ResumePlans(id int) error {
-	return updateDescendants(id, map[string]interface{}{"is_suspended": false}, "恢复失败")
+func ResumePlans(ctx context.Context, id int) error {
+	return updateDescendants(ctx, id, map[string]interface{}{"is_suspended": false}, "恢复失败")
 }
 
-func SetPlanPriority(id int, priority int) error {
-	return updateDescendants(id, map[string]interface{}{"priority": priority}, "更新优先级失败")
+func SetPlanPriority(ctx context.Context, id int, priority int) error {
+	return updateDescendants(ctx, id, map[string]interface{}{"priority": priority}, "更新优先级失败")
 }
 
 // BatchUpdatePlans 递归批量设置计划类型与优先级（含自身及全部后代）。
 // 两个字段可任选其一或同时设置；至少需要一个字段，否则视为无效。
-func BatchUpdatePlans(id int, planType *TaskPlanType, priority *int) error {
-	if _, err := FindActiveTaskPlan(id); err != nil {
+func BatchUpdatePlans(ctx context.Context, id int, planType *TaskPlanType, priority *int) error {
+	if _, err := FindActiveTaskPlan(ctx, id); err != nil {
 		return err
 	}
 	updates := map[string]interface{}{}
@@ -366,20 +367,20 @@ func BatchUpdatePlans(id int, planType *TaskPlanType, priority *int) error {
 	if len(updates) == 0 {
 		return &InvalidStateError{Msg: "请至少选择类型或优先级中的一项"}
 	}
-	return updateDescendants(id, updates, "批量设置失败")
+	return updateDescendants(ctx, id, updates, "批量设置失败")
 }
 
-func updateDescendants(id int, columns map[string]interface{}, errMsg string) error {
-	if _, err := FindActiveTaskPlan(id); err != nil {
+func updateDescendants(ctx context.Context, id int, columns map[string]interface{}, errMsg string) error {
+	if _, err := FindActiveTaskPlan(ctx, id); err != nil {
 		return err
 	}
-	ids, err := CollectDescendantPlanIDs(id)
+	ids, err := CollectDescendantPlanIDs(ctx, id)
 	if err != nil {
 		return fmt.Errorf("收集子任务失败: %w", err)
 	}
 	columns = cloneColumns(columns)
 	columns["updated_at"] = time.Now()
-	if err := UpdatePlanColumnsByIDs(ids, columns); err != nil {
+	if err := UpdatePlanColumnsByIDs(ctx, ids, columns); err != nil {
 		return fmt.Errorf("%s: %w", errMsg, err)
 	}
 	return nil
@@ -393,30 +394,30 @@ func cloneColumns(src map[string]interface{}) map[string]interface{} {
 	return dst
 }
 
-func PlanTree(keyword string) ([]TaskPlanTree, error) {
-	plans, err := ListPlanTreeRows()
+func PlanTree(ctx context.Context, keyword string) ([]TaskPlanTree, error) {
+	plans, err := ListPlanTreeRows(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return buildTaskPlanTree(filterPlansWithAncestors(plans, keyword)), nil
 }
 
-func PlanTasks(id int) ([]Task, error) {
-	if _, err := FindActiveTaskPlan(id); err != nil {
+func PlanTasks(ctx context.Context, id int) ([]Task, error) {
+	if _, err := FindActiveTaskPlan(ctx, id); err != nil {
 		return nil, err
 	}
-	return ListTasksByPlan(id)
+	return ListTasksByPlan(ctx, id)
 }
 
-func FetchPlanRaw(id int) (*PlanRaw, error) {
-	plan, err := FindActiveTaskPlan(id)
+func FetchPlanRaw(ctx context.Context, id int) (*PlanRaw, error) {
+	plan, err := FindActiveTaskPlan(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if plan.RawLink == nil || *plan.RawLink == "" {
 		return nil, ErrNoRawLink
 	}
-	content, err := fetchRawContent(*plan.RawLink)
+	content, err := fetchRawContent(ctx, *plan.RawLink)
 	if err != nil {
 		return nil, fmt.Errorf("获取原文失败: %w", err)
 	}

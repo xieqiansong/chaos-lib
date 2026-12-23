@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -114,13 +115,13 @@ type ScoreReviewContext struct {
 	LastAIResult   *ReviewAIResult `json:"lastAIResult,omitempty"`
 }
 
-func buildScoreContext(planID int) *ScoreReviewContext {
-	plan, err := FindActiveTaskPlan(planID)
+func buildScoreContext(ctx context.Context, planID int) *ScoreReviewContext {
+	plan, err := FindActiveTaskPlan(ctx, planID)
 	if err != nil {
 		return nil
 	}
 
-	ctx := &ScoreReviewContext{
+	scoreCtx := &ScoreReviewContext{
 		PlanName:       plan.Name,
 		FsrsReps:       plan.FsrsReps,
 		FsrsDifficulty: plan.FsrsDifficulty,
@@ -128,11 +129,11 @@ func buildScoreContext(planID int) *ScoreReviewContext {
 		FsrsLapses:     plan.FsrsLapses,
 	}
 	if plan.FsrsLastReviewAt != nil {
-		ctx.LastReview = plan.FsrsLastReviewAt.Format("2006-01-02 15:04")
+		scoreCtx.LastReview = plan.FsrsLastReviewAt.Format("2006-01-02 15:04")
 	}
 
 	// 尝试从最近一个 task 的 remark 里提取上次 AI 评分结果
-	latestTask, err := FindLatestTaskByPlan(planID)
+	latestTask, err := FindLatestTaskByPlan(ctx, planID)
 	if err == nil && latestTask != nil && latestTask.Remark != nil && *latestTask.Remark != "" {
 		var remarkObj map[string]interface{}
 		if err := json.Unmarshal([]byte(*latestTask.Remark), &remarkObj); err == nil {
@@ -140,20 +141,20 @@ func buildScoreContext(planID int) *ScoreReviewContext {
 				aiBytes, _ := json.Marshal(aiRaw)
 				var aiResult ReviewAIResult
 				if err := json.Unmarshal(aiBytes, &aiResult); err == nil {
-					ctx.LastAIResult = &aiResult
+					scoreCtx.LastAIResult = &aiResult
 				}
 			}
 		}
 	}
 
-	return ctx
+	return scoreCtx
 }
 
-func ReviewPlan(id int, req ReviewRequest) (*ReviewResponse, error) {
+func ReviewPlan(ctx context.Context, id int, req ReviewRequest) (*ReviewResponse, error) {
 	if req.Rating < int(RatingAgain) || req.Rating > int(RatingEasy) {
 		return nil, &InvalidStateError{Msg: "无效的评分，有效值: 1=Again, 2=Hard, 3=Good, 4=Easy"}
 	}
-	plan, err := FindActiveTaskPlan(id)
+	plan, err := FindActiveTaskPlan(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -162,14 +163,14 @@ func ReviewPlan(id int, req ReviewRequest) (*ReviewResponse, error) {
 	}
 
 	var task Task
-	if foundTask, ok := FindActiveTaskForPlan(id); ok {
+	if foundTask, ok := FindActiveTaskForPlan(ctx, id); ok {
 		task = *foundTask
 	} else {
 
 		if plan.Status != TaskPlanStatusStarted && plan.Status != TaskPlanStatusCreated {
 			return nil, &InvalidStateError{Msg: "当前状态无法发起复习"}
 		}
-		generated, err := generateTask(plan, time.Now(), nil)
+		generated, err := generateTask(ctx, plan, time.Now(), nil)
 		if err != nil {
 			return nil, fmt.Errorf("生成复习任务失败: %w", err)
 		}
@@ -194,7 +195,7 @@ func ReviewPlan(id int, req ReviewRequest) (*ReviewResponse, error) {
 		rating = &r
 	}
 
-	nextTask, err := finishTask(&task, plan, rating)
+	nextTask, err := finishTask(ctx, &task, plan, rating)
 	if err != nil {
 		return nil, fmt.Errorf("复习失败: %w", err)
 	}

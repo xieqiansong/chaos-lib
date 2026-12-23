@@ -27,7 +27,7 @@ func init() {
 				Timeout:    30 * time.Second,
 				SkipIfBusy: true,
 				Run: func(ctx context.Context) error {
-					SweepScheduledTaskPlans()
+					SweepScheduledTaskPlans(ctx)
 					return nil
 				},
 			},

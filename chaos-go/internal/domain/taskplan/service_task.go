@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"time"
@@ -13,7 +14,7 @@ const (
 	cronSweepCap  = 50
 )
 
-func generateTask(plan *TaskPlan, now time.Time, rating *FsrsRating) (*Task, error) {
+func generateTask(ctx context.Context, plan *TaskPlan, now time.Time, rating *FsrsRating) (*Task, error) {
 	now = now.Truncate(time.Second)
 	task := Task{
 		PlanID:    plan.ID,
@@ -31,7 +32,7 @@ func generateTask(plan *TaskPlan, now time.Time, rating *FsrsRating) (*Task, err
 		if err != nil {
 			return nil, fmt.Errorf("无效的cron表达式: %v", err)
 		}
-		return createCronTask(plan, schedule.Next(now))
+		return createCronTask(ctx, plan, schedule.Next(now))
 
 	case TaskPlanTypeInterval:
 		if rating != nil {
@@ -44,10 +45,10 @@ func generateTask(plan *TaskPlan, now time.Time, rating *FsrsRating) (*Task, err
 
 	case TaskPlanTypeRevisit:
 		// 首次生成立即可读；下一次由 generateRevisitTask(advance=true) 按固定间隔排期。
-		return generateRevisitTask(plan, now, false)
+		return generateRevisitTask(ctx, plan, now, false)
 	}
 
-	if err := CreateTask(&task); err != nil {
+	if err := CreateTask(ctx, &task); err != nil {
 		return nil, err
 	}
 	return &task, nil
@@ -75,7 +76,7 @@ func revisitDue(plan *TaskPlan, now time.Time) time.Time {
 
 // generateRevisitTask 生成一条固定间隔重读任务。
 // advance=false 用于首次开启（立即可读）；advance=true 用于完成/取消后按间隔排下一次。
-func generateRevisitTask(plan *TaskPlan, now time.Time, advance bool) (*Task, error) {
+func generateRevisitTask(ctx context.Context, plan *TaskPlan, now time.Time, advance bool) (*Task, error) {
 	start := now.Truncate(time.Second)
 	if advance {
 		start = revisitDue(plan, now)
@@ -85,13 +86,13 @@ func generateRevisitTask(plan *TaskPlan, now time.Time, advance bool) (*Task, er
 		Status:    TaskStatusActive,
 		StartedAt: &start,
 	}
-	if err := CreateTask(&task); err != nil {
+	if err := CreateTask(ctx, &task); err != nil {
 		return nil, err
 	}
 	return &task, nil
 }
 
-func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
+func finishTask(ctx context.Context, task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 	now := time.Now()
 	task.Status = TaskStatusDone
 	task.CompletedAt = &now
@@ -99,7 +100,7 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 		r := int(*rating)
 		task.Rating = &r
 	}
-	if err := SaveTask(task); err != nil {
+	if err := SaveTask(ctx, task); err != nil {
 		return nil, err
 	}
 
@@ -109,7 +110,7 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 		if plan.IsSuspended {
 			break
 		}
-		generated, err := generateTask(plan, now, rating)
+		generated, err := generateTask(ctx, plan, now, rating)
 		if err != nil {
 			return nil, err
 		}
@@ -120,7 +121,7 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 			break
 		}
 		// 固定间隔重读：不评分、不写 FSRS，仅按间隔排下一次。
-		generated, err := generateRevisitTask(plan, now, true)
+		generated, err := generateRevisitTask(ctx, plan, now, true)
 		if err != nil {
 			return nil, err
 		}
@@ -128,7 +129,7 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 	}
 
 	if plan.PlanType == TaskPlanTypeInterval && rating != nil {
-		if err := SaveTaskPlan(plan); err != nil {
+		if err := SaveTaskPlan(ctx, plan); err != nil {
 			return nil, err
 		}
 	}
@@ -136,11 +137,11 @@ func finishTask(task *Task, plan *TaskPlan, rating *FsrsRating) (*Task, error) {
 	return nextTask, nil
 }
 
-func computePostponeUpdates(task *Task, days int) (map[string]interface{}, bool, string) {
+func computePostponeUpdates(ctx context.Context, task *Task, days int) (map[string]interface{}, bool, string) {
 	if task.Status != TaskStatusActive {
 		return nil, false, "任务已完成或已取消"
 	}
-	plan, err := FindActiveTaskPlan(task.PlanID)
+	plan, err := FindActiveTaskPlan(ctx, task.PlanID)
 	if err != nil {
 		return nil, false, "所属任务计划不存在"
 	}
@@ -161,14 +162,14 @@ func computePostponeUpdates(task *Task, days int) (map[string]interface{}, bool,
 	return updates, true, ""
 }
 
-func SweepScheduledTaskPlans() {
-	sweepCronPlans()
-	sweepIntervalPlans()
-	sweepRevisitPlans()
+func SweepScheduledTaskPlans(ctx context.Context) {
+	sweepCronPlans(ctx)
+	sweepIntervalPlans(ctx)
+	sweepRevisitPlans(ctx)
 }
 
-func sweepCronPlans() {
-	plans, err := ListScheduledPlans(TaskPlanTypeCron, TaskPlanStatusStarted)
+func sweepCronPlans(ctx context.Context) {
+	plans, err := ListScheduledPlans(ctx, TaskPlanTypeCron, TaskPlanStatusStarted)
 	if err != nil {
 		slog.Error("周期任务扫描失败", "err", err)
 		return
@@ -185,12 +186,12 @@ func sweepCronPlans() {
 			slog.Warn("计划的 cron 表达式无效", "planId", plan.ID, "err", err)
 			continue
 		}
-		upcoming, _ := CountActiveUpcomingTasks(plan.ID, now)
+		upcoming, _ := CountActiveUpcomingTasks(ctx, plan.ID, now)
 		if upcoming >= cronLookahead {
 			continue
 		}
 		base := now
-		if last, err := FindLatestTaskByPlan(plan.ID); err == nil && last.StartedAt != nil {
+		if last, err := FindLatestTaskByPlan(ctx, plan.ID); err == nil && last.StartedAt != nil {
 			base = *last.StartedAt
 		}
 		generated := 0
@@ -201,7 +202,7 @@ func sweepCronPlans() {
 				t = next
 				continue
 			}
-			if _, err := createCronTask(&plan, next); err != nil {
+			if _, err := createCronTask(ctx, &plan, next); err != nil {
 				slog.Warn("生成 cron 任务失败", "planId", plan.ID, "err", err)
 				break
 			}
@@ -211,8 +212,8 @@ func sweepCronPlans() {
 	}
 }
 
-func sweepIntervalPlans() {
-	plans, err := ListScheduledPlans(TaskPlanTypeInterval, TaskPlanStatusStarted)
+func sweepIntervalPlans(ctx context.Context) {
+	plans, err := ListScheduledPlans(ctx, TaskPlanTypeInterval, TaskPlanStatusStarted)
 	if err != nil {
 		slog.Error("间隔任务扫描失败", "err", err)
 		return
@@ -220,18 +221,18 @@ func sweepIntervalPlans() {
 	now := time.Now()
 	for i := range plans {
 		plan := plans[i]
-		active, _ := CountActiveTasks(plan.ID)
+		active, _ := CountActiveTasks(ctx, plan.ID)
 		if active > 0 {
 			continue
 		}
-		if _, err := generateTask(&plan, now, nil); err != nil {
+		if _, err := generateTask(ctx, &plan, now, nil); err != nil {
 			slog.Warn("补充间隔任务失败", "planId", plan.ID, "err", err)
 		}
 	}
 }
 
-func sweepRevisitPlans() {
-	plans, err := ListScheduledPlans(TaskPlanTypeRevisit, TaskPlanStatusStarted)
+func sweepRevisitPlans(ctx context.Context) {
+	plans, err := ListScheduledPlans(ctx, TaskPlanTypeRevisit, TaskPlanStatusStarted)
 	if err != nil {
 		slog.Error("重读任务扫描失败", "err", err)
 		return
@@ -239,18 +240,18 @@ func sweepRevisitPlans() {
 	now := time.Now()
 	for i := range plans {
 		plan := plans[i]
-		active, _ := CountActiveTasks(plan.ID)
+		active, _ := CountActiveTasks(ctx, plan.ID)
 		if active > 0 {
 			continue
 		}
-		if _, err := generateTask(&plan, now, nil); err != nil {
+		if _, err := generateTask(ctx, &plan, now, nil); err != nil {
 			slog.Warn("补充重读任务失败", "planId", plan.ID, "err", err)
 		}
 	}
 }
 
-func createCronTask(plan *TaskPlan, startedAt time.Time) (*Task, error) {
-	if existing, ok := FindTaskAt(plan.ID, startedAt); ok {
+func createCronTask(ctx context.Context, plan *TaskPlan, startedAt time.Time) (*Task, error) {
+	if existing, ok := FindTaskAt(ctx, plan.ID, startedAt); ok {
 		return existing, nil
 	}
 	endOfDay := time.Date(startedAt.Year(), startedAt.Month(), startedAt.Day(),
@@ -261,21 +262,21 @@ func createCronTask(plan *TaskPlan, startedAt time.Time) (*Task, error) {
 		StartedAt: &startedAt,
 		Deadline:  &endOfDay,
 	}
-	if err := CreateTask(&task); err != nil {
+	if err := CreateTask(ctx, &task); err != nil {
 		return nil, err
 	}
 	return &task, nil
 }
 
-func CompleteTaskByID(id int, rating *int) (TaskView, error) {
-	task, err := FindActiveTask(id)
+func CompleteTaskByID(ctx context.Context, id int, rating *int) (TaskView, error) {
+	task, err := FindActiveTask(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if task.Status != TaskStatusActive {
 		return nil, &InvalidStateError{Msg: "任务已完成"}
 	}
-	plan, err := FindActiveTaskPlan(task.PlanID)
+	plan, err := FindActiveTaskPlan(ctx, task.PlanID)
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +293,7 @@ func CompleteTaskByID(id int, rating *int) (TaskView, error) {
 		fsrsRating = &r
 	}
 
-	nextTask, err := finishTask(task, plan, fsrsRating)
+	nextTask, err := finishTask(ctx, task, plan, fsrsRating)
 	if err != nil {
 		return nil, fmt.Errorf("完成任务失败: %w", err)
 	}
@@ -303,37 +304,37 @@ func CompleteTaskByID(id int, rating *int) (TaskView, error) {
 	return resp, nil
 }
 
-func PostponeTaskByID(id, days int) error {
-	task, err := FindActiveTask(id)
+func PostponeTaskByID(ctx context.Context, id, days int) error {
+	task, err := FindActiveTask(ctx, id)
 	if err != nil {
 		return err
 	}
-	updates, ok, reason := computePostponeUpdates(task, days)
+	updates, ok, reason := computePostponeUpdates(ctx, task, days)
 	if !ok {
 		return &InvalidStateError{Msg: reason}
 	}
-	if err := UpdateTaskColumns(task.ID, updates); err != nil {
+	if err := UpdateTaskColumns(ctx, task.ID, updates); err != nil {
 		return fmt.Errorf("延期失败: %w", err)
 	}
 	return nil
 }
 
-func PostponeTasks(ids []int, days int) (*BatchPostponeResult, error) {
+func PostponeTasks(ctx context.Context, ids []int, days int) (*BatchPostponeResult, error) {
 	res := &BatchPostponeResult{Results: make([]PostponeItemResult, 0, len(ids))}
 	for _, id := range ids {
-		task, err := FindActiveTask(id)
+		task, err := FindActiveTask(ctx, id)
 		if err != nil {
 			res.Results = append(res.Results, PostponeItemResult{ID: id, Status: "skipped", Reason: "任务不存在"})
 			res.Skipped++
 			continue
 		}
-		updates, ok, reason := computePostponeUpdates(task, days)
+		updates, ok, reason := computePostponeUpdates(ctx, task, days)
 		if !ok {
 			res.Results = append(res.Results, PostponeItemResult{ID: id, Status: "skipped", Reason: reason})
 			res.Skipped++
 			continue
 		}
-		if err := UpdateTaskColumns(id, updates); err != nil {
+		if err := UpdateTaskColumns(ctx, id, updates); err != nil {
 			return nil, fmt.Errorf("延期失败: %w", err)
 		}
 		res.Results = append(res.Results, PostponeItemResult{ID: id, Status: "postponed"})
@@ -342,15 +343,15 @@ func PostponeTasks(ids []int, days int) (*BatchPostponeResult, error) {
 	return res, nil
 }
 
-func CancelTaskByID(id int) (TaskView, error) {
-	task, err := FindActiveTask(id)
+func CancelTaskByID(ctx context.Context, id int) (TaskView, error) {
+	task, err := FindActiveTask(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if task.Status != TaskStatusActive {
 		return nil, &InvalidStateError{Msg: "任务已完成或已取消"}
 	}
-	plan, err := FindActiveTaskPlan(task.PlanID)
+	plan, err := FindActiveTaskPlan(ctx, task.PlanID)
 	if err != nil {
 		return nil, err
 	}
@@ -361,11 +362,11 @@ func CancelTaskByID(id int) (TaskView, error) {
 	now := time.Now()
 	task.Status = TaskStatusCancelled
 	task.CompletedAt = &now
-	if err := SaveTask(task); err != nil {
+	if err := SaveTask(ctx, task); err != nil {
 		return nil, fmt.Errorf("更新失败: %w", err)
 	}
 	resp := taskToView(*task)
-	nextTask, err := generateTask(plan, now, nil)
+	nextTask, err := generateTask(ctx, plan, now, nil)
 	if err != nil {
 		return nil, fmt.Errorf("生成下一条任务失败: %w", err)
 	}

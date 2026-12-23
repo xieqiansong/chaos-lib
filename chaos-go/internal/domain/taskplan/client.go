@@ -2,6 +2,7 @@ package taskplan
 
 import (
 	"chaos-go/internal/framework/httpclient"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,9 +11,13 @@ import (
 
 const rawFetchTimeout = 15 * time.Second
 
-func fetchRawContent(rawURL string) (string, error) {
+func fetchRawContent(ctx context.Context, rawURL string) (string, error) {
 	client := httpclient.New(rawFetchTimeout)
-	resp, err := client.Get(rawURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
 	}

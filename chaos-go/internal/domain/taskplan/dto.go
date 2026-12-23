@@ -91,13 +91,13 @@ type ReviewResponse struct {
 
 // ReviewScore AI 评分结果
 type ReviewScore struct {
-	Points          []ReviewPoint `json:"points"`
-	Coverage        int           `json:"coverage"`        // 简单覆盖度（兼容旧字段）
-	WeightedCoverage int          `json:"weightedCoverage"` // 加权覆盖度（按关键点权重计算）
-	SuggestedRating int           `json:"suggestedRating"`
-	OverallReason   string        `json:"overallReason"`   // 综合判断理由：为什么给这个评分
-	Dimensions      *ScoreDims    `json:"dimensions,omitempty"` // 多维度评分
-	Cache           *ReviewCacheUsage `json:"cache,omitempty"`  // 本次请求的上下文缓存命中情况
+	Points           []ReviewPoint     `json:"points"`
+	Coverage         int               `json:"coverage"`         // 简单覆盖度（兼容旧字段）
+	WeightedCoverage int               `json:"weightedCoverage"` // 加权覆盖度（按关键点权重计算）
+	SuggestedRating  int               `json:"suggestedRating"`
+	OverallReason    string            `json:"overallReason"`        // 综合判断理由：为什么给这个评分
+	Dimensions       *ScoreDims        `json:"dimensions,omitempty"` // 多维度评分
+	Cache            *ReviewCacheUsage `json:"cache,omitempty"`      // 本次请求的上下文缓存命中情况
 }
 
 // ReviewCacheUsage 本次 AI 请求的上下文缓存命中情况

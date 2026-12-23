@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -105,7 +106,7 @@ func TestSweepScheduledPlansCreateAndDedup(t *testing.T) {
 		PlanID: revisitBusy.ID, Status: TaskStatusActive, StartedAt: &now,
 	})
 
-	SweepScheduledTaskPlans()
+	SweepScheduledTaskPlans(context.Background())
 
 	if got := tpTaskCount(t, db, cronPlan.ID, TaskStatusActive); got != 1 {
 		t.Fatalf("空 cron 计划应生成 1 条任务，得到 %d", got)
@@ -149,7 +150,7 @@ func TestSweepScheduledPlansCreateAndDedup(t *testing.T) {
 	}
 
 	// 再次扫描不应重复生成
-	SweepScheduledTaskPlans()
+	SweepScheduledTaskPlans(context.Background())
 	if got := tpTaskCount(t, db, cronPlan.ID, TaskStatusActive); got != 1 {
 		t.Fatalf("再次扫描 cron 不应重复生成，得到 %d", got)
 	}
@@ -168,11 +169,11 @@ func TestCreateCronTaskDedupAndRevisitHelpers(t *testing.T) {
 	plan := tpCreatePlan(t, db, TaskPlan{Name: "cron", PlanType: TaskPlanTypeCron, Status: TaskPlanStatusStarted})
 	at := time.Now().Add(time.Hour).Truncate(time.Second)
 
-	first, err := createCronTask(plan, at)
+	first, err := createCronTask(context.Background(), plan, at)
 	if err != nil {
 		t.Fatalf("createCronTask: %v", err)
 	}
-	second, err := createCronTask(plan, at)
+	second, err := createCronTask(context.Background(), plan, at)
 	if err != nil {
 		t.Fatalf("createCronTask second: %v", err)
 	}
@@ -196,14 +197,14 @@ func TestCreateCronTaskDedupAndRevisitHelpers(t *testing.T) {
 	revisit := tpCreatePlan(t, db, TaskPlan{
 		Name: "revisit", PlanType: TaskPlanTypeRevisit, Status: TaskPlanStatusStarted, IntervalDays: intPtr(1),
 	})
-	firstTask, err := generateTask(revisit, now, nil)
+	firstTask, err := generateTask(context.Background(), revisit, now, nil)
 	if err != nil {
 		t.Fatalf("generateTask revisit: %v", err)
 	}
 	if firstTask.StartedAt == nil || !firstTask.StartedAt.Equal(now) {
 		t.Fatalf("首次重读任务应立即开始: %+v", firstTask)
 	}
-	next, err := generateRevisitTask(revisit, now, true)
+	next, err := generateRevisitTask(context.Background(), revisit, now, true)
 	if err != nil {
 		t.Fatalf("generateRevisitTask advance: %v", err)
 	}
@@ -219,17 +220,17 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	// todo 完成：无 nextTask
 	todoPlan := tpCreatePlan(t, db, TaskPlan{Name: "todo", PlanType: TaskPlanTypeTodo})
 	todoTask := tpCreateTask(t, db, Task{PlanID: todoPlan.ID, Status: TaskStatusActive, StartedAt: &now})
-	view, err := CompleteTaskByID(todoTask.ID, nil)
+	view, err := CompleteTaskByID(context.Background(), todoTask.ID, nil)
 	if err != nil {
 		t.Fatalf("完成 todo 任务: %v", err)
 	}
 	if view["status"] != TaskStatus(TaskStatusDone) || view["nextTask"] != nil {
 		t.Fatalf("todo 完成结果不正确: %+v", view)
 	}
-	if _, err := CompleteTaskByID(todoTask.ID, nil); !errors.Is(err, ErrInvalidState) {
+	if _, err := CompleteTaskByID(context.Background(), todoTask.ID, nil); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("重复完成应返回 InvalidState，得到 %v", err)
 	}
-	if _, err := CompleteTaskByID(999999, nil); !errors.Is(err, ErrTaskNotFound) {
+	if _, err := CompleteTaskByID(context.Background(), 999999, nil); !errors.Is(err, ErrTaskNotFound) {
 		t.Fatalf("不存在任务应返回 ErrTaskNotFound，得到 %v", err)
 	}
 
@@ -237,7 +238,7 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	cronExpr := "*/10 * * * *"
 	cronPlan := tpCreatePlan(t, db, TaskPlan{Name: "cron", PlanType: TaskPlanTypeCron, CronExpr: &cronExpr})
 	cronTask := tpCreateTask(t, db, Task{PlanID: cronPlan.ID, Status: TaskStatusActive, StartedAt: &now})
-	cronView, err := CompleteTaskByID(cronTask.ID, nil)
+	cronView, err := CompleteTaskByID(context.Background(), cronTask.ID, nil)
 	if err != nil {
 		t.Fatalf("完成 cron 任务: %v", err)
 	}
@@ -248,19 +249,19 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	// interval 评分校验与成功路径
 	intervalPlan := tpCreatePlan(t, db, TaskPlan{Name: "interval", PlanType: TaskPlanTypeInterval})
 	intervalTask := tpCreateTask(t, db, Task{PlanID: intervalPlan.ID, Status: TaskStatusActive, StartedAt: &now})
-	if _, err := CompleteTaskByID(intervalTask.ID, nil); !errors.Is(err, ErrInvalidState) {
+	if _, err := CompleteTaskByID(context.Background(), intervalTask.ID, nil); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("interval 无评分应失败，得到 %v", err)
 	}
 	badRating := 0
-	if _, err := CompleteTaskByID(intervalTask.ID, &badRating); !errors.Is(err, ErrInvalidState) {
+	if _, err := CompleteTaskByID(context.Background(), intervalTask.ID, &badRating); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("interval 非法评分应失败，得到 %v", err)
 	}
 	highRating := 5
-	if _, err := CompleteTaskByID(intervalTask.ID, &highRating); !errors.Is(err, ErrInvalidState) {
+	if _, err := CompleteTaskByID(context.Background(), intervalTask.ID, &highRating); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("interval 越界评分应失败，得到 %v", err)
 	}
 	goodRating := 3
-	intView, err := CompleteTaskByID(intervalTask.ID, &goodRating)
+	intView, err := CompleteTaskByID(context.Background(), intervalTask.ID, &goodRating)
 	if err != nil {
 		t.Fatalf("interval 完成任务: %v", err)
 	}
@@ -280,7 +281,7 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 		Name: "revisit", PlanType: TaskPlanTypeRevisit, IntervalDays: intPtr(2),
 	})
 	revisitTask := tpCreateTask(t, db, Task{PlanID: revisitPlan.ID, Status: TaskStatusActive, StartedAt: &now})
-	revisitView, err := CompleteTaskByID(revisitTask.ID, nil)
+	revisitView, err := CompleteTaskByID(context.Background(), revisitTask.ID, nil)
 	if err != nil {
 		t.Fatalf("完成 revisit 任务: %v", err)
 	}
@@ -293,7 +294,7 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 		Name: "cron-suspended", PlanType: TaskPlanTypeCron, CronExpr: &cronExpr, IsSuspended: true,
 	})
 	suspendedTask := tpCreateTask(t, db, Task{PlanID: suspendedCron.ID, Status: TaskStatusActive, StartedAt: &now})
-	suspView, err := CompleteTaskByID(suspendedTask.ID, nil)
+	suspView, err := CompleteTaskByID(context.Background(), suspendedTask.ID, nil)
 	if err != nil {
 		t.Fatalf("完成挂起计划任务: %v", err)
 	}
@@ -302,19 +303,19 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	}
 
 	// 取消任务边界
-	if _, err := CancelTaskByID(999999); !errors.Is(err, ErrTaskNotFound) {
+	if _, err := CancelTaskByID(context.Background(), 999999); !errors.Is(err, ErrTaskNotFound) {
 		t.Fatalf("取消不存在任务应返回 ErrTaskNotFound，得到 %v", err)
 	}
 	cancelledTask := tpCreateTask(t, db, Task{PlanID: cronPlan.ID, Status: TaskStatusCancelled, StartedAt: &now})
-	if _, err := CancelTaskByID(cancelledTask.ID); !errors.Is(err, ErrInvalidState) {
+	if _, err := CancelTaskByID(context.Background(), cancelledTask.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("取消已取消任务应返回 InvalidState，得到 %v", err)
 	}
 	todoActive := tpCreateTask(t, db, Task{PlanID: todoPlan.ID, Status: TaskStatusActive, StartedAt: &now})
-	if _, err := CancelTaskByID(todoActive.ID); !errors.Is(err, ErrInvalidState) {
+	if _, err := CancelTaskByID(context.Background(), todoActive.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("todo 任务不支持取消，得到 %v", err)
 	}
 	cronActive := tpCreateTask(t, db, Task{PlanID: cronPlan.ID, Status: TaskStatusActive, StartedAt: &now})
-	cancelView, err := CancelTaskByID(cronActive.ID)
+	cancelView, err := CancelTaskByID(context.Background(), cronActive.ID)
 	if err != nil {
 		t.Fatalf("取消 cron 任务: %v", err)
 	}
@@ -325,7 +326,7 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	// computePostponeUpdates 各分支
 	deadline := now.Add(24 * time.Hour)
 	delayTask := Task{PlanID: todoPlan.ID, Status: TaskStatusActive, StartedAt: &now, Deadline: &deadline}
-	updates, ok, reason := computePostponeUpdates(&delayTask, 2)
+	updates, ok, reason := computePostponeUpdates(context.Background(), &delayTask, 2)
 	if !ok || len(updates) != 2 || reason != "" {
 		t.Fatalf("todo 延期应同时平移 started_at/deadline: ok=%v updates=%+v reason=%q", ok, updates, reason)
 	}
@@ -336,19 +337,19 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 		t.Fatalf("deadline 平移不正确: %v", got)
 	}
 	doneTask := Task{PlanID: todoPlan.ID, Status: TaskStatusDone}
-	if _, ok, reason := computePostponeUpdates(&doneTask, 1); ok || reason != "任务已完成或已取消" {
+	if _, ok, reason := computePostponeUpdates(context.Background(), &doneTask, 1); ok || reason != "任务已完成或已取消" {
 		t.Fatalf("已完成任务延期应失败，得到 ok=%v reason=%q", ok, reason)
 	}
 	missingPlanTask := Task{PlanID: 999999, Status: TaskStatusActive}
-	if _, ok, reason := computePostponeUpdates(&missingPlanTask, 1); ok || reason != "所属任务计划不存在" {
+	if _, ok, reason := computePostponeUpdates(context.Background(), &missingPlanTask, 1); ok || reason != "所属任务计划不存在" {
 		t.Fatalf("计划不存在延期应失败，得到 ok=%v reason=%q", ok, reason)
 	}
 	cronPostpone := Task{PlanID: cronPlan.ID, Status: TaskStatusActive, StartedAt: &now}
-	if _, ok, reason := computePostponeUpdates(&cronPostpone, 1); ok || reason != "仅待办、间隔和重读类型任务支持延期" {
+	if _, ok, reason := computePostponeUpdates(context.Background(), &cronPostpone, 1); ok || reason != "仅待办、间隔和重读类型任务支持延期" {
 		t.Fatalf("cron 延期应失败，得到 ok=%v reason=%q", ok, reason)
 	}
 	noTime := Task{PlanID: todoPlan.ID, Status: TaskStatusActive}
-	if _, ok, reason := computePostponeUpdates(&noTime, 1); ok || reason != "任务没有可延期的时间" {
+	if _, ok, reason := computePostponeUpdates(context.Background(), &noTime, 1); ok || reason != "任务没有可延期的时间" {
 		t.Fatalf("无时间任务延期应失败，得到 ok=%v reason=%q", ok, reason)
 	}
 
@@ -356,7 +357,7 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	toPostpone := tpCreateTask(t, db, Task{
 		PlanID: todoPlan.ID, Status: TaskStatusActive, StartedAt: &now, Deadline: &deadline,
 	})
-	if err := PostponeTaskByID(toPostpone.ID, 1); err != nil {
+	if err := PostponeTaskByID(context.Background(), toPostpone.ID, 1); err != nil {
 		t.Fatalf("PostponeTaskByID: %v", err)
 	}
 	var reloaded Task
@@ -366,16 +367,16 @@ func TestCompleteCancelAndPostponeTaskBranches(t *testing.T) {
 	if reloaded.StartedAt == nil || !reloaded.StartedAt.Equal(now.Add(24*time.Hour)) {
 		t.Fatalf("延期未写库: %+v", reloaded)
 	}
-	if err := PostponeTaskByID(doneTask.ID, 1); !errors.Is(err, ErrTaskNotFound) {
+	if err := PostponeTaskByID(context.Background(), doneTask.ID, 1); !errors.Is(err, ErrTaskNotFound) {
 		t.Fatalf("延期不存在任务应返回 ErrTaskNotFound，得到 %v", err)
 	}
 	doneWithDB := tpCreateTask(t, db, Task{PlanID: todoPlan.ID, Status: TaskStatusDone, StartedAt: &now})
-	if err := PostponeTaskByID(doneWithDB.ID, 1); !errors.Is(err, ErrInvalidState) {
+	if err := PostponeTaskByID(context.Background(), doneWithDB.ID, 1); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("延期已完成任务应返回 InvalidState，得到 %v", err)
 	}
 
 	// PostponeTasks 混合结果
-	res, err := PostponeTasks([]int{toPostpone.ID, 999999, doneWithDB.ID}, 1)
+	res, err := PostponeTasks(context.Background(), []int{toPostpone.ID, 999999, doneWithDB.ID}, 1)
 	if err != nil {
 		t.Fatalf("PostponeTasks: %v", err)
 	}
@@ -392,17 +393,17 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	now := time.Now()
 
 	// UpdatePlan
-	if _, err := UpdatePlan(999999, UpdatePlanRequest{PlanType: TaskPlanTypeTodo}); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := UpdatePlan(context.Background(), 999999, UpdatePlanRequest{PlanType: TaskPlanTypeTodo}); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("更新不存在计划应返回 ErrPlanNotFound，得到 %v", err)
 	}
 	neg := -1
 	plan := tpCreatePlan(t, db, TaskPlan{Name: "p", PlanType: TaskPlanTypeTodo, Status: TaskPlanStatusCreated})
-	if _, err := UpdatePlan(plan.ID, UpdatePlanRequest{
+	if _, err := UpdatePlan(context.Background(), plan.ID, UpdatePlanRequest{
 		PlanType: TaskPlanTypeTodo, IntervalDays: &neg,
 	}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("负间隔应返回 InvalidState，得到 %v", err)
 	}
-	updated, err := UpdatePlan(plan.ID, UpdatePlanRequest{
+	updated, err := UpdatePlan(context.Background(), plan.ID, UpdatePlanRequest{
 		Name: strPtr("改名"), PlanType: TaskPlanTypeCron, OrderNum: intPtr(3), Priority: intPtr(2),
 		Remark: strPtr("备注"), Link: strPtr("https://example.com"), CronExpr: strPtr("*/5 * * * *"),
 		IntervalDays: intPtr(1), IntervalHour: intPtr(2), IntervalMinute: intPtr(3),
@@ -417,19 +418,19 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	}
 
 	// StartPlan 边界
-	if _, err := StartPlan(999999); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := StartPlan(context.Background(), 999999); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("开启不存在计划应失败，得到 %v", err)
 	}
 	completed := tpCreatePlan(t, db, TaskPlan{Name: "done", Status: TaskPlanStatusCompleted})
-	if _, err := StartPlan(completed.ID); !errors.Is(err, ErrInvalidState) {
+	if _, err := StartPlan(context.Background(), completed.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("已完成计划不可开启，得到 %v", err)
 	}
 	suspended := tpCreatePlan(t, db, TaskPlan{Name: "susp", Status: TaskPlanStatusCreated, IsSuspended: true})
-	if _, err := StartPlan(suspended.ID); !errors.Is(err, ErrInvalidState) {
+	if _, err := StartPlan(context.Background(), suspended.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("挂起计划不可开启，得到 %v", err)
 	}
 	startMe := tpCreatePlan(t, db, TaskPlan{Name: "start", Status: TaskPlanStatusCreated})
-	state, err := StartPlan(startMe.ID)
+	state, err := StartPlan(context.Background(), startMe.ID)
 	if err != nil {
 		t.Fatalf("StartPlan: %v", err)
 	}
@@ -437,7 +438,7 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 		t.Fatalf("StartPlan 应生成首个任务: %+v", state)
 	}
 	// 已有活动任务时再次 start 不重复生成
-	state2, err := StartPlan(startMe.ID)
+	state2, err := StartPlan(context.Background(), startMe.ID)
 	if err != nil {
 		t.Fatalf("再次 StartPlan: %v", err)
 	}
@@ -446,15 +447,15 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	}
 
 	// CompletePlan / ArchivePlan 边界
-	if _, err := CompletePlan(999999); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := CompletePlan(context.Background(), 999999); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("完成不存在计划应失败，得到 %v", err)
 	}
-	if _, err := CompletePlan(plan.ID); !errors.Is(err, ErrInvalidState) {
+	if _, err := CompletePlan(context.Background(), plan.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("created 计划不可完成，得到 %v", err)
 	}
 	completing := tpCreatePlan(t, db, TaskPlan{Name: "completing", Status: TaskPlanStatusStarted})
 	active := tpCreateTask(t, db, Task{PlanID: completing.ID, Status: TaskStatusActive, StartedAt: &now})
-	completedPlan, err := CompletePlan(completing.ID)
+	completedPlan, err := CompletePlan(context.Background(), completing.ID)
 	if err != nil {
 		t.Fatalf("CompletePlan: %v", err)
 	}
@@ -468,13 +469,13 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	if activeAfter.Status != TaskStatusDone || activeAfter.CompletedAt == nil {
 		t.Fatalf("计划完成后活动任务应关闭: %+v", activeAfter)
 	}
-	if _, err := ArchivePlan(999999); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := ArchivePlan(context.Background(), 999999); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("归档不存在计划应失败，得到 %v", err)
 	}
-	if _, err := ArchivePlan(plan.ID); !errors.Is(err, ErrInvalidState) {
+	if _, err := ArchivePlan(context.Background(), plan.ID); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("非 completed 计划不可归档，得到 %v", err)
 	}
-	archived, err := ArchivePlan(completing.ID)
+	archived, err := ArchivePlan(context.Background(), completing.ID)
 	if err != nil || archived.Status != TaskPlanStatusArchived {
 		t.Fatalf("ArchivePlan 失败: %+v err=%v", archived, err)
 	}
@@ -482,23 +483,23 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	// DeletePlan 非级联守卫与成功
 	parent := tpCreatePlan(t, db, TaskPlan{Name: "parent", Status: TaskPlanStatusStarted})
 	tpCreatePlan(t, db, TaskPlan{Name: "child", ParentID: &parent.ID, Status: TaskPlanStatusStarted})
-	if _, err := DeletePlan(parent.ID, false); !errors.Is(err, ErrInvalidState) {
+	if _, err := DeletePlan(context.Background(), parent.ID, false); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("存在子计划时非级联删除应失败，得到 %v", err)
 	}
 	withTask := tpCreatePlan(t, db, TaskPlan{Name: "with-task", Status: TaskPlanStatusStarted})
 	tpCreateTask(t, db, Task{PlanID: withTask.ID, Status: TaskStatusActive, StartedAt: &now})
-	if _, err := DeletePlan(withTask.ID, false); !errors.Is(err, ErrInvalidState) {
+	if _, err := DeletePlan(context.Background(), withTask.ID, false); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("存在活动任务时非级联删除应失败，得到 %v", err)
 	}
 	clean := tpCreatePlan(t, db, TaskPlan{Name: "clean", Status: TaskPlanStatusStarted})
-	delResp, err := DeletePlan(clean.ID, false)
+	delResp, err := DeletePlan(context.Background(), clean.ID, false)
 	if err != nil {
 		t.Fatalf("DeletePlan clean: %v", err)
 	}
 	if delResp.DeletedPlanCount != nil || delResp.Cascade {
 		t.Fatalf("非级联删除响应不正确: %+v", delResp)
 	}
-	if _, err := DeletePlan(999999, false); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := DeletePlan(context.Background(), 999999, false); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("删除不存在计划应失败，得到 %v", err)
 	}
 
@@ -506,7 +507,7 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	cascadeParent := tpCreatePlan(t, db, TaskPlan{Name: "cascade-parent", Status: TaskPlanStatusStarted})
 	cascadeChild := tpCreatePlan(t, db, TaskPlan{Name: "cascade-child", ParentID: &cascadeParent.ID, Status: TaskPlanStatusStarted})
 	tpCreateTask(t, db, Task{PlanID: cascadeChild.ID, Status: TaskStatusActive, StartedAt: &now})
-	cascadeResp, err := DeletePlan(cascadeParent.ID, true)
+	cascadeResp, err := DeletePlan(context.Background(), cascadeParent.ID, true)
 	if err != nil {
 		t.Fatalf("DeletePlan cascade: %v", err)
 	}
@@ -518,23 +519,23 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	}
 
 	// BatchUpdatePlans 分支与后代更新
-	if err := BatchUpdatePlans(999999, nil, intPtr(1)); !errors.Is(err, ErrPlanNotFound) {
+	if err := BatchUpdatePlans(context.Background(), 999999, nil, intPtr(1)); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("批量更新不存在计划应失败，得到 %v", err)
 	}
 	batchRoot := tpCreatePlan(t, db, TaskPlan{Name: "batch-root", Status: TaskPlanStatusStarted, Priority: 5})
 	batchChild := tpCreatePlan(t, db, TaskPlan{Name: "batch-child", ParentID: &batchRoot.ID, Status: TaskPlanStatusStarted, Priority: 5})
 	badType := TaskPlanType("bogus")
-	if err := BatchUpdatePlans(batchRoot.ID, &badType, nil); !errors.Is(err, ErrInvalidState) {
+	if err := BatchUpdatePlans(context.Background(), batchRoot.ID, &badType, nil); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("非法类型应失败，得到 %v", err)
 	}
-	if err := BatchUpdatePlans(batchRoot.ID, nil, intPtr(-1)); !errors.Is(err, ErrInvalidState) {
+	if err := BatchUpdatePlans(context.Background(), batchRoot.ID, nil, intPtr(-1)); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("负优先级应失败，得到 %v", err)
 	}
-	if err := BatchUpdatePlans(batchRoot.ID, nil, nil); !errors.Is(err, ErrInvalidState) {
+	if err := BatchUpdatePlans(context.Background(), batchRoot.ID, nil, nil); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("未提供任何字段应失败，得到 %v", err)
 	}
 	cronType := TaskPlanTypeCron
-	if err := BatchUpdatePlans(batchRoot.ID, &cronType, intPtr(9)); err != nil {
+	if err := BatchUpdatePlans(context.Background(), batchRoot.ID, &cronType, intPtr(9)); err != nil {
 		t.Fatalf("BatchUpdatePlans: %v", err)
 	}
 	var br, bc TaskPlan
@@ -549,26 +550,26 @@ func TestPlanServiceLifecycleBranches(t *testing.T) {
 	}
 
 	// PlanTasks / FetchPlanRaw
-	if _, err := PlanTasks(999999); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := PlanTasks(context.Background(), 999999); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("PlanTasks 不存在计划应失败，得到 %v", err)
 	}
 	tasksPlan := tpCreatePlan(t, db, TaskPlan{Name: "tasks", Status: TaskPlanStatusStarted})
 	tpCreateTask(t, db, Task{PlanID: tasksPlan.ID, Status: TaskStatusActive, StartedAt: &now})
 	tpCreateTask(t, db, Task{PlanID: tasksPlan.ID, Status: TaskStatusDone, StartedAt: &now})
-	tasks, err := PlanTasks(tasksPlan.ID)
+	tasks, err := PlanTasks(context.Background(), tasksPlan.ID)
 	if err != nil || len(tasks) != 2 {
 		t.Fatalf("PlanTasks 应返回 2 条任务: len=%d err=%v", len(tasks), err)
 	}
-	if _, err := FetchPlanRaw(999999); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := FetchPlanRaw(context.Background(), 999999); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("FetchPlanRaw 不存在计划应失败，得到 %v", err)
 	}
 	noRaw := tpCreatePlan(t, db, TaskPlan{Name: "no-raw", Status: TaskPlanStatusStarted})
-	if _, err := FetchPlanRaw(noRaw.ID); !errors.Is(err, ErrNoRawLink) {
+	if _, err := FetchPlanRaw(context.Background(), noRaw.ID); !errors.Is(err, ErrNoRawLink) {
 		t.Fatalf("无 raw_link 应返回 ErrNoRawLink，得到 %v", err)
 	}
 	emptyRaw := ""
 	emptyRawPlan := tpCreatePlan(t, db, TaskPlan{Name: "empty-raw", Status: TaskPlanStatusStarted, RawLink: &emptyRaw})
-	if _, err := FetchPlanRaw(emptyRawPlan.ID); !errors.Is(err, ErrNoRawLink) {
+	if _, err := FetchPlanRaw(context.Background(), emptyRawPlan.ID); !errors.Is(err, ErrNoRawLink) {
 		t.Fatalf("空 raw_link 应返回 ErrNoRawLink，得到 %v", err)
 	}
 }
@@ -579,7 +580,7 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 	now := time.Now()
 
 	// 空数据
-	emptyDaily, err := DailyStats(2)
+	emptyDaily, err := DailyStats(context.Background(), 2)
 	if err != nil || len(emptyDaily) != 3 {
 		t.Fatalf("空 DailyStats 应返回 3 个点: len=%d err=%v", len(emptyDaily), err)
 	}
@@ -589,7 +590,7 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 		}
 	}
 	// 空 rootName 默认查询不到根计划
-	emptyContrib, err := BuildContributionStats(0, "")
+	emptyContrib, err := BuildContributionStats(context.Background(), 0, "")
 	if err != nil || emptyContrib.RootName != "" || len(emptyContrib.Items) != 0 {
 		t.Fatalf("无根计划贡献统计不正确: %+v err=%v", emptyContrib, err)
 	}
@@ -607,7 +608,7 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 	tpCreateTask(t, db, Task{PlanID: suspendedRoot.ID, Status: TaskStatusActive, StartedAt: &now})
 	_ = doneToday
 
-	daily, err := DailyStats(2)
+	daily, err := DailyStats(context.Background(), 2)
 	if err != nil || len(daily) != 3 {
 		t.Fatalf("DailyStats: len=%d err=%v", len(daily), err)
 	}
@@ -615,23 +616,23 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 		t.Fatalf("今日完成计数应为 1: %+v", daily)
 	}
 
-	active1, err := ActiveStats(today, today)
+	active1, err := ActiveStats(context.Background(), today, today)
 	if err != nil || len(active1) != 1 || active1[0].Count != 1 {
 		t.Fatalf("ActiveStats 今日计数应为 1: %+v err=%v", active1, err)
 	}
-	active2, err := ActiveStats(today.AddDate(0, 0, -1), today)
+	active2, err := ActiveStats(context.Background(), today.AddDate(0, 0, -1), today)
 	if err != nil || len(active2) != 2 || active2[0].Count != 0 || active2[1].Count != 1 {
 		t.Fatalf("ActiveStats 区间不正确: %+v err=%v", active2, err)
 	}
 	_ = activeToday
 
-	customContrib, err := BuildContributionStats(0, "不存在的根")
+	customContrib, err := BuildContributionStats(context.Background(), 0, "不存在的根")
 	if err != nil || customContrib.RootName != "" || len(customContrib.Items) != 0 {
 		t.Fatalf("无匹配根计划贡献统计不正确: %+v err=%v", customContrib, err)
 	}
 
 	// 默认根名称命中，children 作为 options，孙任务归属 child1
-	contrib, err := BuildContributionStats(0, "")
+	contrib, err := BuildContributionStats(context.Background(), 0, "")
 	if err != nil {
 		t.Fatalf("BuildContributionStats default: %v", err)
 	}
@@ -647,7 +648,7 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 	}
 
 	// 按 planID 查询（父计划）
-	byPlan, err := BuildContributionStats(root.ID, "")
+	byPlan, err := BuildContributionStats(context.Background(), root.ID, "")
 	if err != nil {
 		t.Fatalf("BuildContributionStats planID: %v", err)
 	}
@@ -655,20 +656,20 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 		t.Fatalf("按 planID 贡献统计不正确: %+v", byPlan)
 	}
 	// 挂起计划不可查询
-	if _, err := BuildContributionStats(suspendedRoot.ID, ""); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := BuildContributionStats(context.Background(), suspendedRoot.ID, ""); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("挂起计划贡献统计应返回 ErrPlanNotFound，得到 %v", err)
 	}
 	// 无子计划的根：自身作为 option，counts 走 owner 包含自身
 	leaf := tpCreatePlan(t, db, TaskPlan{Name: "叶子根", Status: TaskPlanStatusStarted})
 	leafTask := tpCreateTask(t, db, Task{PlanID: leaf.ID, Status: TaskStatusDone, StartedAt: &now, CompletedAt: &now})
 	_ = leafTask
-	leafContrib, err := BuildContributionStats(leaf.ID, "")
+	leafContrib, err := BuildContributionStats(context.Background(), leaf.ID, "")
 	if err != nil || len(leafContrib.Items) != 1 || leafContrib.Items[0].Total != 1 {
 		t.Fatalf("叶子根贡献统计不正确: %+v err=%v", leafContrib, err)
 	}
 
 	// buildScoreContext
-	if ctx := buildScoreContext(999999); ctx != nil {
+	if ctx := buildScoreContext(context.Background(), 999999); ctx != nil {
 		t.Fatalf("不存在计划应返回 nil 上下文: %+v", ctx)
 	}
 	reviewAt := now.Add(-2 * time.Hour)
@@ -680,7 +681,7 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 	remark := `{"answer":"a","ai":{"coverage":80,"suggestedRating":3,"points":[{"text":"k","covered":true}]}}`
 	recent := now.Add(-time.Minute)
 	tpCreateTask(t, db, Task{PlanID: ctxPlan.ID, Status: TaskStatusDone, StartedAt: &recent, Remark: &remark})
-	ctx := buildScoreContext(ctxPlan.ID)
+	ctx := buildScoreContext(context.Background(), ctxPlan.ID)
 	if ctx == nil || ctx.PlanName != "复习计划" || ctx.FsrsReps != 3 || ctx.FsrsDifficulty != 5.5 ||
 		ctx.FsrsStability != 8.5 || ctx.FsrsLapses != 1 || ctx.LastReview == "" ||
 		ctx.LastAIResult == nil || ctx.LastAIResult.Coverage != 80 || ctx.LastAIResult.SuggestedRating != 3 {
@@ -689,7 +690,7 @@ func TestStatsServiceAndScoreContext(t *testing.T) {
 	badRemark := "not-json"
 	badPlan := tpCreatePlan(t, db, TaskPlan{Name: "bad-remark", Status: TaskPlanStatusStarted})
 	tpCreateTask(t, db, Task{PlanID: badPlan.ID, Status: TaskStatusDone, StartedAt: &recent, Remark: &badRemark})
-	if got := buildScoreContext(badPlan.ID); got == nil || got.LastAIResult != nil {
+	if got := buildScoreContext(context.Background(), badPlan.ID); got == nil || got.LastAIResult != nil {
 		t.Fatalf("非法 remark 不应解析出 AI 结果: %+v", got)
 	}
 }
@@ -698,29 +699,29 @@ func TestReviewPlanAndScoreReviewBranches(t *testing.T) {
 	db := testutil.NewTestDB(t, &TaskPlan{}, &Task{})
 	now := time.Now()
 
-	if _, err := ReviewPlan(999999, ReviewRequest{Rating: 3}); !errors.Is(err, ErrPlanNotFound) {
+	if _, err := ReviewPlan(context.Background(), 999999, ReviewRequest{Rating: 3}); !errors.Is(err, ErrPlanNotFound) {
 		t.Fatalf("复习不存在计划应返回 ErrPlanNotFound，得到 %v", err)
 	}
-	if _, err := ReviewPlan(999999, ReviewRequest{Rating: 0}); !errors.Is(err, ErrInvalidState) {
+	if _, err := ReviewPlan(context.Background(), 999999, ReviewRequest{Rating: 0}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("非法评分应返回 InvalidState，得到 %v", err)
 	}
 	donePlan := tpCreatePlan(t, db, TaskPlan{Name: "done", Status: TaskPlanStatusCompleted})
-	if _, err := ReviewPlan(donePlan.ID, ReviewRequest{Rating: 3}); !errors.Is(err, ErrInvalidState) {
+	if _, err := ReviewPlan(context.Background(), donePlan.ID, ReviewRequest{Rating: 3}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("已完成计划不可复习，得到 %v", err)
 	}
 	suspPlan := tpCreatePlan(t, db, TaskPlan{Name: "susp", Status: TaskPlanStatusSuspended})
-	if _, err := ReviewPlan(suspPlan.ID, ReviewRequest{Rating: 3}); !errors.Is(err, ErrInvalidState) {
+	if _, err := ReviewPlan(context.Background(), suspPlan.ID, ReviewRequest{Rating: 3}); !errors.Is(err, ErrInvalidState) {
 		t.Fatalf("挂起且无任务计划不可复习，得到 %v", err)
 	}
 	// created 计划无活动任务：先生成再完成
 	createdTodo := tpCreatePlan(t, db, TaskPlan{Name: "created-todo", PlanType: TaskPlanTypeTodo, Status: TaskPlanStatusCreated})
-	todoResp, err := ReviewPlan(createdTodo.ID, ReviewRequest{Rating: 3, Answer: "回忆"})
+	todoResp, err := ReviewPlan(context.Background(), createdTodo.ID, ReviewRequest{Rating: 3, Answer: "回忆"})
 	if err != nil || todoResp.PlanID != createdTodo.ID || todoResp.NextReviewAt != nil {
 		t.Fatalf("created todo 复习结果不正确: %+v err=%v", todoResp, err)
 	}
 	// created interval 计划无活动任务：生成后按评分推进 FSRS
 	createdInterval := tpCreatePlan(t, db, TaskPlan{Name: "created-interval", PlanType: TaskPlanTypeInterval, Status: TaskPlanStatusCreated})
-	intResp, err := ReviewPlan(createdInterval.ID, ReviewRequest{
+	intResp, err := ReviewPlan(context.Background(), createdInterval.ID, ReviewRequest{
 		Rating: 4, Answer: "回答", AI: &ReviewAIResult{Coverage: 90, SuggestedRating: 4},
 	})
 	if err != nil || intResp.NextReviewAt == nil || intResp.FsrsReps < 1 {
@@ -736,7 +737,7 @@ func TestReviewPlanAndScoreReviewBranches(t *testing.T) {
 	// 已有活动任务的计划复习走 FindActiveTaskForPlan 分支
 	withActive := tpCreatePlan(t, db, TaskPlan{Name: "active-review", PlanType: TaskPlanTypeCron, CronExpr: strPtr("*/5 * * * *"), Status: TaskPlanStatusStarted})
 	tpCreateTask(t, db, Task{PlanID: withActive.ID, Status: TaskStatusActive, StartedAt: &now})
-	if _, err := ReviewPlan(withActive.ID, ReviewRequest{Rating: 2, Answer: "x"}); err != nil {
+	if _, err := ReviewPlan(context.Background(), withActive.ID, ReviewRequest{Rating: 2, Answer: "x"}); err != nil {
 		t.Fatalf("活动任务复习失败: %v", err)
 	}
 

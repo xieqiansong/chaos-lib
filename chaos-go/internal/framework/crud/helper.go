@@ -8,11 +8,22 @@ import (
 	"strings"
 	"sync"
 
+	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/envelope"
 	renv "chaos-go/internal/framework/resp"
 	"chaos-go/internal/framework/web"
+	"gorm.io/gorm"
 	"gorm.io/gorm/schema"
 )
+
+// requestDB 返回绑定当前请求 ctx 的 DB，使 CRUD 操作遵守请求超时/取消。
+func requestDB(c *web.Context) (*gorm.DB, error) {
+	g, err := config.DB()
+	if err != nil {
+		return nil, err
+	}
+	return g.WithContext(c.Request.Context()), nil
+}
 
 func firstElem(v any) any {
 	rv := reflect.ValueOf(v)

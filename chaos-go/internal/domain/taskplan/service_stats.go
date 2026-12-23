@@ -1,6 +1,7 @@
 package taskplan
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -8,10 +9,10 @@ import (
 
 const defaultRootPlanName = "每日任务"
 
-func DailyStats(days int) ([]DailyPoint, error) {
+func DailyStats(ctx context.Context, days int) ([]DailyPoint, error) {
 	today := todayStart()
 	cutoff := today.AddDate(0, 0, -days)
-	rows, err := DailyCompletionRows(cutoff)
+	rows, err := DailyCompletionRows(ctx, cutoff)
 	if err != nil {
 		return nil, err
 	}
@@ -24,8 +25,8 @@ func DailyStats(days int) ([]DailyPoint, error) {
 	return result, nil
 }
 
-func ActiveStats(start, end time.Time) ([]DailyPoint, error) {
-	rows, err := ActiveStartRows(start, end)
+func ActiveStats(ctx context.Context, start, end time.Time) ([]DailyPoint, error) {
+	rows, err := ActiveStartRows(ctx, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -38,14 +39,14 @@ func ActiveStats(start, end time.Time) ([]DailyPoint, error) {
 	return result, nil
 }
 
-func BuildContributionStats(planID int, rootName string) (*ContributionStats, error) {
+func BuildContributionStats(ctx context.Context, planID int, rootName string) (*ContributionStats, error) {
 	today := todayStart()
 
 	start := today.AddDate(-1, 0, 1)
 
 	var roots []TaskPlan
 	if planID > 0 {
-		plan, err := FindActiveUnsuspendedPlanByID(planID)
+		plan, err := FindActiveUnsuspendedPlanByID(ctx, planID)
 		if err != nil {
 			return nil, err
 		}
@@ -54,7 +55,7 @@ func BuildContributionStats(planID int, rootName string) (*ContributionStats, er
 		if strings.TrimSpace(rootName) == "" {
 			rootName = defaultRootPlanName
 		}
-		plans, err := FindActiveUnsuspendedPlansByName(rootName)
+		plans, err := FindActiveUnsuspendedPlansByName(ctx, rootName)
 		if err != nil {
 			return nil, fmt.Errorf("查询计划失败: %w", err)
 		}
@@ -67,7 +68,7 @@ func BuildContributionStats(planID int, rootName string) (*ContributionStats, er
 		if resolvedRootName == "" {
 			resolvedRootName = root.Name
 		}
-		children, err := ListChildren(root.ID)
+		children, err := ListChildren(ctx, root.ID)
 		if err != nil {
 			return nil, fmt.Errorf("查询子计划失败: %w", err)
 		}
@@ -80,7 +81,7 @@ func BuildContributionStats(planID int, rootName string) (*ContributionStats, er
 
 	owner := make(map[int]int)
 	for idx := range options {
-		ids, err := CollectDescendantPlanIDs(options[idx].ID)
+		ids, err := CollectDescendantPlanIDs(ctx, options[idx].ID)
 		if err != nil {
 			return nil, fmt.Errorf("收集子计划失败: %w", err)
 		}
@@ -98,7 +99,7 @@ func BuildContributionStats(planID int, rootName string) (*ContributionStats, er
 		for id := range owner {
 			planIDs = append(planIDs, id)
 		}
-		rows, err := ContributionRows(planIDs, start)
+		rows, err := ContributionRows(ctx, planIDs, start)
 		if err != nil {
 			return nil, err
 		}
