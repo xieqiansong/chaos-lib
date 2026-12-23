@@ -54,21 +54,9 @@ const handleSearchChange = (value: string) => {
   searchText.value = value
 }
 
-// 当前路由：页面标题 / 分组二级导航的唯一依据
+// 当前路由：页面标题的唯一依据
 const activePath = computed(() => route.path)
 const currentTitle = computed(() => (route.meta.title as string) || '首页')
-const currentGroup = computed(() =>
-    menuGroups.value.find((g) => g.items.some((i) => activePath.value === i.path || activePath.value.startsWith(`${i.path}/`)))
-)
-const currentGroupItems = computed(() => currentGroup.value?.items ?? [])
-
-function isItemActive(path: string): boolean {
-  if (path === '/') return activePath.value === '/'
-  return activePath.value === path || activePath.value.startsWith(`${path}/`)
-}
-
-// 二级分组标签栏：对齐 GitHub Profile 页 tabs；首页（Dashboard）不展示
-const showSectionTabs = computed(() => activePath.value !== '/' && currentGroupItems.value.length > 0)
 
 // 全屏路由（大屏看板）脱离常规布局
 const isFullscreen = computed(() => route.meta.fullscreen === true)
@@ -112,24 +100,6 @@ function onCenterReviewDone() {
           @search-change="handleSearchChange"
           @open-palette="openPalette"
       />
-
-      <nav v-if="showSectionTabs" class="section-tabs" aria-label="当前分组导航">
-        <div class="section-tabs-inner">
-          <router-link
-              v-for="item in currentGroupItems"
-              :key="item.path"
-              :to="item.path"
-              class="section-tab"
-              :class="{active: isItemActive(item.path)}"
-              :aria-current="isItemActive(item.path) ? 'page' : undefined"
-          >
-            <el-icon v-if="item.icon" class="section-tab-icon">
-              <component :is="item.icon"/>
-            </el-icon>
-            <span>{{ item.title }}</span>
-          </router-link>
-        </div>
-      </nav>
 
       <div class="app-main">
         <div class="app-scroll">
@@ -212,76 +182,6 @@ function onCenterReviewDone() {
   box-sizing: border-box;
 }
 
-/* GitHub 2026 二级标签栏（对齐 Profile 页 Overview / Repositories 等 tabs） */
-.section-tabs {
-  flex-shrink: 0;
-  background: var(--header-bg);
-  border-bottom: 1px solid var(--header-border);
-}
-
-.section-tabs-inner {
-  display: flex;
-  align-items: stretch;
-  gap: var(--space-xs);
-  height: 36px;
-  padding: 0 var(--space-lg);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.section-tabs-inner::-webkit-scrollbar {
-  display: none;
-}
-
-.section-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-05);
-  padding: 0 var(--space-05);
-  color: var(--fgColor-muted);
-  font-size: var(--font-base);
-  font-weight: 500;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color var(--ease-fast);
-}
-
-.section-tab:hover {
-  color: var(--fgColor-default);
-}
-
-.section-tab.active {
-  color: var(--fgColor-default);
-  font-weight: 600;
-}
-
-.section-tab.active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--gh-tab-underline);
-}
-
-.section-tab:focus-visible {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: -2px;
-  border-radius: var(--radius-sm);
-}
-
-.section-tab-icon {
-  font-size: var(--font-md);
-  color: var(--fgColor-muted);
-}
-
-.section-tab.active .section-tab-icon {
-  color: var(--fgColor-default);
-}
-
 .center-panel {
   position: absolute;
   inset: 0;
@@ -352,10 +252,6 @@ function onCenterReviewDone() {
   .page-container {
     padding-top: var(--space-md);
     padding-bottom: var(--space-2xl);
-  }
-
-  .section-tabs-inner {
-    padding: 0 var(--space-md);
   }
 }
 </style>
