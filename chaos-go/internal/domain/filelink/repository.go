@@ -1,6 +1,7 @@
 package filelink
 
 import (
+	"context"
 	"errors"
 
 	"chaos-go/internal/framework/config"
@@ -9,19 +10,19 @@ import (
 
 var (
 	ErrDBUnavailable = errors.New("filelink: database unavailable")
-	ErrLinkNotFound   = errors.New("filelink: 文件连接不存在")
+	ErrLinkNotFound  = errors.New("filelink: 文件连接不存在")
 )
 
-func db() (*gorm.DB, error) {
+func db(ctx context.Context) (*gorm.DB, error) {
 	g, err := config.DB()
 	if err != nil {
 		return nil, ErrDBUnavailable
 	}
-	return g, nil
+	return g.WithContext(ctx), nil
 }
 
-func findByID(id int) (*FileLink, error) {
-	g, err := db()
+func findByID(ctx context.Context, id int) (*FileLink, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -35,8 +36,8 @@ func findByID(id int) (*FileLink, error) {
 	return &link, nil
 }
 
-func updateStatus(id int, status bool) error {
-	g, err := db()
+func updateStatus(ctx context.Context, id int, status bool) error {
+	g, err := db(ctx)
 	if err != nil {
 		return err
 	}

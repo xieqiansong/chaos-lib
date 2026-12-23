@@ -1,5 +1,7 @@
 package dict
 
+import "context"
+
 type DictNode struct {
 	ID       int        `json:"ID"`
 	Label    string     `json:"Label"`
@@ -17,22 +19,22 @@ type DictOption struct {
 	ParentID int    `json:"ParentID"`
 }
 
-func SetDictTypeStatus(id int, status bool) (any, error) {
-	if _, err := FindDictTypeByID(id); err != nil {
+func SetDictTypeStatus(ctx context.Context, id int, status bool) (any, error) {
+	if _, err := FindDictTypeByID(ctx, id); err != nil {
 		return nil, err
 	}
-	return UpdateDictTypeStatus(id, status)
+	return UpdateDictTypeStatus(ctx, id, status)
 }
 
-func SetDictDataStatus(id int, status bool) (any, error) {
-	if _, err := FindDictDataByID(id); err != nil {
+func SetDictDataStatus(ctx context.Context, id int, status bool) (any, error) {
+	if _, err := FindDictDataByID(ctx, id); err != nil {
 		return nil, err
 	}
-	return UpdateDictDataStatus(id, status)
+	return UpdateDictDataStatus(ctx, id, status)
 }
 
-func BuildTree(typeCode string) ([]DictNode, error) {
-	rows, err := ListByTypeCode(typeCode)
+func BuildTree(ctx context.Context, typeCode string) ([]DictNode, error) {
+	rows, err := ListByTypeCode(ctx, typeCode)
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +70,8 @@ func buildTree(rows []DictData) []DictNode {
 	return roots
 }
 
-func ListOptions(typeCode string) ([]DictOption, error) {
-	rows, err := ListEnabledByTypeCode(typeCode)
+func ListOptions(ctx context.Context, typeCode string) ([]DictOption, error) {
+	rows, err := ListEnabledByTypeCode(ctx, typeCode)
 	if err != nil {
 		return nil, err
 	}

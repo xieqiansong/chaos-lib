@@ -1,6 +1,7 @@
 package dict
 
 import (
+	"context"
 	"errors"
 
 	"chaos-go/internal/framework/config"
@@ -13,16 +14,16 @@ var (
 	ErrDictDataNotFound = errors.New("dict: 字典数据不存在")
 )
 
-func db() (*gorm.DB, error) {
+func db(ctx context.Context) (*gorm.DB, error) {
 	g, err := config.DB()
 	if err != nil {
 		return nil, ErrDBUnavailable
 	}
-	return g, nil
+	return g.WithContext(ctx), nil
 }
 
-func FindDictTypeByID(id int) (*DictType, error) {
-	g, err := db()
+func FindDictTypeByID(ctx context.Context, id int) (*DictType, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -36,8 +37,8 @@ func FindDictTypeByID(id int) (*DictType, error) {
 	return &row, nil
 }
 
-func UpdateDictTypeStatus(id int, status bool) (*DictType, error) {
-	g, err := db()
+func UpdateDictTypeStatus(ctx context.Context, id int, status bool) (*DictType, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -51,8 +52,8 @@ func UpdateDictTypeStatus(id int, status bool) (*DictType, error) {
 	return &row, nil
 }
 
-func FindDictDataByID(id int) (*DictData, error) {
-	g, err := db()
+func FindDictDataByID(ctx context.Context, id int) (*DictData, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -66,8 +67,8 @@ func FindDictDataByID(id int) (*DictData, error) {
 	return &row, nil
 }
 
-func UpdateDictDataStatus(id int, status bool) (*DictData, error) {
-	g, err := db()
+func UpdateDictDataStatus(ctx context.Context, id int, status bool) (*DictData, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -81,8 +82,8 @@ func UpdateDictDataStatus(id int, status bool) (*DictData, error) {
 	return &row, nil
 }
 
-func ListByTypeCode(code string) ([]DictData, error) {
-	g, err := db()
+func ListByTypeCode(ctx context.Context, code string) ([]DictData, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -93,8 +94,8 @@ func ListByTypeCode(code string) ([]DictData, error) {
 	return rows, nil
 }
 
-func ListEnabledByTypeCode(code string) ([]DictData, error) {
-	g, err := db()
+func ListEnabledByTypeCode(ctx context.Context, code string) ([]DictData, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}

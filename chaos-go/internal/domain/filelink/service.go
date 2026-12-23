@@ -1,6 +1,7 @@
 package filelink
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -40,8 +41,8 @@ func checkLinkStatus(sourcePath, targetPath string, enabled bool) string {
 	return "conflict"
 }
 
-func GetLinkStatus(id int) (string, error) {
-	link, err := findByID(id)
+func GetLinkStatus(ctx context.Context, id int) (string, error) {
+	link, err := findByID(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -58,7 +59,7 @@ func ValidateForCreate(l *FileLink) error {
 	return nil
 }
 
-func SetStatus(l *FileLink, enable bool) error {
+func SetStatus(ctx context.Context, l *FileLink, enable bool) error {
 	if enable {
 		if l.Status {
 			return ErrAlreadyEnabled
@@ -73,7 +74,7 @@ func SetStatus(l *FileLink, enable bool) error {
 		if err := tools.CreateJunction(l.TargetPath, l.SourcePath); err != nil {
 			return fmt.Errorf("创建目录联接点失败: %w", err)
 		}
-		if err := updateStatus(l.ID, true); err != nil {
+		if err := updateStatus(ctx, l.ID, true); err != nil {
 			if rmErr := os.Remove(l.TargetPath); rmErr != nil && !os.IsNotExist(rmErr) {
 				return fmt.Errorf("状态更新失败: %v（且联接点清理失败: %v）", err, rmErr)
 			}
@@ -89,7 +90,7 @@ func SetStatus(l *FileLink, enable bool) error {
 	if err := os.Remove(l.TargetPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("删除联接点失败: %w", err)
 	}
-	if err := updateStatus(l.ID, false); err != nil {
+	if err := updateStatus(ctx, l.ID, false); err != nil {
 
 		return fmt.Errorf("状态更新失败: %w", err)
 	}
@@ -97,12 +98,12 @@ func SetStatus(l *FileLink, enable bool) error {
 	return nil
 }
 
-func ToggleStatus(id int, enable bool) (any, error) {
-	link, err := findByID(id)
+func ToggleStatus(ctx context.Context, id int, enable bool) (any, error) {
+	link, err := findByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	if err := SetStatus(link, enable); err != nil {
+	if err := SetStatus(ctx, link, enable); err != nil {
 		return nil, err
 	}
 	return link, nil

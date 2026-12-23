@@ -1,6 +1,7 @@
 package filelink
 
 import (
+	"context"
 	"net/http"
 
 	"chaos-go/internal/framework/crud"
@@ -27,7 +28,9 @@ var fileLinkOpts = crud.Opts[FileLink]{
 	BeforeCreate: ValidateForCreate,
 }
 var fileLinkToggle = &crud.ToggleOpts{
-	Setter:   ToggleStatus,
+	SetterCtx: func(ctx context.Context, id int, status bool) (any, error) {
+		return ToggleStatus(ctx, id, status)
+	},
 	ErrRules: linkErrRules,
 }
 
@@ -44,7 +47,7 @@ func statusOfV1(c *web.Context) {
 		resp.Error(c, http.StatusBadRequest, err.Error())
 		return
 	}
-	status, err := GetLinkStatus(req.ID)
+	status, err := GetLinkStatus(c.Request.Context(), req.ID)
 	if err != nil {
 		httpx.MapError(c, err, linkErrRules, http.StatusBadRequest)
 		return

@@ -1,6 +1,7 @@
 package dict
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -15,7 +16,7 @@ func TestDictTypeRepositoryWithSQLiteMemoryDB(t *testing.T) {
 		t.Fatalf("create: %v", err)
 	}
 
-	got, err := FindDictTypeByID(row.ID)
+	got, err := FindDictTypeByID(context.Background(), row.ID)
 	if err != nil {
 		t.Fatalf("FindDictTypeByID: %v", err)
 	}
@@ -23,7 +24,7 @@ func TestDictTypeRepositoryWithSQLiteMemoryDB(t *testing.T) {
 		t.Fatalf("unexpected row: %+v", got)
 	}
 
-	if _, err := FindDictTypeByID(row.ID + 9999); !errors.Is(err, ErrDictTypeNotFound) {
+	if _, err := FindDictTypeByID(context.Background(), row.ID+9999); !errors.Is(err, ErrDictTypeNotFound) {
 		t.Fatalf("不存在的记录应返回 ErrDictTypeNotFound，得到 %v", err)
 	}
 }

@@ -1,6 +1,7 @@
 package dict
 
 import (
+	"context"
 	"net/http"
 
 	"chaos-go/internal/framework/crud"
@@ -21,7 +22,9 @@ func RegisterV1(rg *web.RouterGroup) {
 		Searchable: []string{"name", "code", "remark"},
 		Sortable:   []string{"id", "sort", "created_at"},
 	}, &crud.ToggleOpts{
-		Setter:   SetDictTypeStatus,
+		SetterCtx: func(ctx context.Context, id int, status bool) (any, error) {
+			return SetDictTypeStatus(ctx, id, status)
+		},
 		ErrRules: errRules,
 	})
 
@@ -29,7 +32,9 @@ func RegisterV1(rg *web.RouterGroup) {
 		Searchable: []string{"label", "value", "remark"},
 		Sortable:   []string{"id", "sort", "created_at"},
 	}, &crud.ToggleOpts{
-		Setter:   SetDictDataStatus,
+		SetterCtx: func(ctx context.Context, id int, status bool) (any, error) {
+			return SetDictDataStatus(ctx, id, status)
+		},
 		ErrRules: errRules,
 	})
 
@@ -45,7 +50,7 @@ func treeAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, "缺少 typeCode")
 		return
 	}
-	nodes, err := BuildTree(req.TypeCode)
+	nodes, err := BuildTree(c.Request.Context(), req.TypeCode)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
@@ -61,7 +66,7 @@ func optionsAction(c *web.Context) {
 		renv.Error(c, http.StatusBadRequest, "缺少 typeCode")
 		return
 	}
-	opts, err := ListOptions(req.TypeCode)
+	opts, err := ListOptions(c.Request.Context(), req.TypeCode)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return

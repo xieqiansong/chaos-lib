@@ -1,6 +1,7 @@
 package standarddata
 
 import (
+	"context"
 	"errors"
 
 	"chaos-go/internal/framework/config"
@@ -8,16 +9,16 @@ import (
 	"gorm.io/gorm"
 )
 
-func db() (*gorm.DB, error) {
+func db(ctx context.Context) (*gorm.DB, error) {
 	g, err := config.DB()
 	if err != nil {
 		return nil, ErrDBUnavailable
 	}
-	return g, nil
+	return g.WithContext(ctx), nil
 }
 
-func FindActiveByID(id string) (*StandardData, error) {
-	g, err := db()
+func FindActiveByID(ctx context.Context, id string) (*StandardData, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -31,8 +32,8 @@ func FindActiveByID(id string) (*StandardData, error) {
 	return &row, nil
 }
 
-func SetStatus(id string, status bool) (*StandardData, error) {
-	g, err := db()
+func SetStatus(ctx context.Context, id string, status bool) (*StandardData, error) {
+	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
