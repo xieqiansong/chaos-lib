@@ -45,8 +45,8 @@ onMounted(() => {
       </template>
       <span v-else class="text-secondary text-xs">暂无登记文件</span>
       <div class="section-actions">
-        <el-button size="small" @click="fetchFiles" :loading="loading" plain>刷新</el-button>
-        <el-button size="small" type="primary" @click="showCreateModal = true">+ 登记</el-button>
+        <el-button size="small" @click="fetchFiles" :loading="loading">刷新</el-button>
+        <el-button size="small" :type="activeFile === null ? 'primary' : undefined" @click="showCreateModal = true">+ 登记</el-button>
       </div>
     </div>
 
@@ -93,7 +93,7 @@ onMounted(() => {
                 </el-button>
               </div>
               <el-button size="small" @click="fetchSnapshots" :loading="snapshotLoading">刷新</el-button>
-              <el-button type="warning" size="small" plain :disabled="selectedSnapshotId === null" @click="restoreSnapshot">回滚到此版本</el-button>
+              <el-button size="small" :disabled="selectedSnapshotId === null" @click="restoreSnapshot">回滚到此版本</el-button>
             </div>
             <div class="quickedit-file-info">
               <div class="flex-1 min-w-0">
@@ -118,9 +118,11 @@ onMounted(() => {
             />
           </div>
           <div class="quickedit-status-bar">
-            <el-tag v-if="isDirty" type="warning" size="small">未保存的更改</el-tag>
-            <el-tag v-else type="success" size="small">已同步</el-tag>
-            <span class="text-secondary text-xs ml-sm">字符数: {{ content.length }}</span>
+            <span class="quickedit-sync-state" :class="{ 'is-dirty': isDirty }">
+              <span class="quickedit-sync-dot" aria-hidden="true"></span>
+              {{ isDirty ? '未保存的更改' : '已同步' }}
+            </span>
+            <span class="text-secondary text-xs">字符数: {{ content.length }}</span>
           </div>
         </div>
       </el-col>
@@ -173,8 +175,9 @@ onMounted(() => {
 }
 
 .quickedit-empty {
-  border: 1px dashed var(--el-border-color-lighter);
-  border-radius: var(--el-border-radius-base);
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-lg);
+  background: var(--canvas-subtle);
   padding: 80px 0;
   text-align: center;
   color: var(--el-text-color-secondary);
@@ -185,8 +188,8 @@ onMounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-border-radius-base);
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-lg);
   background: var(--el-bg-color);
   overflow: hidden;
 }
@@ -198,8 +201,9 @@ onMounted(() => {
 
 .quickedit-editor-header {
   display: flex;
+  flex-wrap: wrap;
   border-bottom: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-lighter);
+  background: var(--canvas-subtle);
   min-height: 44px;
 }
 
@@ -259,8 +263,50 @@ onMounted(() => {
 .quickedit-status-bar {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-sm);
-  margin-top: var(--space-05);
-  justify-content: flex-end;
+  min-height: 32px;
+  padding: 0 var(--space-md);
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--canvas-subtle);
+}
+
+.quickedit-sync-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-05);
+  color: var(--el-text-color-secondary);
+  font-size: var(--font-xs);
+}
+
+.quickedit-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--el-color-success);
+}
+
+.quickedit-sync-state.is-dirty {
+  color: var(--el-color-warning);
+}
+
+.quickedit-sync-state.is-dirty .quickedit-sync-dot {
+  background: var(--el-color-warning);
+}
+
+@media (max-width: 900px) {
+  .quickedit-editor-header {
+    flex-direction: column;
+  }
+
+  .quickedit-snapshot-bar {
+    border-right: none;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+
+  .quickedit-file-info {
+    width: 100%;
+    box-sizing: border-box;
+  }
 }
 </style>

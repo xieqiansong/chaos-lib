@@ -143,7 +143,7 @@ onMounted(() => {
 <template>
   <div class="dashboard">
     <div class="dashboard-actions">
-      <el-button type="primary" plain size="small" @click="goBoard">全屏时钟</el-button>
+      <el-button size="small" @click="goBoard">全屏时钟</el-button>
     </div>
 
     <!-- KPI 卡片 -->

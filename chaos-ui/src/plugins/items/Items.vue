@@ -153,7 +153,7 @@ const {
                     <el-button size="small" @click="simpleAction('inventory')">盘点</el-button>
                     <el-button size="small" @click="openAsm('install')">装配</el-button>
                     <el-button size="small" @click="openAsm('remove')">拆下</el-button>
-                    <el-button size="small" type="danger" @click="simpleAction('dispose')">处置</el-button>
+                    <el-button size="small" type="danger" plain @click="simpleAction('dispose')">处置</el-button>
                 </div>
 
                 <el-tabs v-model="activeTab">

@@ -47,8 +47,6 @@ const {
         ref="tableRef"
         :data="allPlans"
         row-key="ID"
-        border
-        stripe
         lazy
         :load="loadChildren"
         :tree-props="{ children: 'Children', hasChildren: 'hasChildren' }"
@@ -107,7 +105,7 @@ const {
           <div class="op-actions">
             <el-button size="small" type="primary" text @click="openAddChild(row)">添加</el-button>
             <el-button v-if="row.Status === 'created' && isLeaf(row)" size="small" type="success" text @click="startPlan(row)">开启</el-button>
-            <el-button v-if="row.HasLink" size="small" text @click="openLink(row.ID)">跳转</el-button>
+            <el-button v-if="row.HasLink" size="small" type="primary" text @click="openLink(row.ID)">跳转</el-button>
             <el-dropdown trigger="click" style="margin-left: 4px">
               <el-button size="small" text>更多</el-button>
               <template #dropdown>
@@ -199,8 +197,22 @@ const {
 </template>
 
 <style scoped>
+/* 与通用 DataTable 对齐的 GitHub 表格：外框 + 浅灰表头 + 行分隔线 */
 .task-table {
   width: 100%;
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.task-table :deep(.el-table__header th.el-table__cell) {
+  padding: 10px 0;
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.task-table :deep(.el-table__body td.el-table__cell) {
+  padding: 8px 0;
 }
 
 .batch-content {
