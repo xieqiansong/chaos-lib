@@ -324,6 +324,31 @@ a {
   font-weight: 500;
 }
 
+/* GitHub 表单控件：6px 圆角、浅灰底细描边，聚焦为清晰的 2px 蓝色描边环 */
+.el-input__wrapper,
+.el-select__wrapper {
+  border-radius: var(--radius-md);
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow: 0 0 0 2px var(--fgColor-accent);
+}
+
+.el-textarea__inner {
+  border-radius: var(--radius-md);
+}
+
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 2px var(--fgColor-accent);
+}
+
+/* Element Plus 表单 label：GitHub 风格加粗 */
+.el-form-item__label {
+  font-weight: 600;
+  color: var(--fgColor-default);
+}
+
 .el-message {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-2);
