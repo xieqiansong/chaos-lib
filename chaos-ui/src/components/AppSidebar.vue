@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// 应用侧栏：分组菜单 + 可折叠（220px 图标+标签 ↔ 60px 图标栏，状态持久化）。
-// 折叠态悬停时面板浮层展开显示标签，不挤压主内容区。
+// 应用侧栏：分组菜单 + 可折叠。
+// 展开态：220px 图标+标签常驻，顶部为「收起」按钮；
+// 收起态：完全收起为左上角单个图标（52px），悬停时浮层展开为完整菜单（不挤压主内容区），
+// 顶部显示「固定展开」按钮，移出后自动收起；点击可固定展开。
 import {ref} from 'vue'
 import {useRoute} from 'vue-router'
 import {Expand, Fold} from '@element-plus/icons-vue'
@@ -28,10 +30,32 @@ function isActive(path: string): boolean {
 <template>
   <aside class="app-sidebar" :class="{'is-collapsed': collapsed}">
     <div class="sidebar-panel">
-      <div class="sidebar-brand" aria-hidden="true">
-        <span class="brand-dot"></span>
-        <span class="nav-label">chaos@nav</span>
-      </div>
+      <button
+          v-if="collapsed"
+          type="button"
+          class="sidebar-reveal"
+          aria-label="展开并固定侧栏"
+          title="展开并固定侧栏"
+          @click="toggle"
+      >
+        <el-icon :size="18">
+          <Expand/>
+        </el-icon>
+      </button>
+      <!-- 顶部展开/收起按钮：展开态与收起态悬停展开时共用同一位置 -->
+      <button
+          type="button"
+          class="sidebar-head-toggle"
+          :aria-label="collapsed ? '固定展开侧栏' : '收起侧栏'"
+          :title="collapsed ? '固定展开侧栏' : '收起侧栏'"
+          @click="toggle"
+      >
+        <el-icon :size="16">
+          <Expand v-if="collapsed"/>
+          <Fold v-else/>
+        </el-icon>
+        <span class="nav-label">{{ collapsed ? '固定展开' : '收起' }}</span>
+      </button>
       <nav class="sidebar-nav" aria-label="主导航">
         <template v-for="group in groups" :key="group.title">
           <div class="nav-group-title">{{ group.title }}</div>
@@ -43,7 +67,6 @@ function isActive(path: string): boolean {
               :class="{active: isActive(item.path)}"
               :aria-label="item.title"
               :aria-current="isActive(item.path) ? 'page' : undefined"
-              :title="collapsed ? item.title : undefined"
           >
             <el-icon v-if="item.icon" class="nav-icon">
               <component :is="item.icon"/>
@@ -52,19 +75,6 @@ function isActive(path: string): boolean {
           </router-link>
         </template>
       </nav>
-      <button
-          type="button"
-          class="sidebar-toggle"
-          :aria-label="collapsed ? '展开侧栏' : '折叠侧栏'"
-          :title="collapsed ? '展开侧栏' : '折叠侧栏'"
-          @click="toggle"
-      >
-        <el-icon :size="16">
-          <Expand v-if="collapsed"/>
-          <Fold v-else/>
-        </el-icon>
-        <span class="nav-label">{{ collapsed ? '展开' : '收起' }}</span>
-      </button>
     </div>
   </aside>
 </template>
@@ -79,7 +89,7 @@ function isActive(path: string): boolean {
 }
 
 .app-sidebar.is-collapsed {
-  width: var(--sidebar-w-collapsed);
+  width: 0;
 }
 
 .sidebar-panel {
@@ -94,39 +104,88 @@ function isActive(path: string): boolean {
   border-right: 1px solid var(--term-border);
   box-shadow: inset 0 0 18px var(--term-scanline);
   overflow: hidden;
-  transition: width var(--ease-fast), box-shadow var(--ease-fast);
+  transition: width var(--ease-fast), height var(--ease-fast), box-shadow var(--ease-fast);
 }
 
-.app-sidebar.is-collapsed .sidebar-panel {
+/* 收起态未悬停：完全收起为左上角单个图标 */
+.app-sidebar.is-collapsed:not(:hover) .sidebar-panel {
   width: var(--sidebar-w-collapsed);
+  height: var(--header-h);
+  bottom: auto;
+  border-right: 1px solid var(--term-border);
+  border-bottom: 1px solid var(--term-border);
+  border-radius: 0 0 var(--radius-md) 0;
+  box-shadow: var(--shadow-1);
 }
 
-/* 折叠态悬停：浮层展开显示文字，不改变 aside 占位宽度 */
+.sidebar-reveal {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: var(--term-bg);
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+  transition: color var(--ease-fast), background var(--ease-fast);
+}
+
+.sidebar-reveal:hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.sidebar-reveal:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+
+.app-sidebar.is-collapsed:not(:hover) .sidebar-reveal {
+  display: flex;
+}
+
+/* 收起态悬停：浮层展开为完整菜单，移出后自动收起 */
 .app-sidebar.is-collapsed:hover .sidebar-panel {
   width: var(--sidebar-w);
+  height: auto;
+  bottom: 0;
   box-shadow: var(--shadow-2);
 }
 
-.sidebar-brand {
+/* 顶部展开/收起按钮（展开态 = 收起；收起态悬停 = 固定展开） */
+.sidebar-head-toggle {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+  width: 100%;
   height: var(--header-h);
   padding: 0 var(--space-lg);
+  border: none;
   border-bottom: 1px solid var(--term-border);
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--font-xs);
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font: inherit;
+  font-size: var(--font-sm);
+  text-align: left;
   white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--ease-fast), background var(--ease-fast);
 }
 
-.brand-dot {
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
+.sidebar-head-toggle:hover {
+  color: var(--el-color-primary);
+  background: var(--el-fill-color-light);
+}
+
+.sidebar-head-toggle:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
 }
 
 .sidebar-nav {
@@ -175,8 +234,7 @@ function isActive(path: string): boolean {
   font-weight: 600;
 }
 
-.nav-item:focus-visible,
-.sidebar-toggle:focus-visible {
+.nav-item:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: -2px;
 }
@@ -191,59 +249,19 @@ function isActive(path: string): boolean {
   text-overflow: ellipsis;
 }
 
-.sidebar-toggle {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  width: 100%;
-  height: 42px;
-  padding: 0 var(--space-lg);
-  border: none;
-  border-top: 1px solid var(--term-border);
-  background: transparent;
-  color: var(--el-text-color-secondary);
-  font: inherit;
-  font-size: var(--font-sm);
-  text-align: left;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color var(--ease-fast), background var(--ease-fast);
-}
-
-.sidebar-toggle:hover {
-  color: var(--el-color-primary);
-  background: var(--el-fill-color-light);
-}
-
-/* 折叠态（未悬停）：仅显示图标，居中排列 */
-.app-sidebar.is-collapsed:not(:hover) .sidebar-brand,
-.app-sidebar.is-collapsed:not(:hover) .nav-item,
-.app-sidebar.is-collapsed:not(:hover) .sidebar-toggle {
-  justify-content: center;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-.app-sidebar.is-collapsed:not(:hover) .sidebar-brand {
-  padding: 0;
-}
-
-.app-sidebar.is-collapsed:not(:hover) .nav-label,
-.app-sidebar.is-collapsed:not(:hover) .nav-group-title {
-  display: none;
-}
-
-/* 触屏设备没有可靠的 hover：折叠态保持图标栏 */
+/* 触屏设备没有可靠的 hover：收起态保持单个图标，点击图标固定展开 */
 @media (hover: none) {
   .app-sidebar.is-collapsed:hover .sidebar-panel {
     width: var(--sidebar-w-collapsed);
-    box-shadow: none;
+    height: var(--header-h);
+    bottom: auto;
+    border-bottom: 1px solid var(--term-border);
+    border-radius: 0 0 var(--radius-md) 0;
+    box-shadow: var(--shadow-1);
   }
 
-  .app-sidebar.is-collapsed:hover .nav-label,
-  .app-sidebar.is-collapsed:hover .nav-group-title {
-    display: none;
+  .app-sidebar.is-collapsed:hover .sidebar-reveal {
+    display: flex;
   }
 }
 </style>

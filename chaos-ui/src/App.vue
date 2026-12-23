@@ -222,6 +222,11 @@ function onCenterReviewDone() {
   flex-shrink: 0;
 }
 
+/* 侧栏收起为左上角图标时：主区域占满宽度，header 左侧留出图标位避免面包屑被遮挡 */
+.app-layout:has(.app-sidebar.is-collapsed) .app-header {
+  padding-left: calc(var(--sidebar-w-collapsed) + var(--space-lg));
+}
+
 .header-title {
   display: flex;
   align-items: center;
