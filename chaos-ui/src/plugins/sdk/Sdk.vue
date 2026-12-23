@@ -1,89 +1,100 @@
 <template>
-  <div>
+  <div class="sdk-page">
     <div class="section-toolbar">
       <div class="section-actions">
-        <el-button type="primary" :icon="Setting" size="small" @click="openManage">管理来源</el-button>
+        <el-button type="primary" :icon="Plus" size="small" @click="addDef">新增 SDK 类型</el-button>
       </div>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="mb-md"/>
 
-    <el-row :gutter="8">
-      <el-col v-for="(info, type) in sdkList" :key="type" :xs="24" :sm="12" :md="8" :lg="6">
-        <el-card class="sdk-card" shadow="never">
-          <template #header>
-            <div class="card-header">
-              <span class="sdk-type">{{ type }}</span>
-              <el-tag v-if="!defEnabled(type)" size="small" type="info">已禁用</el-tag>
-            </div>
-          </template>
+    <div v-if="sdkEntries.length === 0" class="sdk-empty">
+      <CompactEmpty description="暂无 SDK 版本信息，请先点击「管理来源」新增 SDK 类型"/>
+    </div>
 
-          <!-- 来源列表 -->
-          <div class="sources">
-            <div v-for="(src, idx) in defSources(type)" :key="idx" class="source-item">
-              <el-tag size="small" :type="src.kind === 'repo' ? 'primary' : 'warning'">{{ src.kind }}
-              </el-tag>
-              <span class="source-root" :title="src.root">{{ src.root }}</span>
+    <div v-else class="sdk-grid">
+      <section
+          v-for="[type, info] in sdkEntries"
+          :key="type"
+          class="sdk-card"
+          :class="{ 'is-disabled': !defEnabled(type) }"
+      >
+        <header class="sdk-card-head">
+          <div class="sdk-identity">
+            <span
+                class="sdk-avatar"
+                :style="{ color: accentFor(type), background: accentFor(type) + '14' }"
+                aria-hidden="true"
+            >{{ type.slice(0, 2).toUpperCase() }}</span>
+            <div class="sdk-title-block">
+              <h3 class="sdk-type">{{ sdkTitle(type) }}</h3>
+              <div class="sdk-current-line">
+                <el-icon class="sdk-current-icon"><CircleCheckFilled/></el-icon>
+                <span class="sdk-current-label">当前版本</span>
+                <code class="sdk-current-version">{{ info.CurrentVersion || '未设置' }}</code>
+              </div>
             </div>
           </div>
+          <div class="sdk-head-tags">
+            <el-tag v-if="!defEnabled(type)" size="small" type="info" effect="plain">已禁用</el-tag>
+            <span v-else-if="canSwitch(type)" class="sdk-tag is-switchable">可切换</span>
+            <span v-else class="sdk-tag is-single">单版本</span>
+            <el-button
+                class="sdk-edit-btn"
+                size="small"
+                text
+                :icon="EditPen"
+                title="编辑该类型的来源配置"
+                @click="editSdkType(type)"
+            >编辑来源</el-button>
+          </div>
+        </header>
 
-          <!-- 版本标签 -->
-          <div class="version-tags">
-            <el-tag
+        <!-- 来源 -->
+        <div class="sdk-source-list">
+          <div v-for="(src, idx) in defSources(type)" :key="idx" class="sdk-source-item">
+            <span class="sdk-source-kind" :class="src.kind === 'repo' ? 'is-repo' : 'is-single'">{{ src.kind }}</span>
+            <code class="source-root" :title="src.root">{{ src.root }}</code>
+          </div>
+          <span v-if="defSources(type).length === 0" class="empty-hint">未配置来源</span>
+        </div>
+
+        <!-- 版本列表 -->
+        <div class="sdk-versions">
+          <div class="sdk-versions-head">
+            <span class="sdk-versions-label">可用版本</span>
+            <span class="sdk-versions-count">{{ info.VersionList.length }} 个</span>
+            <span v-if="!canSwitch(type)" class="sdk-versions-hint">单版本来源，仅展示</span>
+          </div>
+          <div class="version-list">
+            <button
                 v-for="v in info.VersionList"
                 :key="v"
-                class="version-tag"
-                :type="v === info.CurrentVersion ? 'success' : 'info'"
-                effect="plain"
-                :class="{ clickable: canSwitch(type), disabled: !canSwitch(type), 'is-current': v === info.CurrentVersion }"
-                @click="canSwitch(type) ? switchVersion(type, v) : onSingleClick(type)"
+                type="button"
+                class="version-pill"
+                :class="{
+                  'is-current': v === info.CurrentVersion,
+                  'is-static': !canSwitch(type),
+                  'is-switching': switchingKey === `${type}@${v}`,
+                }"
+                :title="v === info.CurrentVersion ? '当前版本' : (canSwitch(type) ? `切换到 ${v}` : '单版本来源，不支持切换')"
+                :aria-current="v === info.CurrentVersion ? 'true' : undefined"
+                @click="onVersionClick(type, v, info.CurrentVersion)"
             >
-              {{ v }}
-            </el-tag>
+              <el-icon v-if="switchingKey === `${type}@${v}`" class="is-loading version-leading"><Loading/></el-icon>
+              <el-icon v-else-if="v === info.CurrentVersion" class="version-leading"><CircleCheckFilled/></el-icon>
+              <span class="version-text">{{ v }}</span>
+            </button>
             <span v-if="info.VersionList.length === 0" class="empty-hint">暂无版本</span>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+        </div>
+      </section>
+    </div>
 
-    <!-- 管理来源对话框 -->
-    <el-dialog v-model="manageVisible" title="SDK 来源管理" width="720px">
-      <div class="manage-toolbar">
-        <el-button type="primary" :icon="Plus" @click="addDef">新增 SDK 类型</el-button>
-      </div>
-
-      <el-table :data="defs" stripe style="width: 100%">
-        <el-table-column prop="Name" label="类型" width="120"/>
-        <el-table-column label="来源" min-width="260">
-          <template #default="{ row }">
-            <div v-for="(s, i) in row.Sources" :key="i" class="def-source">
-              <el-tag size="small" :type="s.kind === 'repo' ? 'primary' : 'warning'">
-                {{ s.kind }}
-              </el-tag>
-              <span class="def-root">{{ s.root }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="启用" width="80">
-          <template #default="{ row }">
-            <el-switch :model-value="row.Enabled" disabled/>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="160">
-          <template #default="{ row }">
-            <div class="op-actions">
-              <el-button size="small" text @click="editDef(row)">编辑</el-button>
-              <el-button size="small" type="danger" text @click="removeDef(row)">删除</el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-dialog>
-
-    <!-- 编辑/新增表单对话框 -->
+    <!-- 新增/编辑 SDK 类型与来源（单层弹窗，来源直接在卡片上编辑） -->
     <el-dialog
         v-model="formVisible"
-        :title="editingDef ? '编辑 ' + form.Name : '新增 SDK 类型'"
+        :title="editingDef ? '编辑 ' + sdkTitle(form.Name) : '新增 SDK 类型'"
         width="640px"
     >
       <el-form :model="form" label-width="90px">
@@ -115,16 +126,29 @@
       </el-form>
 
       <template #footer>
-        <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitDef">保存</el-button>
+        <div class="sdk-dialog-footer">
+          <el-button
+              v-if="editingDef"
+              type="danger"
+              text
+              :loading="running"
+              @click="removeDef(editingDef)"
+          >删除此类型</el-button>
+          <span v-else/>
+          <div class="sdk-dialog-actions">
+            <el-button @click="formVisible = false">取消</el-button>
+            <el-button type="primary" :loading="running" @click="submitDef">保存</el-button>
+          </div>
+        </div>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import {onMounted, reactive, ref} from 'vue'
-import {Delete, Plus, Setting} from '@element-plus/icons-vue'
+import {computed, onMounted, reactive, ref} from 'vue'
+import {CircleCheckFilled, Delete, EditPen, Loading, Plus} from '@element-plus/icons-vue'
+import CompactEmpty from '@/components/CompactEmpty.vue'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {showSuccess, showError, showWarning, showInfo} from '@/utils/message'
 import {isApiError, resolveErrorMessage} from '@/api/error'
@@ -141,13 +165,34 @@ import {
 } from './api'
 
 // 保存 / 删除来源统一走动作控制器：确认 → 请求 → 提示 → 刷新
-const {run} = useCrudAction()
+const {run, running} = useCrudAction()
 
 const sdkList = ref<Record<string, SdkInfo>>({})
 const defs = ref<SdkSource[]>([])
 const error = ref('')
+const switchingKey = ref('')
 
-const manageVisible = ref(false)
+const sdkEntries = computed(() => Object.entries(sdkList.value))
+
+// 展示名与头像配色：常见语言 / 工具使用约定大小写，其余按首字母大写
+const SDK_DISPLAY_NAMES: Record<string, string> = {
+  jdk: 'JDK', jre: 'JRE', jvm: 'JVM', maven: 'Maven', gradle: 'Gradle',
+  python: 'Python', go: 'Go', golang: 'Go', node: 'Node.js', nodejs: 'Node.js',
+  llama: 'Llama', rust: 'Rust', dotnet: '.NET', flutter: 'Flutter',
+}
+const SDK_ACCENTS = ['#0969da', '#1a7f37', '#8250df', '#bf3989', '#9a6700', '#cf222e']
+
+function sdkTitle(type: string): string {
+  const key = type.toLowerCase()
+  return SDK_DISPLAY_NAMES[key] || (type ? type.charAt(0).toUpperCase() + type.slice(1) : type)
+}
+
+function accentFor(type: string): string {
+  let h = 0
+  for (const ch of type) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return SDK_ACCENTS[h % SDK_ACCENTS.length]
+}
+
 const formVisible = ref(false)
 const editingDef = ref<SdkSource | null>(null)
 const form = reactive<{
@@ -185,6 +230,9 @@ function canSwitch(type: string): boolean {
 }
 
 async function switchVersion(type: string, version: string) {
+  const key = `${type}@${version}`
+  if (switchingKey.value) return
+  switchingKey.value = key
   try {
     await updateSdkVersion(type, version)
     await loadVersions()
@@ -197,11 +245,22 @@ async function switchVersion(type: string, version: string) {
     } else {
       showError('切换失败: ' + msg)
     }
+  } finally {
+    switchingKey.value = ''
   }
 }
 
 function onSingleClick(type: string) {
   showInfo(`${type} 为单版本来源，不支持切换`)
+}
+
+function onVersionClick(type: string, version: string, currentVersion: string) {
+  if (version === currentVersion) return
+  if (canSwitch(type)) {
+    void switchVersion(type, version)
+  } else {
+    onSingleClick(type)
+  }
 }
 
 async function loadVersions() {
@@ -221,17 +280,12 @@ async function loadDefs() {
   }
 }
 
-function openManage() {
-  manageVisible.value = true
-}
-
 function addDef() {
   editingDef.value = null
   form.Name = ''
   form.Sources = [{kind: 'repo', root: ''}]
   form.Enabled = true
   form.Note = ''
-  manageVisible.value = false
   formVisible.value = true
 }
 
@@ -241,7 +295,21 @@ function editDef(row: SdkSource) {
   form.Sources = row.Sources.map((s) => ({...s}))
   form.Enabled = row.Enabled
   form.Note = row.Note
-  manageVisible.value = false
+  formVisible.value = true
+}
+
+// 卡片上的「编辑来源」：直接进入该类型的编辑弹窗，无需先经过来源列表二级弹窗
+function editSdkType(type: string) {
+  const def = defMap()[type]
+  if (def) {
+    editDef(def)
+    return
+  }
+  editingDef.value = null
+  form.Name = type
+  form.Sources = [{kind: 'repo', root: ''}]
+  form.Enabled = true
+  form.Note = ''
   formVisible.value = true
 }
 
@@ -296,6 +364,8 @@ async function removeDef(row: SdkSource) {
     success: '已删除',
     error: (e: unknown) => '删除失败: ' + resolveErrorMessage(e, ''),
     onDone: async () => {
+      formVisible.value = false
+      editingDef.value = null
       await loadDefs()
       await loadVersions()
     },
@@ -309,97 +379,330 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* body 内边距单独收紧，header 通过变量收紧 */
+.sdk-page {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ===== SDK 卡片网格 ===== */
+.sdk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+  align-items: stretch;
+}
+
 .sdk-card {
-  --el-card-padding: 12px 14px;
-  margin-bottom: var(--space-sm);
-  border-color: var(--borderColor-default);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-lg);
+  border: 1px solid var(--borderColor-default);
   border-radius: var(--radius-md);
-  box-shadow: none;
+  background: var(--bgColor-default);
+  transition: border-color var(--ease-fast), box-shadow var(--ease-fast);
 }
 
-.sdk-card :deep(.el-card__header) {
-  padding: 10px 14px;
-  border-bottom-color: var(--borderColor-muted);
-  background: var(--bgColor-muted);
+.sdk-card:hover {
+  border-color: var(--fgColor-muted);
+  box-shadow: 0 1px 3px rgba(31, 35, 40, 0.06);
 }
 
-.sdk-card :deep(.el-card__body) {
-  padding: 12px 14px;
+.sdk-card.is-disabled {
+  opacity: 0.65;
 }
 
-.card-header {
+.sdk-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.sdk-identity {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.sdk-avatar {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--font-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sdk-title-block {
+  min-width: 0;
 }
 
 .sdk-type {
-  font-weight: 600;
+  margin: 0;
+  color: var(--fgColor-default);
   font-size: var(--font-md);
+  font-weight: 600;
+  line-height: 1.3;
 }
 
-.sources {
-  margin-bottom: 8px;
-}
-
-.source-item {
+.sdk-current-line {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-bottom: 6px;
-  font-size: var(--font-sm);
+  margin-top: 3px;
+  min-width: 0;
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
 }
 
-.source-root {
-  color: var(--text-faint);
+.sdk-current-icon {
+  flex-shrink: 0;
+  color: var(--fgColor-success);
+  font-size: 13px;
+}
+
+.sdk-current-label {
+  flex-shrink: 0;
+}
+
+.sdk-current-version {
+  min-width: 0;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bgColor-neutral-muted);
+  color: var(--fgColor-default);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+  font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.version-tags {
+.sdk-head-tags {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+.sdk-edit-btn {
+  height: 22px;
+  padding: 0 4px;
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
+}
+
+.sdk-edit-btn:hover {
+  color: var(--fgColor-accent);
+}
+
+.sdk-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sdk-tag.is-switchable {
+  color: var(--fgColor-accent);
+  background: var(--bgColor-accent-muted);
+  border-color: var(--borderColor-accent-muted);
+}
+
+.sdk-tag.is-single {
+  color: var(--fgColor-attention);
+  background: var(--bgColor-attention-muted);
+  border-color: var(--borderColor-attention-muted);
+}
+
+/* ===== 来源 ===== */
+.sdk-source-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--borderColor-muted);
+  border-radius: var(--radius-md);
+  background: var(--bgColor-muted);
+}
+
+.sdk-source-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.sdk-source-kind {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.sdk-source-kind.is-repo {
+  color: var(--fgColor-accent);
+  background: var(--bgColor-accent-muted);
+  border-color: var(--borderColor-accent-muted);
+}
+
+.sdk-source-kind.is-single {
+  color: var(--fgColor-attention);
+  background: var(--bgColor-attention-muted);
+  border-color: var(--borderColor-attention-muted);
+}
+
+.source-root {
+  color: var(--fgColor-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===== 版本列表 ===== */
+.sdk-versions {
+  margin-top: var(--space-md);
+}
+
+.sdk-versions-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-sm);
+}
+
+.sdk-versions-label {
+  color: var(--fgColor-default);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.sdk-versions-count {
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
+}
+
+.sdk-versions-hint {
+  margin-left: auto;
+  color: var(--fgColor-muted);
+  font-size: var(--font-xs);
+}
+
+.version-list {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+}
+
+.version-pill {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
-}
-
-.version-tag.clickable {
+  max-width: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--borderColor-default);
+  border-radius: var(--radius-pill);
+  background: var(--bgColor-default);
+  color: var(--fgColor-default);
+  font-family: var(--font-mono);
+  font-size: var(--font-xs);
+  font-weight: 500;
+  line-height: 18px;
   cursor: pointer;
+  transition: color var(--ease-fast), background var(--ease-fast), border-color var(--ease-fast);
 }
 
-.version-tag.disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
+.version-pill:hover:not(.is-current):not(.is-static) {
+  color: var(--fgColor-accent);
+  border-color: var(--fgColor-accent);
+  background: var(--bgColor-accent-muted);
 }
 
-/* 当前版本：GitHub Label 风格浅绿底 + 绿描边，避免整块深绿按钮感 */
-.version-tag.is-current {
+.version-pill:focus-visible {
+  outline: 2px solid var(--fgColor-accent);
+  outline-offset: 1px;
+}
+
+.version-pill.is-current {
   border-color: var(--borderColor-success-emphasis);
   background: var(--bgColor-success-muted);
   color: var(--fgColor-success);
   font-weight: 600;
+  cursor: default;
+}
+
+.version-pill.is-static {
+  border-color: var(--borderColor-muted);
+  background: var(--bgColor-muted);
+  color: var(--fgColor-muted);
+  cursor: not-allowed;
+}
+
+.version-pill.is-switching {
+  cursor: progress;
+  opacity: 0.8;
+}
+
+.version-leading {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+
+.version-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .empty-hint {
-  color: var(--text-faint);
+  color: var(--fgColor-muted);
   font-size: var(--font-sm);
 }
 
-.manage-toolbar {
-  margin-bottom: 4px;
+.sdk-empty {
+  border: 1px dashed var(--borderColor-default);
+  border-radius: var(--radius-md);
+  background: var(--bgColor-muted);
 }
 
-.def-source {
+.sdk-empty :deep(.compact-empty) {
+  min-height: 200px;
+}
+
+.sdk-dialog-footer {
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-bottom: 2px;
+  justify-content: space-between;
+  gap: var(--space-sm);
 }
 
-.def-root {
-  font-size: var(--font-sm);
-  color: var(--el-text-color-secondary);
+.sdk-dialog-actions {
+  display: flex;
+  gap: var(--space-sm);
+  margin-left: auto;
 }
 
 .source-form-list {
@@ -413,6 +716,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+@media (max-width: 1000px) {
+  .sdk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 </style>
