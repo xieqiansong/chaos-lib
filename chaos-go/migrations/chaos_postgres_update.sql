@@ -22,3 +22,7 @@ CREATE INDEX IF NOT EXISTS idx_bookmarks_device ON bookmarks(device);
 -- 2026-12-22 接口访问日志新增 request_id（贯穿响应/日志/apilog）并支持按 requestId 查询
 ALTER TABLE api_logs ADD COLUMN IF NOT EXISTS request_id varchar(64) NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_api_logs_request_id ON api_logs(request_id);
+
+-- 2026-12-24 browser_histories.url 加索引：frequent/bookmarks 接口按 url JOIN 两表，
+-- 无索引时 SQLite 全表扫描叠加 WAL 写竞争导致接口 26s+ 超时
+CREATE INDEX IF NOT EXISTS idx_browser_histories_url ON browser_histories(url);

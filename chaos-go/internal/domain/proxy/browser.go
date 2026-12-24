@@ -13,7 +13,7 @@ type BrowserHistory struct {
 	LastVisitTime float64 ``
 	Title         string  ``
 	TypeCount     int     ``
-	Url           string  ``
+	Url           string  `gorm:"index"`
 	VisitCount    int     ``
 }
 
