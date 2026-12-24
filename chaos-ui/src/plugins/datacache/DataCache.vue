@@ -10,9 +10,9 @@ import {dataCacheApi, COMPRESSION_OPTIONS, DATATYPE_OPTIONS} from './api'
 import {binarySummary, decodeUtf8} from '@/utils/binary'
 
 const columns: DataTableColumn[] = [
-  {field: 'Category', title: '类别', width: 110, searchable: true},
+  {field: 'Category', title: '类别', width: 150, searchable: true},
   {field: 'Key', title: 'Key', minWidth: 180, searchable: true},
-  {field: 'DataType', title: '类型', width: 84},
+  {field: 'DataType', title: '类型', width: 130},
   {field: 'Value', title: '内容', minWidth: 320},
   {field: 'ValueLen', title: '大小', width: 84, align: 'right', sortable: true},
   {field: 'ExpireAt', title: '过期时间', width: 170, type: 'datetime'},
@@ -71,8 +71,7 @@ function dataTypeLabel(v: string): string {
       <template #Value="{ row }">
         <div v-if="isText(row)" class="dc-value-text">{{ displayText(row) }}</div>
         <div v-else class="dc-value-binary">
-          <el-tag size="small" type="info" effect="plain">{{ dataTypeLabel(String(row.DataType ?? '')) }}</el-tag>
-          <span class="dc-bytes">{{ row.ValueLen }} 字节</span>
+          <span class="dc-bytes">二进制 · {{ row.ValueLen }} 字节</span>
         </div>
       </template>
 
