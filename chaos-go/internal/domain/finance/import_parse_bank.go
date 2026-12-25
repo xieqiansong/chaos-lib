@@ -62,7 +62,8 @@ func bankParseDateSmart(s string) *time.Time {
 	return importParseDateTime(s)
 }
 
-// bankDedupKey 生成去重键：银行流水无交易单号，用 日期|金额|对方|摘要 哈希（FNV-1a 32bit）。
+// bankDedupKey 生成去重键：银行流水无交易单号，用 日期时间|金额|对方|摘要 哈希（FNV-1a 32bit）。
+// 日期粒度精确到秒（"20060102150405"），避免同一天多笔同金额同摘要的小额消费被误判重复。
 // 长度控制在 100 以内。
 func bankDedupKey(date string, amount float64, counterpart, summary string) string {
 	date = strings.TrimSpace(date)
@@ -115,7 +116,7 @@ func parseICBCRows(headers []string, grid [][]string) []ParsedRow {
 		if channel != "" {
 			desc = summary + "(" + channel + ")"
 		}
-		dateKey := t.Format("20060102")
+		dateKey := t.Format("20060102150405")
 		out = append(out, ParsedRow{
 			TxDate:      *t,
 			TxDatetime:  t,
@@ -178,7 +179,7 @@ func parseCCBRows(headers []string, grid [][]string) []ParsedRow {
 		if memo != "" && memo != summary {
 			desc = summary + "(" + memo + ")"
 		}
-		dateKey := t.Format("20060102")
+		dateKey := t.Format("20060102150405")
 		out = append(out, ParsedRow{
 			TxDate:      *t,
 			TxDatetime:  t,
@@ -232,7 +233,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 		}
 		counterpart := bankCell(headers, row, colCounterpart)
 		counterAccount := bankCell(headers, row, colCounterAccount)
-		dateKey := t.Format("20060102")
+		dateKey := t.Format("20060102150405")
 		out = append(out, ParsedRow{
 			TxDate:      *t,
 			TxDatetime:  t,
