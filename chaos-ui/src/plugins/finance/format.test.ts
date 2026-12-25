@@ -7,6 +7,7 @@ import {
     formatDateValue,
     formatYuan,
     importSummary,
+    installmentStatusLabel,
     moneyRound,
     moneyTone,
     toDatePickerValue,
@@ -68,5 +69,11 @@ describe('finance 展示格式化', () => {
         expect(accountTypeLabel('savings')).toBe('定期存款')
         expect(accountTypeLabel('investment')).toBe('理财')
         expect(accountTypeLabel('other')).toBe('other')
+    })
+
+    it('installmentStatusLabel 分期状态映射中文标签，未知值原样返回', () => {
+        expect(installmentStatusLabel('active')).toBe('进行中')
+        expect(installmentStatusLabel('done')).toBe('已结清')
+        expect(installmentStatusLabel('')).toBe('')
     })
 })

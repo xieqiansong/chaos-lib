@@ -38,12 +38,44 @@ export interface FinanceCategory {
     Kind: 'expense' | 'income'
 }
 
+/** 账户（finance-accounts 完整行：借记卡 / 信用卡 / 定期存款 / 理财） */
 export interface FinanceAccount {
     ID: EntityID
     Name: string
     Bank: string
     Type: string
     Last4: string
+    Balance: number
+    LqtYield: number
+    CreditLimit: number
+    BillingDay: number
+    DueDay: number
+    Note: string
+    Archived: boolean
+    CreatedAt: string
+    UpdatedAt: string
+    IsDeleted: boolean
+}
+
+/** 信用卡分期（finance-installments/list 返回行，含后端派生的剩余期数 / 剩余金额 / 下期到期日） */
+export interface FinanceInstallment {
+    ID: EntityID
+    AccountID: number
+    Title: string
+    TotalAmount: number
+    TotalPeriods: number
+    PaidPeriods: number
+    FeeRate: number
+    PeriodAmount: number
+    StartDate: string
+    Status: string
+    Note: string
+    RemainingPeriods: number
+    RemainingAmount: number
+    NextDueDate: string
+    CreatedAt: string
+    UpdatedAt: string
+    IsDeleted: boolean
 }
 
 /** 账户余额核对行（finance-accounts/reconcile 返回） */
@@ -123,6 +155,40 @@ export interface ImportBatchResult {
     Files: ImportFileResult[]
 }
 
+export interface AccountPage {
+    rows: FinanceAccount[]
+    total: number
+}
+
+/** 新增 / 编辑账户的提交负载（与后端 Account 模型字段一一对应） */
+export interface AccountInput {
+    Name: string
+    Bank: string
+    Type: string
+    Last4: string
+    Balance: number
+    LqtYield: number
+    CreditLimit: number
+    BillingDay: number
+    DueDay: number
+    Note: string
+    Archived: boolean
+}
+
+/** 新增分期的提交负载：Status 留空由后端默认 active；PeriodAmount 为 0 时后端按 总额÷期数 计算 */
+export interface InstallmentInput {
+    AccountID: number
+    Title: string
+    TotalAmount: number
+    TotalPeriods: number
+    PaidPeriods: number
+    FeeRate: number
+    PeriodAmount: number
+    StartDate: string
+    Status: string
+    Note: string
+}
+
 interface RawPage<T> {
     list?: T[]
     pagination?: {total?: number}
@@ -196,4 +262,47 @@ export async function importBills(files: File[], source: string): Promise<Import
         timeout: 180000,
     })
     return resp.data.data
+}
+
+// ── 账户管理（含信用卡分期）─────────────────────────
+
+/** 账户管理页的 RestApi（DataTable 内置 CRUD 驱动）：搜索框值经 search.Name 传入，转 meta.keyword；
+ *  归档开关列未传 switch-handler 时由 DataTable 直接调 update({Archived: next})。 */
+export const accountsApi = {
+    fetch: async (params: DataTableApiParams): Promise<AccountPage> => {
+        const meta: ActionMeta = {page: params.page, pageSize: params.pageSize}
+        const keyword = String(params.search?.Name ?? '').trim()
+        if (keyword) meta.keyword = keyword
+        const res = await action<RawPage<FinanceAccount>>('finance-accounts', 'list', {}, meta)
+        const rows = res?.list ?? []
+        return {rows, total: res?.pagination?.total ?? rows.length}
+    },
+    create: (data: AccountInput): Promise<FinanceAccount> => action<FinanceAccount>('finance-accounts', 'create', data),
+    update: (id: EntityID, data: Partial<AccountInput>): Promise<FinanceAccount> =>
+        action<FinanceAccount>('finance-accounts', 'update', {id, ...data}),
+    remove: (id: EntityID): Promise<void> => action<void>('finance-accounts', 'delete', {id}),
+}
+
+/** 某账户的分期列表（后端按 start_date 倒序，含派生字段） */
+export async function listInstallments(accountId: number): Promise<FinanceInstallment[]> {
+    const res = await action<RawPage<FinanceInstallment>>('finance-installments', 'list', {}, {
+        page: 1,
+        pageSize: 200,
+        filter: {account_id: accountId},
+    })
+    return res?.list ?? []
+}
+
+export function createInstallment(data: InstallmentInput): Promise<FinanceInstallment> {
+    return action<FinanceInstallment>('finance-installments', 'create', data)
+}
+
+/** 删除分期（软删，删除账户时后端也会级联软删其分期） */
+export function removeInstallment(id: EntityID): Promise<void> {
+    return action<void>('finance-installments', 'delete', {id})
+}
+
+/** 标记还一期；还满后后端自动把状态置为已结清 */
+export function payInstallment(id: EntityID): Promise<FinanceInstallment> {
+    return action<FinanceInstallment>('finance-installments', 'pay', {id})
 }

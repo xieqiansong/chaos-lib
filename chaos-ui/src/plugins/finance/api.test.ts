@@ -4,12 +4,17 @@ const hoisted = vi.hoisted(() => ({action: vi.fn(), post: vi.fn()}))
 vi.mock('@/utils/request', () => ({action: hoisted.action, default: {post: hoisted.post}}))
 
 import {
+    accountsApi,
+    createInstallment,
     createTransaction,
     importBills,
     listAccounts,
     listCategories,
+    listInstallments,
     listReconcile,
     listTransactions,
+    payInstallment,
+    removeInstallment,
     removeTransaction,
     saveAccountBalance,
     updateTransaction,
@@ -127,5 +132,72 @@ describe('finance api 契约', () => {
             balance: 88.5,
             lqtYield: 12.3,
         })
+    })
+
+    it('accountsApi.fetch 把搜索值透传为 meta.keyword 并解包分页，空响应兜底', async () => {
+        hoisted.action.mockResolvedValueOnce({list: [{ID: 1, Name: '微信零钱'}], pagination: {total: 3}})
+        const res = await accountsApi.fetch(params({page: 2, search: {Name: ' 招商 '}}))
+        expect(hoisted.action).toHaveBeenCalledWith('finance-accounts', 'list', {}, {page: 2, pageSize: 20, keyword: '招商'})
+        expect(res).toEqual({rows: [{ID: 1, Name: '微信零钱'}], total: 3})
+
+        hoisted.action.mockResolvedValueOnce({})
+        expect(await accountsApi.fetch(params())).toEqual({rows: [], total: 0})
+    })
+
+    it('accountsApi create / update / remove 负载符合契约', async () => {
+        hoisted.action.mockResolvedValue({ID: 5})
+        const payload = {
+            Name: '招商银行信用卡',
+            Bank: '招商银行',
+            Type: 'credit',
+            Last4: '8888',
+            Balance: -1200,
+            LqtYield: 0,
+            CreditLimit: 30000,
+            BillingDay: 5,
+            DueDay: 25,
+            Note: '',
+            Archived: false,
+        }
+        await accountsApi.create(payload)
+        expect(hoisted.action).toHaveBeenCalledWith('finance-accounts', 'create', payload)
+
+        await accountsApi.update(5, {Archived: true})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-accounts', 'update', {id: 5, Archived: true})
+
+        await accountsApi.remove(5)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-accounts', 'delete', {id: 5})
+    })
+
+    it('分期接口负载符合契约：list 按 account_id 过滤，pay 传 id，Status 留空由后端默认', async () => {
+        hoisted.action.mockResolvedValueOnce({list: [{ID: 9, Title: 'iPhone', RemainingPeriods: 6, RemainingAmount: 6000, NextDueDate: '2027-01-05'}]})
+        expect(await listInstallments(3)).toEqual([{ID: 9, Title: 'iPhone', RemainingPeriods: 6, RemainingAmount: 6000, NextDueDate: '2027-01-05'}])
+        expect(hoisted.action).toHaveBeenCalledWith('finance-installments', 'list', {}, {
+            page: 1,
+            pageSize: 200,
+            filter: {account_id: 3},
+        })
+
+        hoisted.action.mockResolvedValueOnce({ID: 9})
+        const payload = {
+            AccountID: 3,
+            Title: 'iPhone',
+            TotalAmount: 12000,
+            TotalPeriods: 12,
+            PaidPeriods: 0,
+            FeeRate: 0,
+            PeriodAmount: 0,
+            StartDate: '2026-12-25T00:00:00Z',
+            Status: '',
+            Note: '',
+        }
+        await createInstallment(payload)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-installments', 'create', payload)
+
+        await payInstallment(9)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-installments', 'pay', {id: 9})
+
+        await removeInstallment(9)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-installments', 'delete', {id: 9})
     })
 })

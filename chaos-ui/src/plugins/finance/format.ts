@@ -46,6 +46,16 @@ export function accountTypeLabel(type: string): string {
     return ACCOUNT_TYPE_LABELS[type] ?? type
 }
 
+/** 分期状态代码 → 中文标签 */
+export const INSTALLMENT_STATUS_LABELS: Record<string, string> = {
+    active: '进行中',
+    done: '已结清',
+}
+
+export function installmentStatusLabel(status: string): string {
+    return INSTALLMENT_STATUS_LABELS[status] ?? status
+}
+
 /** 四舍五入保留两位小数（半值远离零，与后端 round2 一致；容错非有限值返回 0） */
 export function moneyRound(value: number): number {
     const v = Number(value)
