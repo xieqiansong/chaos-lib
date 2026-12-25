@@ -122,6 +122,8 @@ export interface ObservePoint {
     ObservedAt: string
     Balance: number
     LqtYield: number | null
+    /** 区间收益增量（后点快照 − 前点，非零钱通恒 0）；期望余额已含该项 */
+    YieldDelta: number
     Source: string
     Note: string
     TxCount: number

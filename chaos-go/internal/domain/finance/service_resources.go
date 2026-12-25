@@ -200,6 +200,16 @@ func resReconcileAccounts(ctx context.Context) ([]*ReconcileRow, error) {
 	return out, nil
 }
 
+// resYieldOf 观察点累计收益快照（未填为 0）。
+// 备注：未填收益的点按 0 参与区间计算，其收益增量会被计入对账差异——零钱通账户建议每次都照 App 填写。
+func resYieldOf(o *BalanceObserve) float64 {
+	if o != nil && o.LqtYield != nil {
+		return *o.LqtYield
+	}
+	return 0
+}
+
+// resReconcileOne 账户核对聚合行（观察点模型；零钱通收益增量计入区间期望值）。
 func resReconcileOne(acc *Account, all []*Transaction, observes []*BalanceObserve, now time.Time) *ReconcileRow {
 	// observes 已按 observed_at ASC 排序
 	var latest *BalanceObserve
@@ -244,17 +254,22 @@ func resReconcileOne(acc *Account, all []*Transaction, observes []*BalanceObserv
 		row.SinceLastTxDate = since.last.Format("2006-01-02")
 	}
 
-	// 最近区间差异：最新观察点 vs 前一真实点；只有一个点时 vs 隐式零基线（全部历史净流）
+	// 最近区间差异：最新观察点 vs 前一真实点；只有一个点时 vs 隐式零基线（全部历史净流）。
+	// 零钱通收益不入账单，其余额含收益：期望值需加回区间收益增量（后点收益快照 − 前点），
+	// 否则收益会被当成正差异，掩盖真正漏账。
 	if latest != nil {
 		var prevDay *time.Time
 		prevBalance := 0.0
+		prevYield := 0.0
 		if n := len(observes); n >= 2 {
 			d := resDateUTC(observes[n-2].ObservedAt)
 			prevDay = &d
 			prevBalance = observes[n-2].Balance
+			prevYield = resYieldOf(observes[n-2])
 		}
 		interval := resFlowStatsForAccount(acc.ID, all, prevDay, &latestDay)
-		expected := round2(prevBalance + interval.Net())
+		yieldDelta := resYieldOf(latest) - prevYield
+		expected := round2(prevBalance + interval.Net() + yieldDelta)
 		diff := round2(latest.Balance - expected)
 		row.LastDiff = &diff
 	}
@@ -319,15 +334,16 @@ func resObserveAnalysis(ctx context.Context, accountID int) (*ObserveAnalysis, e
 		id      int
 		day     time.Time
 		balance float64
+		yield   float64
 		observe *BalanceObserve
 	}
 	firstDay := resDateUTC(observes[0].ObservedAt)
 	anchors := make([]anchor, 0, len(observes)+1)
 	if earliest, ok := resEarliestRelatedDay(acc.ID, txs, firstDay); ok {
-		anchors = append(anchors, anchor{day: earliest.AddDate(0, 0, -1)})
+		anchors = append(anchors, anchor{day: earliest.AddDate(0, 0, -1), yield: 0})
 	}
 	for _, o := range observes {
-		anchors = append(anchors, anchor{id: o.ID, day: resDateUTC(o.ObservedAt), balance: o.Balance, observe: o})
+		anchors = append(anchors, anchor{id: o.ID, day: resDateUTC(o.ObservedAt), balance: o.Balance, yield: resYieldOf(o), observe: o})
 	}
 
 	for i, a := range anchors {
@@ -348,9 +364,12 @@ func resObserveAnalysis(ctx context.Context, accountID int) (*ObserveAnalysis, e
 			prev := anchors[i-1]
 			stats := resFlowStatsForAccount(acc.ID, txs, &prev.day, &a.day)
 			net := round2(stats.Net())
-			expected := round2(prev.balance + net)
+			// 零钱通收益不入账单：期望值加回区间收益增量，差异才只剩真正漏账
+			yieldDelta := round2(a.yield - prev.yield)
+			expected := round2(prev.balance + net + yieldDelta)
 			diff := round2(a.balance - expected)
 			p.TxCount = stats.Count
+			p.YieldDelta = yieldDelta
 			p.NetFlow = &net
 			p.Expected = &expected
 			p.Diff = &diff

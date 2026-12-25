@@ -257,7 +257,10 @@ function pointDateText(p: ObservePoint): string {
                             </template>
                         </el-table-column>
                         <el-table-column label="日末余额" width="110" align="right">
-                            <template #default="{row}">{{ formatYuan(row.Balance) }}</template>
+                            <template #default="{row}">
+                                <div>{{ formatYuan(row.Balance) }}</div>
+                                <div v-if="row.LqtYield !== null" class="cell-sub">收益 {{ formatYuan(row.LqtYield) }}</div>
+                            </template>
                         </el-table-column>
                         <el-table-column label="区间净流" width="106" align="right">
                             <template #default="{row}">
@@ -269,8 +272,9 @@ function pointDateText(p: ObservePoint): string {
                         </el-table-column>
                         <el-table-column label="期望余额" width="110" align="right">
                             <template #default="{row}">
-                                <span v-if="row.Expected !== null" class="num num--muted">{{ formatYuan(row.Expected) }}</span>
-                                <span v-else class="num--muted">—</span>
+                                <div v-if="row.Expected !== null" class="num num--muted">{{ formatYuan(row.Expected) }}</div>
+                                <div v-else class="num--muted">—</div>
+                                <div v-if="row.YieldDelta !== 0" class="cell-sub">含收益 {{ formatYuan(row.YieldDelta, true) }}</div>
                             </template>
                         </el-table-column>
                         <el-table-column label="差异" width="100" align="right">
@@ -472,5 +476,16 @@ function pointDateText(p: ObservePoint): string {
 
 .point-baseline {
     color: var(--el-text-color-placeholder);
+}
+
+.yield-field {
+    width: 100%;
+}
+
+.yield-hint {
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+    line-height: 1.5;
+    margin-top: var(--space-05);
 }
 </style>

@@ -34,13 +34,14 @@ type ReconcileRow struct {
 	LastDiff *float64 `json:"LastDiff"`
 }
 
-// ObservePointOut 观察点分析行：含与前点之间的区间净流 / 期望值 / 差异。
+// ObservePointOut 观察点分析行：含与前点之间的区间净流 / 收益增量 / 期望值 / 差异。
 // ID 为 0 时表示隐式零基线（非真实记录，不可删改）。
 type ObservePointOut struct {
 	ID         int      `json:"ID"`
 	ObservedAt string   `json:"ObservedAt"` // YYYY-MM-DD
 	Balance    float64  `json:"Balance"`
 	LqtYield   *float64 `json:"LqtYield"`
+	YieldDelta float64  `json:"YieldDelta"` // 区间收益增量（后点快照 − 前点，非零钱通恒 0）
 	Source     string   `json:"Source"`
 	Note       string   `json:"Note"`
 	TxCount    int      `json:"TxCount"` // 与前点之间（含本点当日）的生效交易数

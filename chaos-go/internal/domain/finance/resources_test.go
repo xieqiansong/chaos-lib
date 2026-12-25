@@ -310,11 +310,11 @@ func TestResAccountObserveReconcile(t *testing.T) {
 	if gotLqt.SinceTxCount != 1 {
 		t.Fatalf("lqt 点后笔数应为 1: %+v", gotLqt)
 	}
-	// 最近区间差异：首点 vs 零基线 = 200 − (0 + 60) = 140（表示导入账单与真实余额差 140）
+	// 最近区间差异：首点 vs 零基线 = 200 − (0 + 60 + 5.5收益) = 134.5（零钱通收益加回期望，差异只剩真漏账）
 	if gotLqt.LastDiff == nil {
 		t.Fatalf("应有区间差异: %+v", gotLqt)
 	}
-	resApprox(t, "lqt LastDiffvs00", *gotLqt.LastDiff, 140)
+	resApprox(t, "lqt LastDiffvs00", *gotLqt.LastDiff, 134.5)
 
 	// 观察点列表：filter account_id
 	listObs := resCall(t, h, "/api/v1/finance-observes/list", map[string]any{}, map[string]any{
@@ -326,9 +326,9 @@ func TestResAccountObserveReconcile(t *testing.T) {
 		t.Fatalf("观察点列表错误: %+v", obsPage)
 	}
 
-	// ── 观察点 2：2026-04-01 日末余额 260 → 区间差异 260 −(200+30)=30 ──
+	// ── 观察点 2：2026-04-01 日末余额 260、累计收益 9.9 → 区间差异 260 −(200+30+4.4)=25.6 ──
 	obs2Resp := resCall(t, h, obsPath, map[string]any{
-		"accountId": lqt.ID, "observedAt": "2026-04-01T12:00:00+08:00", "balance": 260,
+		"accountId": lqt.ID, "observedAt": "2026-04-01T12:00:00+08:00", "balance": 260, "lqtYield": 9.9,
 	}, nil)
 	resOK(t, obsPath, obs2Resp)
 	obs2 := resDecode[BalanceObserve](t, obsPath, obs2Resp)
@@ -341,7 +341,7 @@ func TestResAccountObserveReconcile(t *testing.T) {
 	_ = json.Unmarshal(recResp.Data, &recs)
 	gotLqt = recs[0]
 	resApprox(t, "lqt ComputedBalance(两点)", gotLqt.ComputedBalance, 260)
-	resApprox(t, "lqt LastDiff(区间)", *gotLqt.LastDiff, 30)
+	resApprox(t, "lqt LastDiff(含收益增量)", *gotLqt.LastDiff, 25.6)
 
 	// ── 序列分析：基线 + 两点 + 尾段 ──
 	anaPath := "/api/v1/finance-observes/analysis"
@@ -359,14 +359,16 @@ func TestResAccountObserveReconcile(t *testing.T) {
 		t.Fatalf("首点区间错误: %+v", p1)
 	}
 	resApprox(t, "p1 NetFlow", *p1.NetFlow, 60)
-	resApprox(t, "p1 Expected", *p1.Expected, 60)
-	resApprox(t, "p1 Diff", *p1.Diff, 140)
+	resApprox(t, "p1 YieldDelta", p1.YieldDelta, 5.5)
+	resApprox(t, "p1 Expected", *p1.Expected, 65.5)
+	resApprox(t, "p1 Diff", *p1.Diff, 134.5)
 	if p2.ID != obs2.ID || p2.TxCount != 1 || p2.Diff == nil {
 		t.Fatalf("次点区间错误: %+v", p2)
 	}
 	resApprox(t, "p2 NetFlow", *p2.NetFlow, 30)
-	resApprox(t, "p2 Expected", *p2.Expected, 230)
-	resApprox(t, "p2 Diff", *p2.Diff, 30)
+	resApprox(t, "p2 YieldDelta", p2.YieldDelta, 4.4)
+	resApprox(t, "p2 Expected", *p2.Expected, 234.4)
+	resApprox(t, "p2 Diff", *p2.Diff, 25.6)
 	resApprox(t, "ana SinceNetChange", ana.SinceNetChange, 0)
 	resApprox(t, "ana ComputedBalance", ana.ComputedBalance, 260)
 
@@ -402,7 +404,9 @@ func TestResAccountObserveReconcile(t *testing.T) {
 		t.Fatalf("删除后区间错误: %+v", p1)
 	}
 	resApprox(t, "删除后 p1 NetFlow", *p1.NetFlow, 90)
-	resApprox(t, "删除后 p1 Diff", *p1.Diff, 170)
+	resApprox(t, "删除后 p1 YieldDelta", p1.YieldDelta, 9.9)
+	resApprox(t, "删除后 p1 Expected", *p1.Expected, 99.9)
+	resApprox(t, "删除后 p1 Diff", *p1.Diff, 160.1)
 
 	// ── 交易创建 / 删除联动重算 ──
 	txCreatePath := "/api/v1/finance-transactions/create"
