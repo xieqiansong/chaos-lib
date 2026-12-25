@@ -25,7 +25,9 @@ CREATE INDEX IF NOT EXISTS idx_api_logs_request_id ON api_logs(request_id);
 
 -- 2026-12-24 browser_histories.url 加索引：frequent/bookmarks 接口按 url JOIN 两表，
 -- 无索引时 SQLite 全表扫描叠加 WAL 写竞争导致接口 26s+ 超时
-CREATE INDEX IF NOT EXISTS idx_browser_histories_url ON browser_histories(url);
+-- 2026-12-25 改为 hash 索引：存量 url 存在超长值（单行 >2704 字节），btree 建索引报 SQLSTATE 54000；
+-- hash 索引无行长限制，等值 JOIN 同样可命中。应用启动时也会在 AutoMigrate 后按方言自动补建此索引。
+CREATE INDEX IF NOT EXISTS idx_browser_histories_url ON browser_histories USING hash (url);
 
 -- 2026-12-25 家庭财务模块（internal/domain/finance）新增 8 张表，统一 finance_ 前缀
 CREATE TABLE IF NOT EXISTS finance_accounts (

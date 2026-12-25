@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"gorm.io/gorm"
+
 	"chaos-go/internal/framework/scheduler"
 	"chaos-go/internal/framework/web"
 )
@@ -97,6 +99,20 @@ func ModelsOf(rs []Registration) []any {
 		models = append(models, r.Models...)
 	}
 	return models
+}
+
+// MigrateAll 在 AutoMigrate 之后逐个执行插件的补充迁移；单个插件失败只记录日志，不影响其余插件。
+func MigrateAll(rs []Registration, db *gorm.DB) {
+	for _, r := range rs {
+		if r.Migrate == nil {
+			continue
+		}
+		if err := r.Migrate(db); err != nil {
+			slog.Error("插件补充迁移失败", "id", r.Meta.ID, "err", err)
+			continue
+		}
+		slog.Info("插件补充迁移完成", "id", r.Meta.ID)
+	}
 }
 
 func TasksOf(rs []Registration) []scheduler.TaskSpec {

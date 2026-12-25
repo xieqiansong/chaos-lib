@@ -73,6 +73,7 @@ func Run(webFS fs.FS) error {
 		} else {
 			slog.Info("数据库迁移完成", "models", len(migrateModels))
 		}
+		plugin.MigrateAll(regs, db)
 	}
 
 	setupPprof(&cfg.Pprof)

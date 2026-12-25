@@ -99,8 +99,17 @@ func buildSQLiteDSN(path string, pragmas []string) string {
 	return b.String()
 }
 
+// AutoMigrate 逐个模型迁移：单个模型失败不影响其余模型，错误聚合后一并返回。
+// gorm 的 AutoMigrate 在首个错误处即整体中止；曾因 proxy.BrowserHistory 的 url btree 索引
+// 在 PostgreSQL 上建索引失败（存量超长数据，SQLSTATE 54000），导致排在后面的模型全部无法建表。
 func AutoMigrate(db *gorm.DB, dst ...interface{}) error {
-	return db.AutoMigrate(dst...)
+	var errs []error
+	for _, m := range dst {
+		if err := db.AutoMigrate(m); err != nil {
+			errs = append(errs, fmt.Errorf("%T: %w", m, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func GetDB() *gorm.DB {

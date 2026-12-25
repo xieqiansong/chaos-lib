@@ -14,6 +14,7 @@ func init() {
 			Dependencies: nil,
 		},
 		Models: []any{&BrowserHistory{}, &BrowserHistoryVisit{}, &Bookmark{}},
+		Migrate: Migrate,
 		RegisterRoutes: func(rg *web.RouterGroup) {
 			RegisterV1(rg)
 		},

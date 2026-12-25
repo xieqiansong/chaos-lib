@@ -13,7 +13,9 @@ type BrowserHistory struct {
 	LastVisitTime float64 ``
 	Title         string  ``
 	TypeCount     int     ``
-	Url           string  `gorm:"index"`
+	// 注意：不要给 Url 加 gorm:"index"——存量 url 存在超长值（>2704 字节），PostgreSQL 上
+	// btree 建索引会失败（SQLSTATE 54000）并中断 AutoMigrate；索引由 Migrate 钩子按方言补建。
+	Url           string  ``
 	VisitCount    int     ``
 }
 
