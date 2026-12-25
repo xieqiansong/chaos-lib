@@ -67,7 +67,7 @@ export interface MenuGroup {
 }
 
 // 侧栏分组顺序（单处维护分组规则；路由 meta.group 优先，否则按路径匹配）
-export const MENU_GROUP_ORDER = ['工作台', '计划', '开发', '环境与工具', '数据与资源'] as const
+export const MENU_GROUP_ORDER = ['工作台', '计划', '开发', '环境与工具', '数据与资源', '财务'] as const
 
 const MENU_GROUP_BY_PATH: Record<string, string> = {
   '/': '工作台',
@@ -91,6 +91,7 @@ const MENU_GROUP_BY_PATH: Record<string, string> = {
   '/databaseMonitor': '数据与资源',
   '/items': '数据与资源',
   '/bookmarkCleanup': '数据与资源',
+  '/finance': '财务',
 }
 
 function resolvePath(base: string, path: string) {

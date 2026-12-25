@@ -36,7 +36,7 @@
 | 数据字典（枚举中心） | `internal/domain/dict` | 业务 | `src/plugins/datadict` | `/dataDict` | `dict-types` / `dict-data` | **命名别名：dict ↔ datadict**（两个资源前缀） |
 | 验证码识别（油猴脚本） | `internal/domain/captcha` | 业务 | （无前端插件，油猴脚本直连） | — | `captcha-server` | 正常规则/黑名单 + `/hello` 转发外部 ddddocr |
 | 个人物品 * | `internal/domain/items` | 业务 | `src/plugins/items` | `/items` | `items` | 购入/补货/消耗/借还等；README 功能一览未逐条列出（计划弃用） |
-| 家庭财务（仅后端 *） | `internal/domain/finance` | 业务 | （待实现，预留 `/finance`） | — | `finance-accounts` / `finance-installments` / `finance-categories` / `finance-transactions` / `finance-deposits` / `finance-debts` / `finance-incomes` / `finance-assets` / `finance-import` / `finance-dashboard` | 8 张 `finance_` 前缀表；账单导入（微信/支付宝/京东/QQ钱包）、看板聚合、账户余额核对 |
+| 家庭财务 * | `internal/domain/finance` | 业务 | `src/plugins/finance` | `/finance` | `finance-accounts` / `finance-installments` / `finance-categories` / `finance-transactions` / `finance-deposits` / `finance-debts` / `finance-incomes` / `finance-assets` / `finance-import` / `finance-dashboard` | 8 张 `finance_` 前缀表；前端当前仅明细视图（含账单导入），看板 / 账户 / 核对等视图待扩展 |
 | 标准数据 * | `internal/domain/standarddata` | 业务 | `src/plugins/standarddata` | `/standardData` | `standard-data` | README 功能一览未逐条列出 |
 | 书签管理 | `internal/domain/proxy`（`bookmark.go`） | 业务 | `src/plugins/proxy` | `/bookmarks` | `bookmark` | 经浏览器扩展直连本机 |
 | 浏览器历史 / 数据采集 | `internal/domain/proxy` | 业务 | `src/plugins/proxy` | `/browserHistory`（hidden） | `history` | 同一 proxy 模块 |
@@ -76,7 +76,7 @@
 | `views/` | 应用级路由页：`Home.vue`( `/` )、`Example.vue`( `/example` hidden )、`MobileBoard.vue`( `/board` fullscreen )；另有 `Search.vue` + `search-engine-dropdown.ts` 为命令面板的全局搜索浮层，由 `App.vue` 直接引用，**不进路由表** | — |
 | `components/` `composables/` `utils/` `router/` `theme.ts` | 通用组件（DataTable 等，含存量业务组件）、`useRestApi`/`useCrudAction`、`request`/`message`、路由汇总、主题 | — |
 
-前端插件目录（21 个 = 20 个页面插件 + 能力型 `echarts`）：bookmark-cleanup, cronjob, dashboard, datacache, datadict, dbmonitor, echarts, envvar, filelink, items, polyform, portfwd, project, proxy, quickedit, sdk, shareddata, sshconn, standarddata, svcregistry, taskplan。
+前端插件目录（22 个 = 21 个页面插件 + 能力型 `echarts`）：bookmark-cleanup, cronjob, dashboard, datacache, datadict, dbmonitor, echarts, envvar, **finance**, filelink, items, polyform, portfwd, project, proxy, quickedit, sdk, shareddata, sshconn, standarddata, svcregistry, taskplan。
 
 ## 4. 跨模块 / 外部边界（AI 易错点）
 
@@ -95,7 +95,7 @@
 - **元数据空壳后端插件（有意保留）**：`dashboard` / `polyform` / `sshconn` 仅登记插件元数据（包级注释已说明），能力分别落在 `domain/taskplan`（统计）、前端格式转换工具、`domain/portfwd`（SSH 接口）；不注册路由与模型。
 - **插件注册位置（已收敛）**：全部注册点均在各自包的 `plugin.go`（含框架 `dbmonitor`/`datacache` 与 `captcha`）。
 - **重复文件**：`chaos-ui/src/views/Search.vue` 与 `chaos-browser-extension/entrypoints/newtab/Search.vue`（及 `search-engine-dropdown.ts`）同源重复；`chaos-go/cmd/test/` 为被 `.gitignore` 忽略的本地一次性脚本（不再入库、不参与构建，归档于本地 `.temp/archived/`）。
-- **家庭财务仅后端就绪**：`internal/domain/finance` 已注册插件、8 张 `finance_` 前缀表与全部 action 接口；前端插件 `src/plugins/finance`（`/finance` 菜单）与 `items` 弃用清理尚未执行。
+- **家庭财务前端仅明细视图就绪**：`src/plugins/finance` 当前只有 `/finance` 明细页（含账单导入）；看板 / 账户 / 核对 / 收入 / 存款 / 债务 / 物品的前端视图待扩展，后端接口已全部可用。`items` 弃用清理尚未执行。
 - **命名不一致**：后端 `dict` ↔ 前端 `datadict`；`repo_postgres.go` 等文件命名变体；前端路由 camelCase（`/dataDict`、`/standardData`、`/taskPlan`）与后端全小写模块名不同。
 - **历史草案**：`docs/接口规范.md` 是落地前的设计草稿，非当前契约；部分代码注释仍称其位于仓库根。
 

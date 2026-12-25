@@ -30,6 +30,7 @@ const MENU_PLUGIN_ORDER: string[] = [
   'dbmonitor',
   'datacache',
   'items',
+  'finance',
 ]
 // =========================================================
 
