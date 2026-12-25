@@ -14,6 +14,12 @@ const (
 	AccountTypeInvestment = "investment"
 )
 
+// 账户种类：real=真实账户（手动建，余额观察点挂这里），imported=导入自动识别的原账号（挂载到 real）
+const (
+	AccountKindReal     = "real"
+	AccountKindImported = "imported"
+)
+
 // 分期状态
 const (
 	InstallmentStatusActive = "active"
@@ -72,11 +78,15 @@ const (
     ObserveSourceImport = "import" // 预留：导入工具生成
 )
 
-// Account 账户（借记卡 / 信用卡 / 定期存款 / 理财）。
+// Account 账户。Kind=real 为手动真实账户（余额观察点挂这里）；Kind=imported 为导入自动识别的原账号，
+// 通过 ParentID 挂载到某个 real 账户（一对多）；ParentID 为空表示「待整理」，等待用户手动挂载。
 type Account struct {
 	crud.BaseModel
 	Name        string  `json:"Name" gorm:"size:100;not null"`
 	Bank        string  `json:"Bank" gorm:"size:100"`
+	Kind        string  `json:"Kind" gorm:"size:20;not null;default:'real';index"`
+	Source      string  `json:"Source" gorm:"size:20;index"` // 仅 imported：识别来源平台（微信/支付宝/...）
+	ParentID    *int    `json:"ParentID" gorm:"index"`        // imported 挂载到的 real 账户 ID
 	Type        string  `json:"Type" gorm:"size:20;not null;index"`
 	Last4       string  `json:"Last4" gorm:"size:4"`
 	Balance     float64 `json:"Balance"`

@@ -39,11 +39,14 @@ export interface FinanceCategory {
     Kind: 'expense' | 'income'
 }
 
-/** 账户（finance-accounts 完整行：借记卡 / 信用卡 / 定期存款 / 理财） */
+/** 账户（finance_accounts）：Kind=real 为真实账户（手动建，余额观察点挂这里），Kind=imported 为导入自动识别，通过 ParentID 挂载到 real */
 export interface FinanceAccount {
     ID: EntityID
     Name: string
     Bank: string
+    Kind: string
+    Source: string
+    ParentID: number | null
     Type: string
     Last4: string
     Balance: number
@@ -201,10 +204,13 @@ export interface AccountPage {
     total: number
 }
 
-/** 新增 / 编辑账户的提交负载；Balance/LqtYield 是后端管理的推算缓存，不接受写入 */
+/** 新增 / 编辑账户的提交负载；Balance/LqtYield 是后端管理的推算缓存，不接受写入；Kind 默认 real */
 export interface AccountInput {
     Name: string
     Bank: string
+    Kind?: string
+    Source?: string
+    ParentID?: number | null
     Type: string
     Last4: string
     CreditLimit: number
@@ -363,4 +369,14 @@ export function removeInstallment(id: EntityID): Promise<void> {
 /** 标记还一期；还满后后端自动把状态置为已结清 */
 export function payInstallment(id: EntityID): Promise<FinanceInstallment> {
     return action<FinanceInstallment>('finance-installments', 'pay', {id})
+}
+
+/** 挂载：把 imported 账户挂到某个 real 账户 */
+export function mountAccount(id: EntityID, parentId: number): Promise<FinanceAccount> {
+    return action<FinanceAccount>('finance-accounts', 'update', {id, ParentID: parentId})
+}
+
+/** 解绑：把 imported 账户的真实账户挂载清掉（parent_id 置 NULL，回到待整理） */
+export function unbindAccount(id: EntityID): Promise<FinanceAccount> {
+    return action<FinanceAccount>('finance-accounts', 'unbind', {id})
 }

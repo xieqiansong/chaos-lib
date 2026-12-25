@@ -124,7 +124,7 @@ func TestImportParsedRowsAccountCategoryDedup(t *testing.T) {
 		t.Fatalf("查询信用卡账户失败: %v", err)
 	}
 	if card.Name != "建设银行信用卡(7402)" || card.Bank != "建设银行" || card.Type != AccountTypeCredit ||
-		card.Last4 != "7402" || card.BillingDay != 1 || card.DueDay != 10 || card.Note != "导入账单自动创建" {
+		card.Last4 != "7402" || card.BillingDay != 1 || card.DueDay != 10 || card.Note != "导入账单自动识别，待挂载到真实账户" {
 		t.Errorf("自动创建账户字段不正确: %+v", card)
 	}
 	if tx1.CategoryID == nil || *tx1.CategoryID != impCatID(t, d, CategoryKindExpense, "餐饮美食") {

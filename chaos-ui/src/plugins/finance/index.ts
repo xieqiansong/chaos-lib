@@ -10,7 +10,7 @@ export const financePlugin: Plugin = {
             path: '/finance',
             name: 'finance',
             component: () => import('./FinanceTransactions.vue'),
-            meta: {title: '家庭财务', icon: 'Coin', group: '财务'},
+            meta: {title: '交易明细', icon: 'Coin', group: '财务'},
         },
         {
             path: '/finance/reconcile',

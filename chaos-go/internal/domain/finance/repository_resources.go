@@ -67,6 +67,16 @@ func resUpdateAccountBalanceCache(ctx context.Context, id int, balance float64) 
 	return g.Model(&Account{}).Where("id = ?", id).Update("balance", balance).Error
 }
 
+// resUnbindAccountRepo 解绑 imported 账户的真实账户挂载：显式把 parent_id 置 NULL。
+// 不能走通用 update 的 map patch（键名驼峰未转列名 + null 值被 GORM 零值忽略）。
+func resUnbindAccountRepo(ctx context.Context, id int) error {
+	g, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	return g.Model(&Account{}).Where("id = ?", id).Update("parent_id", nil).Error
+}
+
 // ── 余额观察点 ─────────────────────────────────────
 
 // resQueryObserves 查询指定账户的全部观察点，按观察日期 ASC、ID ASC（同日多点的旧点在前）。

@@ -23,6 +23,7 @@ const {
     filters,
     categoryGroups,
     accountOptions,
+    importAccountOptions,
     loadOptions,
     fetchPage,
     triggerSearch,
@@ -308,10 +309,10 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
                     <el-select
                         v-model="importBankAccountId"
                         filterable
-                        placeholder="选择该流水所属的银行卡账户"
+                        placeholder="选择该流水所属的真实银行卡账户"
                         style="width: 280px"
                     >
-                        <el-option v-for="o in accountOptions" :key="o.value" :label="o.label" :value="o.value"/>
+                        <el-option v-for="o in importAccountOptions" :key="o.value" :label="o.label" :value="o.value"/>
                     </el-select>
                 </el-form-item>
                 <el-form-item label="账单文件">

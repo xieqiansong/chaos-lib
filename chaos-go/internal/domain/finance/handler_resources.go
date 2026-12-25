@@ -58,6 +58,7 @@ func registerResourceRoutes(rg *web.RouterGroup) {
 		},
 	}, nil)
 	accountsGroup.POST("/reconcile", accountReconcileAction)
+	accountsGroup.POST("/unbind", accountUnbindAction)
 
 	// 余额观察点：真实余额快照，create 走自定义校验（日期解析 / 同日去重 / 事后重算缓存），
 	// list / update / delete 走通用 CRUD；update / delete 后同样重算缓存。
@@ -166,6 +167,30 @@ func accountReconcileAction(c *web.Context) {
 		return
 	}
 	renv.Success(c, rows)
+}
+
+type accountUnbindReq struct {
+	ID int `json:"id"`
+}
+
+// accountUnbindAction 解绑 imported 账户的真实账户挂载（parent_id 置 NULL）。
+// 专用接口：通用 update 的 map patch 无法正确写 NULL（驼峰键名 + GORM 零值忽略）。
+func accountUnbindAction(c *web.Context) {
+	var req accountUnbindReq
+	if err := envelope.Bind(c, &req); err != nil {
+		renv.Error(c, http.StatusBadRequest, "参数无效")
+		return
+	}
+	if req.ID <= 0 {
+		renv.Error(c, http.StatusBadRequest, "id 必填")
+		return
+	}
+	out, err := resUnbindAccount(c.Request.Context(), req.ID)
+	if err != nil {
+		httpx.MapError(c, err, resErrRules)
+		return
+	}
+	renv.Success(c, out)
 }
 
 // observeCreateAction 新建观察点：日期支持 YYYY-MM-DD 或 ISO8601，同账户同日不重复。

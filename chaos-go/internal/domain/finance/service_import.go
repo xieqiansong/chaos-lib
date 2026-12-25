@@ -248,7 +248,7 @@ func importParsedRows(ctx context.Context, rows []ParsedRow) (ImportResult, erro
 					accountID = nil
 				} else {
 					var err error
-					accountID, err = run.importEnsureAccount(row.PaymentMethod)
+					accountID, err = run.importEnsureAccount(row.Source, row.PaymentMethod)
 					if err != nil {
 						return err
 					}
@@ -337,8 +337,11 @@ func (r *importRunner) importFindAccountByBankType(bank, accType string) *int {
 	return nil
 }
 
-// ensureAccount 根据支付方式原文自动创建 / 匹配账户。
-func (r *importRunner) importEnsureAccount(paymentMethod string) (*int, error) {
+// importEnsureAccount 根据支付方式自动挂接 imported 账户。
+// 流程：按 Source+Name 精确匹配 → 按尾号+类型猜绑（跨平台同卡归并到同一 imported 账户）→
+// 都未命中则新建 imported 账户（Kind=imported, Source=当前平台, ParentID=nil=待整理）。
+// source 为账单来源平台（微信 / 支付宝 / QQ钱包 / ...）。
+func (r *importRunner) importEnsureAccount(source, paymentMethod string) (*int, error) {
 	if paymentMethod == "" || paymentMethod == "/" {
 		return nil, nil
 	}
@@ -346,26 +349,41 @@ func (r *importRunner) importEnsureAccount(paymentMethod string) (*int, error) {
 	if parsed == nil {
 		return nil, nil
 	}
+
+	// 1) 同平台同叫法精确匹配（Name 唯一，含原文差异）
 	if id := r.importFindAccountByName(parsed.Name); id != nil {
 		return id, nil
 	}
-	// 仅「纯银行名」支付方式（QQ 钱包导出常只有"工商银行"无尾号）按银行 + 类型匹配已有账户。
-	// 钱包类（零钱 / 零钱通 / 余额宝等）是各自独立的账本，绝不并入同银行的其它账户。
+	// 2) 按尾号 + 类型猜绑（首次导入该卡时，微信/支付宝/QQ 各自叫法不同，靠尾号归并到同一 imported 账户）
+	if parsed.Last4 != "" {
+		for i := range r.accounts {
+			if r.accounts[i].Last4 == parsed.Last4 && r.accounts[i].Type == parsed.Type {
+				id := r.accounts[i].ID
+				return &id, nil
+			}
+		}
+	}
+	// 3) 仅「纯银行名」支付方式（QQ 钱包导出常只有"工商银行"无尾号）按银行 + 类型匹配已有账户
 	if parsed.BankNameOnly && parsed.Bank != "" && parsed.Bank != "未知" {
 		if id := r.importFindAccountByBankType(parsed.Bank, parsed.Type); id != nil {
 			return id, nil
 		}
 	}
+
+	// 4) 都未命中：新建 imported 账户（待整理，等待用户挂载到真实账户）
 	acc := Account{
 		Name:        parsed.Name,
 		Bank:        parsed.Bank,
+		Kind:        AccountKindImported,
+		Source:      source,
+		ParentID:    nil,
 		Type:        parsed.Type,
 		Last4:       parsed.Last4,
 		Balance:     0,
 		CreditLimit: 0,
 		BillingDay:  1,
 		DueDay:      10,
-		Note:        "导入账单自动创建",
+		Note:        "导入账单自动识别，待挂载到真实账户",
 		Archived:    false,
 	}
 	if err := r.tx.Create(&acc).Error; err != nil {
@@ -376,27 +394,9 @@ func (r *importRunner) importEnsureAccount(paymentMethod string) (*int, error) {
 	return &id, nil
 }
 
-// importFindAccountByPaymentMethod 按支付方式查找已有账户（同尾号同类型兼容不同命名），找不到则创建。
-func (r *importRunner) importFindAccountByPaymentMethod(paymentMethod string) (*int, error) {
-	if paymentMethod == "" || paymentMethod == "/" {
-		return nil, nil
-	}
-	parsed := importParsePaymentMethod(paymentMethod)
-	if parsed == nil {
-		return nil, nil
-	}
-	if id := r.importFindAccountByName(parsed.Name); id != nil {
-		return id, nil
-	}
-	if parsed.Last4 != "" {
-		for i := range r.accounts {
-			if r.accounts[i].Last4 == parsed.Last4 && r.accounts[i].Type == parsed.Type {
-				id := r.accounts[i].ID
-				return &id, nil
-			}
-		}
-	}
-	return r.importEnsureAccount(paymentMethod)
+// importFindAccountByPaymentMethod 按支付方式查找已有 imported 账户，找不到则创建。
+func (r *importRunner) importFindAccountByPaymentMethod(source, paymentMethod string) (*int, error) {
+	return r.importEnsureAccount(source, paymentMethod)
 }
 
 // resolveTransferAccounts 解析中性交易的转出 / 转入账户。
@@ -409,13 +409,13 @@ func (r *importRunner) importResolveTransferAccounts(row ParsedRow) (*int, *int,
 		var fromID, toID *int
 		var err error
 		if fromPM != "" {
-			fromID, err = r.importFindAccountByPaymentMethod(fromPM)
+			fromID, err = r.importFindAccountByPaymentMethod(row.Source, fromPM)
 			if err != nil {
 				return nil, nil, err
 			}
 		}
 		if toPM != "" {
-			toID, err = r.importFindAccountByPaymentMethod(toPM)
+			toID, err = r.importFindAccountByPaymentMethod(row.Source, toPM)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -424,14 +424,14 @@ func (r *importRunner) importResolveTransferAccounts(row ParsedRow) (*int, *int,
 	}
 
 	if row.Source == SourceQQ {
-		qqID, err := r.importEnsureAccount("QQ钱包余额")
+		qqID, err := r.importEnsureAccount(row.Source, "QQ钱包余额")
 		if err != nil {
 			return nil, nil, err
 		}
 		switch raw {
 		case "提现":
 			if pm != "" && pm != "/" {
-				dst, err := r.importFindAccountByPaymentMethod(pm)
+				dst, err := r.importFindAccountByPaymentMethod(row.Source, pm)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -440,7 +440,7 @@ func (r *importRunner) importResolveTransferAccounts(row ParsedRow) (*int, *int,
 			return qqID, nil, nil
 		case "充值":
 			if pm != "" && pm != "/" && pm != "其他" && pm != "余额支付" {
-				src, err := r.importFindAccountByPaymentMethod(pm)
+				src, err := r.importFindAccountByPaymentMethod(row.Source, pm)
 				if err != nil {
 					return nil, nil, err
 				}
@@ -457,11 +457,11 @@ func (r *importRunner) importResolveTransferAccounts(row ParsedRow) (*int, *int,
 		if src == "" {
 			src = pm
 		}
-		fromID, err := r.importEnsureAccount(src)
+		fromID, err := r.importEnsureAccount(row.Source, src)
 		if err != nil {
 			return nil, nil, err
 		}
-		toID, err := r.importEnsureAccount("零钱通")
+		toID, err := r.importEnsureAccount(row.Source, "零钱通")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -469,33 +469,33 @@ func (r *importRunner) importResolveTransferAccounts(row ParsedRow) (*int, *int,
 	}
 	if strings.HasPrefix(raw, "零钱通转出-到") {
 		dst := strings.TrimSpace(strings.TrimPrefix(raw, "零钱通转出-到"))
-		fromID, err := r.importEnsureAccount("零钱通")
+		fromID, err := r.importEnsureAccount(row.Source, "零钱通")
 		if err != nil {
 			return nil, nil, err
 		}
-		toID, err := r.importEnsureAccount(dst)
+		toID, err := r.importEnsureAccount(row.Source, dst)
 		if err != nil {
 			return nil, nil, err
 		}
 		return fromID, toID, nil
 	}
 	if raw == "零钱提现" {
-		fromID, err := r.importEnsureAccount("零钱")
+		fromID, err := r.importEnsureAccount(row.Source, "零钱")
 		if err != nil {
 			return nil, nil, err
 		}
-		toID, err := r.importEnsureAccount(pm)
+		toID, err := r.importEnsureAccount(row.Source, pm)
 		if err != nil {
 			return nil, nil, err
 		}
 		return fromID, toID, nil
 	}
 	if raw == "零钱充值" {
-		fromID, err := r.importEnsureAccount(pm)
+		fromID, err := r.importEnsureAccount(row.Source, pm)
 		if err != nil {
 			return nil, nil, err
 		}
-		toID, err := r.importEnsureAccount("零钱")
+		toID, err := r.importEnsureAccount(row.Source, "零钱")
 		if err != nil {
 			return nil, nil, err
 		}
@@ -503,7 +503,7 @@ func (r *importRunner) importResolveTransferAccounts(row ParsedRow) (*int, *int,
 	}
 	// 其他中性交易（支付宝"不计收支"、信用卡还款等）：按支付方式绑定转出账户
 	if pm != "" && pm != "/" {
-		fromID, err := r.importEnsureAccount(pm)
+		fromID, err := r.importEnsureAccount(row.Source, pm)
 		if err != nil {
 			return nil, nil, err
 		}

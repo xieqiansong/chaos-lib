@@ -121,6 +121,17 @@ export function useFinanceTransactions() {
         })),
     )
 
+    /** 导入弹窗必选账户下拉：只列出 Kind=real 的真实账户；
+     * 银行流水是「某张真实卡的流水」，不该绑定到 imported（导入识别的原账号）上。 */
+    const importAccountOptions = computed<CategoryValue[]>(() =>
+        accounts.value
+            .filter((a) => a.Kind === 'real')
+            .map((a) => ({
+                label: a.Last4 ? `${a.Name}（${a.Last4}）` : a.Name,
+                value: a.ID,
+            })),
+    )
+
     async function loadOptions(): Promise<void> {
         try {
             const [cats, accs] = await Promise.all([listCategories(), listAccounts()])
@@ -323,6 +334,7 @@ export function useFinanceTransactions() {
         fetchPage,
         triggerSearch,
         resetFilters,
+        importAccountOptions,
         editVisible,
         editMode,
         editForm,

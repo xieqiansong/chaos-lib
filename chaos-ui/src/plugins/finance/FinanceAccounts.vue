@@ -12,6 +12,7 @@ const {
     drawerVisible,
     drawerAccount,
     drawerTitle,
+    drawerMode,
     installments,
     installmentsLoading,
     openInstallments,
@@ -22,6 +23,12 @@ const {
     submitInstallment,
     payOne,
     removeOne,
+    mountDialogVisible,
+    mountForm,
+    realAccounts,
+    openMount,
+    submitMount,
+    unbindMount,
 } = useFinanceAccounts()
 
 // 主表只展示关键列：账户 / 当前余额 / 额度 / 账单还款日 / 备注 / 归档
@@ -94,12 +101,16 @@ function balanceClass(balance: number): string {
             <template #Name="{row}">
                 <div class="acc-main">
                     <span class="acc-name">{{ row.Name }}</span>
+                    <span v-if="row.Kind === 'imported'" class="acc-kind acc-kind--imported">导入</span>
+                    <span v-else class="acc-kind acc-kind--real">真实</span>
                     <span v-if="row.Archived" class="acc-archived">已归档</span>
                 </div>
                 <div class="acc-sub">
                     {{ accountTypeLabel(row.Type) }}
                     <template v-if="row.Bank"> · {{ row.Bank }}</template>
                     <template v-if="row.Last4">（尾号 {{ row.Last4 }}）</template>
+                    <template v-if="row.Source"> · 来源 {{ row.Source }}</template>
+                    <template v-if="row.Kind === 'imported' && !row.ParentID"> · <span class="acc-pending">待挂载</span></template>
                 </div>
             </template>
 
@@ -109,10 +120,21 @@ function balanceClass(balance: number): string {
 
             <template #actions="{row}">
                 <el-button link type="primary" size="small" @click="openInstallments(row)">分期</el-button>
+                <el-button v-if="row.Kind === 'imported'" link type="warning" size="small" @click="openMount(row)">
+                    {{ row.ParentID ? '改挂载' : '挂载' }}
+                </el-button>
+                <el-button
+                    v-if="row.Kind === 'imported' && row.ParentID"
+                    link type="danger"
+                    size="small"
+                    @click="unbindMount(row)"
+                >
+                    解绑
+                </el-button>
             </template>
         </DataTable>
 
-        <!-- 分期抽屉：该账户的信用卡分期跟踪（列表 / 添加 / 还一期 / 删除） -->
+        <!-- 抽屉：分期跟踪 -->
         <el-drawer v-model="drawerVisible" :title="drawerTitle" size="740px">
             <div class="drawer-toolbar">
                 <el-button size="small" type="primary" @click="openCreateInstallment">添加分期</el-button>
@@ -159,6 +181,25 @@ function balanceClass(balance: number): string {
                 </el-table-column>
             </el-table>
         </el-drawer>
+
+        <!-- 挂载 / 解绑弹窗 -->
+        <el-dialog v-model="mountDialogVisible" title="挂载到真实账户" width="480px" append-to-body>
+            <div v-if="drawerAccount" class="inst-account">
+                导入账户：{{ drawerAccount.Name }}
+                <span v-if="drawerAccount.Source">（来源 {{ drawerAccount.Source }}）</span>
+            </div>
+            <el-form label-width="92px">
+                <el-form-item label="真实账户">
+                    <el-select v-model="mountForm.parentId" clearable placeholder="选择要挂载到的真实账户" style="width: 100%">
+                        <el-option v-for="a in realAccounts" :key="a.ID" :label="a.Name" :value="a.ID"/>
+                    </el-select>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="mountDialogVisible = false">取消</el-button>
+                <el-button type="primary" @click="submitMount">保存</el-button>
+            </template>
+        </el-dialog>
 
         <!-- 添加分期弹窗（叠加在抽屉之上，需 append-to-body） -->
         <el-dialog v-model="instDialogVisible" title="添加分期" width="560px" append-to-body>
@@ -247,6 +288,28 @@ function balanceClass(balance: number): string {
     border-radius: var(--radius-sm, 4px);
     padding: 0 6px;
     line-height: 18px;
+}
+
+.acc-kind {
+    flex-shrink: 0;
+    font-size: var(--font-sm);
+    border-radius: var(--radius-sm, 4px);
+    padding: 0 6px;
+    line-height: 18px;
+}
+
+.acc-kind--real {
+    color: var(--el-color-primary);
+    border: 1px solid var(--el-color-primary);
+}
+
+.acc-kind--imported {
+    color: var(--el-color-warning);
+    border: 1px solid var(--el-color-warning);
+}
+
+.acc-pending {
+    color: var(--el-color-warning);
 }
 
 .acc-sub {

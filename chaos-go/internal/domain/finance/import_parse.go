@@ -375,6 +375,16 @@ type importPaymentMethodInfo struct {
 	BankNameOnly bool
 }
 
+// importNormalizeBank 归一化银行名：去「中国」前缀（中国银行保留）、去空白。
+// 支付宝常输出「中国工商银行」，微信输出「工商银行」，归一成同一 key。
+func importNormalizeBank(bank string) string {
+	b := strings.TrimSpace(bank)
+	if strings.HasPrefix(b, "中国") && b != "中国银行" {
+		b = strings.TrimPrefix(b, "中国")
+	}
+	return b
+}
+
 var importBankOnlyNames = map[string]bool{
 	"工商银行": true, "中国工商银行": true, "建设银行": true, "中国建设银行": true,
 	"农业银行": true, "中国农业银行": true, "中国银行": true, "招商银行": true,

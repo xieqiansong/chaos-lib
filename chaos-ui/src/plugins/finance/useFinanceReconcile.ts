@@ -56,7 +56,10 @@ export function useFinanceReconcile() {
         let totalCredit = 0
         let unobservedCount = 0
         for (const row of rows.value) {
-            if (!row.HasObserve) unobservedCount++
+            if (!row.HasObserve) {
+                unobservedCount++
+                continue // 无观察点账户不计入合计（推算余额无基线，仅从 0 累计净流，会污染汇总）
+            }
             if (row.Type === 'debit') totalDebit += row.ComputedBalance
             else if (row.Type === 'credit') totalCredit += row.ComputedBalance
         }

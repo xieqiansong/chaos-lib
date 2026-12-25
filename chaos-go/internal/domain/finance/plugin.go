@@ -29,6 +29,9 @@ func init() {
 			if err := EnsureDefaultCategories(ctx); err != nil {
 				slog.Warn("finance: 初始化默认分类失败", "err", err)
 			}
+			if err := EnsureDefaultWalletAccounts(ctx); err != nil {
+				slog.Warn("finance: 初始化预置钱包失败", "err", err)
+			}
 			return nil
 		},
 	})

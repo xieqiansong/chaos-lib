@@ -37,9 +37,21 @@ func resAccountPriority(name string) int {
 	return len(resPrimaryAccounts)
 }
 
-// resSortAccounts 按 常用钱包置顶优先级 → Type 升序 → ID 升序 排序。
+// resAccountKindPriority 真实账户（real）置顶，导入识别账户（imported）置后。
+func resAccountKindPriority(kind string) int {
+	if kind == AccountKindReal {
+		return 0
+	}
+	return 1
+}
+
+// resSortAccounts 按 Kind（real 在前 imported 在后）→ 常用钱包置顶优先级 → Type 升序 → ID 升序 排序。
 func resSortAccounts(rows []*Account) {
 	sort.SliceStable(rows, func(i, j int) bool {
+		ki, kj := resAccountKindPriority(rows[i].Kind), resAccountKindPriority(rows[j].Kind)
+		if ki != kj {
+			return ki < kj
+		}
 		pi, pj := resAccountPriority(rows[i].Name), resAccountPriority(rows[j].Name)
 		if pi != pj {
 			return pi < pj
@@ -77,6 +89,26 @@ func resCascadeDeleteAccountInstallments(ctx context.Context, accountID int) err
 	return resSoftDeleteInstallmentsByAccount(ctx, accountID)
 }
 
+// resUnbindAccount 解绑 imported 账户的真实账户挂载（parent_id 置 NULL，回到待整理）。
+// 只有 imported 且当前已挂载的账户允许解绑；解绑后交易关联仍按账户本身保留，不影响推算余额。
+func resUnbindAccount(ctx context.Context, accountID int) (*Account, error) {
+	acc, err := resFindAccountByID(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if acc.Kind != AccountKindImported {
+		return nil, ErrInvalidParam
+	}
+	if acc.ParentID == nil {
+		return acc, nil // 本就未挂载，幂等返回
+	}
+	if err := resUnbindAccountRepo(ctx, accountID); err != nil {
+		return nil, err
+	}
+	acc.ParentID = nil
+	return acc, nil
+}
+
 // ── 余额观算点模型：净流统计与推算 ───────────────────────
 
 // resFlowStats 一段区间内与账户相关交易的聚合（仅统计 IsEffective 生效交易）。
@@ -94,14 +126,36 @@ type resFlowStats struct {
 
 func (s resFlowStats) Net() float64 { return s.Income - s.Expense + s.TransferIn - s.TransferOut }
 
+// resAccountSourceSet 收集账户主体交易（account_id=本账户）的所有非空 source 集合。
+// 用于判断 transfer_to 腿是否与本账户"同体系"——跨体系的转入腿不参与本账户对账。
+func resAccountSourceSet(accountID int, all []*Transaction) map[string]bool {
+	set := make(map[string]bool)
+	for _, t := range all {
+		if !t.IsEffective || t.AccountID == nil || *t.AccountID != accountID {
+			continue
+		}
+		if t.Source != "" {
+			set[t.Source] = true
+		}
+	}
+	return set
+}
+
 func resFlowStatsForAccount(accountID int, all []*Transaction, after, upto *time.Time) resFlowStats {
 	var s resFlowStats
+	// 归集口径（2026-12-25）：transfer_to 腿只认与账户主体同体系（source 匹配）的行，
+	// 避免微信账单的提现腿跑到工行账户净流里。from 行（本账户自己账单）无论 source 都归集。
+	srcSet := resAccountSourceSet(accountID, all)
 	for _, t := range all {
 		if !t.IsEffective {
 			continue
 		}
 		from := t.AccountID != nil && *t.AccountID == accountID
 		to := t.TransferToAccountID != nil && *t.TransferToAccountID == accountID
+		// to 行：账户主体有 source 时要求同体系（隔离跨账单腿）；主体无 source（手工补记）时不限制
+		if to && !from && len(srcSet) > 0 && !srcSet[t.Source] {
+			to = false
+		}
 		if !from && !to {
 			continue
 		}
@@ -142,14 +196,19 @@ func resFlowStatsForAccount(accountID int, all []*Transaction, after, upto *time
 }
 
 // resCountRelatedIneffective 统计区间内与账户相关但不生效的交易数（只展示用）。
+// 口径与 resFlowStatsForAccount 对齐：to 行只认同体系。
 func resCountRelatedIneffective(accountID int, all []*Transaction, after, upto *time.Time) int {
 	n := 0
+	srcSet := resAccountSourceSet(accountID, all)
 	for _, t := range all {
 		if t.IsEffective {
 			continue
 		}
 		from := t.AccountID != nil && *t.AccountID == accountID
 		to := t.TransferToAccountID != nil && *t.TransferToAccountID == accountID
+		if to && !from && len(srcSet) > 0 && !srcSet[t.Source] {
+			to = false
+		}
 		if !from && !to {
 			continue
 		}
@@ -179,6 +238,8 @@ func resComputedBalance(accountID int, all []*Transaction, observes []*BalanceOb
 }
 
 // resReconcileAccounts 账户余额核对聚合：每账户 → 最新观察点 + 点后净流 + 推算余额 + 最近区间差异。
+// 仅展示 Kind=real（真实账户）；imported（导入识别的原账号）不参与余额核对——
+// 余额观察点挂在 real 上，imported 是 real 的通道叫法，不需要单独核对。
 func resReconcileAccounts(ctx context.Context) ([]*ReconcileRow, error) {
 	accounts, err := resListAccounts(ctx, "")
 	if err != nil {
@@ -195,6 +256,9 @@ func resReconcileAccounts(ctx context.Context) ([]*ReconcileRow, error) {
 	now := time.Now()
 	out := make([]*ReconcileRow, 0, len(accounts))
 	for _, acc := range accounts {
+		if acc.Kind != AccountKindReal {
+			continue
+		}
 		out = append(out, resReconcileOne(acc, txs, observes[acc.ID], now))
 	}
 	return out, nil
@@ -386,15 +450,20 @@ func resObserveAnalysis(ctx context.Context, accountID int) (*ObserveAnalysis, e
 }
 
 // resEarliestRelatedDay 找出不晚于 upto（日历日，含当日）的最早相关生效交易日。
+// 口径与 resFlowStatsForAccount 对齐：to 行只认同体系。
 func resEarliestRelatedDay(accountID int, all []*Transaction, upto time.Time) (time.Time, bool) {
 	var earliest time.Time
 	found := false
+	srcSet := resAccountSourceSet(accountID, all)
 	for _, t := range all {
 		if !t.IsEffective {
 			continue
 		}
 		from := t.AccountID != nil && *t.AccountID == accountID
 		to := t.TransferToAccountID != nil && *t.TransferToAccountID == accountID
+		if to && !from && len(srcSet) > 0 && !srcSet[t.Source] {
+			to = false
+		}
 		if !from && !to {
 			continue
 		}

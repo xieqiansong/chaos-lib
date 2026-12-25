@@ -6,9 +6,12 @@ import {resolveErrorMessage} from '@/api/error'
 import {showError, showWarning} from '@/utils/message'
 import {
     createInstallment,
+    listAccounts,
     listInstallments,
+    mountAccount,
     payInstallment,
     removeInstallment,
+    unbindAccount,
     type FinanceAccount,
     type FinanceInstallment,
     type InstallmentInput,
@@ -49,13 +52,21 @@ function emptyInstallmentForm(): InstallmentFormState {
 }
 
 export function useFinanceAccounts() {
+    // ── 抽屉模式：installments=分期跟踪，aliases=平台叫法 ────────────────
+    const drawerMode = ref<'installments' | 'aliases'>('installments')
+
     // ── 分期抽屉 ────────────────────────────────────────
     const drawerVisible = ref(false)
     const drawerAccount = ref<FinanceAccount | null>(null)
     const installments = ref<FinanceInstallment[]>([])
     const installmentsLoading = ref(false)
 
-    const drawerTitle = computed(() => (drawerAccount.value ? `分期 · ${drawerAccount.value.Name}` : '分期'))
+    const drawerTitle = computed(() => {
+        if (!drawerAccount.value) return ''
+        return drawerMode.value === 'aliases'
+            ? `平台叫法 · ${drawerAccount.value.Name}`
+            : `分期 · ${drawerAccount.value.Name}`
+    })
 
     async function loadInstallments(accountId: number): Promise<void> {
         installmentsLoading.value = true
@@ -69,6 +80,7 @@ export function useFinanceAccounts() {
     }
 
     function openInstallments(row: FinanceAccount): void {
+        drawerMode.value = 'installments'
         drawerAccount.value = row
         installments.value = []
         drawerVisible.value = true
@@ -162,10 +174,61 @@ export function useFinanceAccounts() {
         })
     }
 
+    // ── 挂载 / 解绑：imported 账户挂到 real 账户 ────────────────────────
+    const mountDialogVisible = ref(false)
+    const mountForm = reactive({parentId: null as number | null})
+    const realAccounts = ref<FinanceAccount[]>([])
+
+    async function openMount(row: FinanceAccount): Promise<void> {
+        drawerAccount.value = row
+        mountForm.parentId = row.ParentID ?? null
+        mountDialogVisible.value = true
+        try {
+            // 候选真实账户：Kind=real（手动建的真实账户），排除自己
+            const all = await listAccounts()
+            realAccounts.value = all.filter((a) => a.Kind === 'real' && a.ID !== row.ID)
+        } catch (e: unknown) {
+            showError(resolveErrorMessage(e, '加载真实账户列表失败'))
+        }
+    }
+
+    const {run: runMountSave} = useCrudAction()
+
+    async function submitMount(): Promise<void> {
+        const account = drawerAccount.value
+        if (!account) return
+        if (!mountForm.parentId) {
+            showWarning('请选择要挂载到的真实账户（解绑请用「解绑」按钮）')
+            return
+        }
+        await runMountSave(() => mountAccount(account.ID, mountForm.parentId!), {
+            success: '已挂载到真实账户',
+            error: '保存失败',
+            onDone: () => {
+                mountDialogVisible.value = false
+            },
+        })
+    }
+
+    // 解绑专用按钮：parent_id 置 NULL，回到待整理（不走通用 update 的留空路径）
+    const {run: runUnbind} = useCrudAction()
+
+    async function unbindMount(row: FinanceAccount): Promise<void> {
+        await runUnbind(() => unbindAccount(row.ID), {
+            confirm: `确认将「${row.Name}」解绑并回到待整理？解绑后该导入账户不再归属任何真实账户。`,
+            confirmTitle: '解绑账户',
+            confirmButtonText: '确认解绑',
+            type: 'warning',
+            success: '已解绑（回到待整理）',
+            error: '解绑失败',
+        })
+    }
+
     return {
         drawerVisible,
         drawerAccount,
         drawerTitle,
+        drawerMode,
         installments,
         installmentsLoading,
         openInstallments,
@@ -176,5 +239,11 @@ export function useFinanceAccounts() {
         submitInstallment,
         payOne,
         removeOne,
+        mountDialogVisible,
+        mountForm,
+        realAccounts,
+        openMount,
+        submitMount,
+        unbindMount,
     }
 }

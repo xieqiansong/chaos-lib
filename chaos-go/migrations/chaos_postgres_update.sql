@@ -199,3 +199,14 @@ CREATE INDEX IF NOT EXISTS idx_finance_balance_observes_observed_at ON finance_b
 -- trade_no 仍保留给钱包类真实单号；dedup_key 仅用于银行流水去重，索引与 trade_no 解耦避免冲突。
 ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS dedup_key varchar(100) DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_finance_transactions_dedup_key ON finance_transactions(dedup_key);
+
+-- 2026-12-25 账户体系重构：真实账户（手动管理）与导入自动识别的原账号解耦。
+-- finance_accounts 加 kind：real=真实账户（手动建，余额观察点挂这里），imported=导入自动识别（挂载到 real）。
+ALTER TABLE finance_accounts ADD COLUMN IF NOT EXISTS kind varchar(20) NOT NULL DEFAULT 'real';
+CREATE INDEX IF NOT EXISTS idx_finance_accounts_kind ON finance_accounts(kind);
+-- source：仅 imported 有值，标明识别来源平台（微信/支付宝/...）
+ALTER TABLE finance_accounts ADD COLUMN IF NOT EXISTS source varchar(20) DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_finance_accounts_source ON finance_accounts(source);
+-- parent_id：imported 挂载到的 real 账户 ID；空=待整理，等待用户手动挂载
+ALTER TABLE finance_accounts ADD COLUMN IF NOT EXISTS parent_id bigint;
+CREATE INDEX IF NOT EXISTS idx_finance_accounts_parent_id ON finance_accounts(parent_id);
