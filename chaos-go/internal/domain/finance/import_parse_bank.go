@@ -62,14 +62,14 @@ func bankParseDateSmart(s string) *time.Time {
 	return importParseDateTime(s)
 }
 
-// bankDedupKey 生成去重键：银行流水无交易单号，用 日期时间|金额|对方|摘要 哈希（FNV-1a 32bit）。
-// 日期粒度精确到秒（"20060102150405"），避免同一天多笔同金额同摘要的小额消费被误判重复。
-// 长度控制在 100 以内。
-func bankDedupKey(date string, amount float64, counterpart, summary string) string {
+// bankDedupKey 生成去重键：银行流水无交易单号，用 日期时间|金额|余额|对方|摘要 哈希（FNV-1a 32bit）。
+// 日期粒度精确到秒（"20060102150405"），同日同金额同摘要但余额不同的多笔交易（如建行同日多笔 5000 消费）也能区分。
+// balance 为交易后余额（银行文件「余额」列），无余额列时传 0。
+func bankDedupKey(date string, amount float64, balance float64, counterpart, summary string) string {
 	date = strings.TrimSpace(date)
 	counterpart = strings.TrimSpace(counterpart)
 	summary = strings.TrimSpace(summary)
-	raw := fmt.Sprintf("%s|%.2f|%s|%s", date, amount, counterpart, summary)
+	raw := fmt.Sprintf("%s|%.2f|%.2f|%s|%s", date, amount, balance, counterpart, summary)
 	var h uint32 = 2166136261
 	for _, b := range []byte(raw) {
 		h ^= uint32(b)
@@ -84,6 +84,7 @@ func parseICBCRows(headers []string, grid [][]string) []ParsedRow {
 	colDate := bankFindCol(headers, "交易日期", "交易时间")
 	colSummary := bankFindCol(headers, "摘要")
 	colAmount := bankFindCol(headers, "收入/支出金额", "金额")
+	colBalance := bankFindCol(headers, "余额", "账户余额")
 	colCounterpart := bankFindCol(headers, "对方户名", "对方名称")
 	colCounterAccount := bankFindCol(headers, "对方账号")
 	colChannel := bankFindCol(headers, "渠道")
@@ -104,6 +105,7 @@ func parseICBCRows(headers []string, grid [][]string) []ParsedRow {
 		if amount > 0 {
 			direction = DirectionIncome
 		}
+		balance := bankParseSignedAmount(bankCell(headers, row, colBalance))
 		counterpart := bankCell(headers, row, colCounterpart)
 		if counterpart == "（空）" || counterpart == "(空)" {
 			counterpart = ""
@@ -127,7 +129,7 @@ func parseICBCRows(headers []string, grid [][]string) []ParsedRow {
 			Amount:      amount,
 			Direction:   direction,
 			Note:        counterAccount,
-			TradeNo:     bankDedupKey(dateKey, amount, counterpart, summary),
+			TradeNo:     bankDedupKey(dateKey, amount, balance, counterpart, summary),
 			IsEffective: true,
 		})
 	}
@@ -140,6 +142,7 @@ func parseCCBRows(headers []string, grid [][]string) []ParsedRow {
 	colDate := bankFindCol(headers, "交易日期")
 	colSummary := bankFindCol(headers, "摘要")
 	colAmount := bankFindCol(headers, "交易金额", "金额")
+	colBalance := bankFindCol(headers, "账户余额", "余额")
 	colMemo := bankFindCol(headers, "交易地点/附言", "附言")
 	colCounterpart := bankFindCol(headers, "对方账号与户名", "对方户名")
 
@@ -159,6 +162,7 @@ func parseCCBRows(headers []string, grid [][]string) []ParsedRow {
 		if amount > 0 {
 			direction = DirectionIncome
 		}
+		balance := bankParseSignedAmount(bankCell(headers, row, colBalance))
 		summary := bankCell(headers, row, colSummary)
 		memo := bankCell(headers, row, colMemo)
 		counterRaw := bankCell(headers, row, colCounterpart)
@@ -190,7 +194,7 @@ func parseCCBRows(headers []string, grid [][]string) []ParsedRow {
 			Amount:      amount,
 			Direction:   direction,
 			Note:        counterAccount,
-			TradeNo:     bankDedupKey(dateKey, amount, counterpart, summary),
+			TradeNo:     bankDedupKey(dateKey, amount, balance, counterpart, summary),
 			IsEffective: true,
 		})
 	}
@@ -203,6 +207,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 	colDate := bankFindCol(headers, "交易日期")
 	colDirection := bankFindCol(headers, "收支类型", "收/支")
 	colAmount := bankFindCol(headers, "交易金额", "金额")
+	colBalance := bankFindCol(headers, "账户余额", "余额")
 	colCounterpart := bankFindCol(headers, "对手方户名", "对方户名")
 	colCounterAccount := bankFindCol(headers, "对手方账号", "对方账号")
 
@@ -231,6 +236,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 				direction = DirectionExpense
 			}
 		}
+		balance := bankParseSignedAmount(bankCell(headers, row, colBalance))
 		counterpart := bankCell(headers, row, colCounterpart)
 		counterAccount := bankCell(headers, row, colCounterAccount)
 		dateKey := t.Format("20060102150405")
@@ -244,7 +250,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 			Amount:      amount,
 			Direction:   direction,
 			Note:        counterAccount,
-			TradeNo:     bankDedupKey(dateKey, amount, counterpart, dirText),
+			TradeNo:     bankDedupKey(dateKey, amount, balance, counterpart, dirText),
 			IsEffective: true,
 		})
 	}
