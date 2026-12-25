@@ -1,13 +1,14 @@
 <script setup lang="ts">
-// 家庭财务 · 余额核对页：逐账户展示期间变动，填入当前真实余额即可实时倒推期初余额；
-// 零钱通账户额外支持录入累计收益（微信账单不含该项）。
+// 家庭财务 · 余额核对页（观察点模型）：
+// 「观察点」= 某日日末的账户真实余额快照；推算余额 = 最新观察点 + 点后净流（导入即自动推进），
+// 相邻观察点之间的差异即对账缺口（漏导账单 / 退款未覆盖等）。
 // 数据与动作集中在 useFinanceReconcile，本文件只负责布局与展示。
 import {onMounted} from 'vue'
 import ErrorState from '@/components/ErrorState.vue'
 import CompactEmpty from '@/components/CompactEmpty.vue'
 import {useFinanceReconcile} from './useFinanceReconcile'
 import {accountTypeLabel, formatYuan, moneyTone} from './format'
-import type {ReconcileRowModel} from './useFinanceReconcile'
+import type {ObservePoint, ReconcileRow} from './api'
 
 const {
     rows,
@@ -15,30 +16,35 @@ const {
     error,
     errorMessage,
     load,
-    onBalanceChange,
-    onBalanceBlur,
-    onYieldChange,
-    onYieldBlur,
-    saveRow,
-    saving,
     summary,
-    dirtyCount,
+    observeVisible,
+    observeTarget,
+    observeForm,
+    observeSaving,
+    openObserve,
+    submitObserve,
+    historyVisible,
+    historyTarget,
+    analysis,
+    historyLoading,
+    openHistory,
+    deletePoint,
 } = useFinanceReconcile()
 
 onMounted(() => {
     void load()
 })
 
-function isLqt(row: ReconcileRowModel): boolean {
+function isLqt(row: ReconcileRow): boolean {
     return row.Name.includes('零钱通')
 }
 
-function accountSub(row: ReconcileRowModel): string {
+function accountSub(row: ReconcileRow): string {
     const parts = [row.Bank, row.Last4 ? `尾号${row.Last4}` : ''].filter(Boolean)
     return parts.length ? parts.join(' · ') : '—'
 }
 
-function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 'success' {
+function typeTagType(row: ReconcileRow): 'primary' | 'danger' | 'info' | 'success' {
     switch (row.Type) {
         case 'credit':
             return 'danger'
@@ -50,6 +56,29 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
             return 'primary'
     }
 }
+
+/** 点后期间描述：无观察点 = 全部历史（零基线） */
+function sincePeriod(row: ReconcileRow): string {
+    if (!row.SinceFirstTxDate) return '—'
+    return `${row.SinceFirstTxDate} ~ ${row.SinceLastTxDate}`
+}
+
+/** 差异着色：≈0 对平（灰），正向（多出）绿，负向（缺口）红 */
+function diffClass(diff: number | null): string {
+    if (diff === null || Math.abs(diff) < 0.005) return 'diff--ok'
+    return diff > 0 ? 'diff--surplus' : 'diff--gap'
+}
+
+function diffText(diff: number | null): string {
+    if (diff === null) return '—'
+    if (Math.abs(diff) < 0.005) return '对平'
+    return formatYuan(diff, true)
+}
+
+function pointDateText(p: ObservePoint): string {
+    // 基线显示原始日期即可（后端给 YYYY-MM-DD）
+    return p.ObservedAt.slice(0, 10)
+}
 </script>
 
 <template>
@@ -57,7 +86,7 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
         <div class="section-toolbar">
             <span class="section-title">余额核对</span>
             <span class="section-subtitle">
-                填入各账户当前真实余额并保存，系统按期间净变动倒推期初余额；信用卡余额为负数（欠款）
+                观察点 = 某日日末的真实余额；推算余额 = 最新观察点 + 点后净流，导入账单自动推进；相邻观察点差异即对账缺口
             </span>
             <div class="section-actions">
                 <el-button size="small" :loading="loading" @click="load">刷新</el-button>
@@ -66,7 +95,7 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
 
         <div v-if="rows.length" class="stat-cards">
             <div class="stat-card">
-                <div class="stat-label">借记卡余额合计</div>
+                <div class="stat-label">借记卡推算余额</div>
                 <div class="stat-value stat-value--in">{{ formatYuan(summary.totalDebit) }}</div>
             </div>
             <div class="stat-card">
@@ -79,9 +108,10 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
                     {{ formatYuan(summary.netWorth) }}
                 </div>
             </div>
-            <div v-if="dirtyCount > 0" class="stat-card stat-card--hint">
-                <div class="stat-label">未保存修改</div>
-                <div class="stat-value">{{ dirtyCount }} 个账户</div>
+            <div v-if="summary.unobservedCount > 0" class="stat-card stat-card--hint">
+                <div class="stat-label">无观察点账户</div>
+                <div class="stat-value">{{ summary.unobservedCount }} 个</div>
+                <div class="stat-hint">余额从 0 基线推算，建议尽快录入首个观察点</div>
             </div>
         </div>
 
@@ -97,7 +127,7 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
                     <CompactEmpty description="暂无账户（导入账单后自动创建）"/>
                 </template>
 
-                <el-table-column label="账户" min-width="200">
+                <el-table-column label="账户" min-width="190">
                     <template #default="{row}">
                         <div class="acc">
                             <div class="acc-name">
@@ -111,96 +141,171 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
                     </template>
                 </el-table-column>
 
-                <el-table-column label="交易笔数" width="92" align="center">
+                <el-table-column label="最新观察点" width="128">
                     <template #default="{row}">
-                        <div>{{ row.TxCount }}</div>
-                        <div v-if="row.IneffectiveCount > 0" class="cell-sub">不生效 {{ row.IneffectiveCount }}</div>
+                        <template v-if="row.HasObserve">
+                            <div class="num">{{ row.LatestObserveDate }}</div>
+                            <div class="cell-sub">{{ formatYuan(row.LatestObserveBalance) }}</div>
+                        </template>
+                        <el-tag v-else type="warning" size="small" effect="plain">未设观察点</el-tag>
                     </template>
                 </el-table-column>
 
-                <el-table-column label="期间支出" width="108" align="right">
+                <el-table-column label="点后净流" width="180" align="right">
                     <template #default="{row}">
-                        <span class="num num--out">{{ formatYuan(row.TotalExpense) }}</span>
+                        <div class="num num--in" v-if="row.SinceIncome > 0">收 {{ formatYuan(row.SinceIncome) }}</div>
+                        <div class="num num--out" v-if="row.SinceExpense > 0">支 {{ formatYuan(row.SinceExpense) }}</div>
+                        <div class="cell-sub" v-if="row.SinceTransferIn > 0 || row.SinceTransferOut > 0">
+                            划入 {{ formatYuan(row.SinceTransferIn) }} / 划出 {{ formatYuan(row.SinceTransferOut) }}
+                        </div>
+                        <span
+                            class="num num--strong"
+                            :class="moneyTone(row.SinceNetChange) >= 0 ? 'num--in' : 'num--out'"
+                        >{{ formatYuan(row.SinceNetChange, true) }}</span>
                     </template>
                 </el-table-column>
 
-                <el-table-column label="期间收入" width="108" align="right">
+                <el-table-column label="点后期间" width="150">
                     <template #default="{row}">
-                        <div class="num num--in">{{ formatYuan(row.TotalIncome) }}</div>
-                        <div v-if="row.LqtYield > 0" class="cell-sub">含收益 {{ formatYuan(row.LqtYield) }}</div>
+                        <div>{{ sincePeriod(row) }}</div>
+                        <div class="cell-sub">{{ row.SinceTxCount }} 笔<template v-if="row.SinceIneffective > 0">（不生效 {{ row.SinceIneffective }}）</template></div>
                     </template>
                 </el-table-column>
 
-                <el-table-column label="内部转入 / 转出" width="132" align="right">
+                <el-table-column label="推算余额" width="130" align="right">
                     <template #default="{row}">
-                        <div class="num num--in">入 {{ formatYuan(row.TransferIn) }}</div>
-                        <div class="num num--out">出 {{ formatYuan(row.TransferOut) }}</div>
-                    </template>
-                </el-table-column>
-
-                <el-table-column label="净变动" width="110" align="right">
-                    <template #default="{row}">
-                        <span class="num num--strong" :class="moneyTone(row.NetChange) >= 0 ? 'num--in' : 'num--out'">
-                            {{ formatYuan(row.NetChange, true) }}
+                        <span class="num num--strong" :class="moneyTone(row.ComputedBalance) >= 0 ? 'num--in' : 'num--out'">
+                            {{ formatYuan(row.ComputedBalance) }}
                         </span>
                     </template>
                 </el-table-column>
 
-                <el-table-column label="期初余额(倒推)" width="124" align="right">
+                <el-table-column label="最近对账差异" width="116" align="right">
                     <template #default="{row}">
-                        <span class="num num--muted">{{ formatYuan(row.EstimatedInitial) }}</span>
+                        <span class="num" :class="diffClass(row.LastDiff)">{{ diffText(row.LastDiff) }}</span>
                     </template>
                 </el-table-column>
 
-                <el-table-column label="当前余额" width="150" align="center">
+                <el-table-column label="操作" width="152" align="center" fixed="right">
                     <template #default="{row}">
-                        <!-- 不设 `:precision`：初始值 0.00 时组件会在每敲一键后强制格式化重写，
-                             光标被重置导致无法正常输入（如键入 66.66 变 0.67）；
-                             两位小数在失焦时由 onBalanceChange 里的 moneyRound 归一。 -->
-                        <el-input-number
-                            v-model="row.CurrentBalance"
-                            :controls="false"
-                            size="small"
-                            class="cell-input"
-                            @change="onBalanceChange(row)"
-                            @blur="onBalanceBlur(row)"
-                        />
-                    </template>
-                </el-table-column>
-
-                <el-table-column label="零钱通累计收益" width="150" align="center">
-                    <template #default="{row}">
-                        <!-- 同上：不带 precision，失焦时由 moneyRound 归一为两位小数。 -->
-                        <el-input-number
-                            v-if="isLqt(row)"
-                            v-model="row.LqtYield"
-                            :min="0"
-                            :controls="false"
-                            size="small"
-                            class="cell-input"
-                            @change="onYieldChange(row)"
-                            @blur="onYieldBlur(row)"
-                        />
-                        <span v-else class="num--muted">—</span>
-                    </template>
-                </el-table-column>
-
-                <el-table-column label="操作" width="88" align="center" fixed="right">
-                    <template #default="{row}">
-                        <el-button
-                            size="small"
-                            type="primary"
-                            text
-                            :disabled="!row.Dirty"
-                            :loading="saving"
-                            @click="saveRow(row)"
-                        >
-                            保存
-                        </el-button>
+                        <el-button link type="primary" size="small" @click="openObserve(row)">记观察点</el-button>
+                        <el-button link type="primary" size="small" @click="openHistory(row)">历史</el-button>
                     </template>
                 </el-table-column>
             </el-table>
         </div>
+
+        <!-- 记观察点弹窗：某日日末的真实余额 -->
+        <el-dialog v-model="observeVisible" title="记录观察点" width="460px">
+            <template v-if="observeTarget">
+                <div class="obs-account">
+                    {{ observeTarget.Name }}
+                    <span class="obs-account-sub">
+                        （当前推算 {{ formatYuan(observeTarget.ComputedBalance) }}，照实填写即可）
+                    </span>
+                </div>
+                <el-form label-width="96px">
+                    <el-form-item label="观察日期" required>
+                        <el-date-picker
+                            v-model="observeForm.ObservedAt"
+                            type="date"
+                            value-format="YYYY-MM-DD"
+                            placeholder="当日的日末余额"
+                            style="width: 100%"
+                        />
+                    </el-form-item>
+                    <el-form-item label="日末余额" required>
+                        <!-- 不设 precision：避免逐键重格式化打断输入，提交时 moneyRound 归一 -->
+                        <el-input-number
+                            v-model="observeForm.Balance"
+                            :controls="false"
+                            placeholder="该日结束时 App 里显示的余额"
+                            style="width: 100%"
+                        />
+                    </el-form-item>
+                        <el-form-item v-if="observeTarget && isLqt(observeTarget)" label="累计收益">
+                        <el-input-number
+                            v-model="observeForm.LqtYield"
+                            :min="0"
+                            :controls="false"
+                            placeholder="可选，仅记录展示"
+                            style="width: 100%"
+                        />
+                    </el-form-item>
+                    <el-form-item label="备注">
+                        <el-input v-model="observeForm.Note" placeholder="可选，如 月末盘点"/>
+                    </el-form-item>
+                </el-form>
+            </template>
+            <template #footer>
+                <el-button @click="observeVisible = false">取消</el-button>
+                <el-button type="primary" :loading="observeSaving" @click="submitObserve">保存</el-button>
+            </template>
+        </el-dialog>
+
+        <!-- 观察点历史抽屉：逐区间净流 / 期望 / 差异 -->
+        <el-drawer v-model="historyVisible" :title="historyTarget ? `观察点 · ${historyTarget.Name}` : '观察点'" size="780px">
+            <div v-loading="historyLoading" class="history-body">
+                <template v-if="analysis">
+                    <el-table :data="analysis.Points" size="small">
+                        <template #empty>
+                            <CompactEmpty description="尚无观察点"/>
+                        </template>
+                        <el-table-column label="日期" width="104">
+                            <template #default="{row}">
+                                <span :class="row.ID === 0 ? 'point-baseline' : ''">{{ pointDateText(row) }}</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="日末余额" width="110" align="right">
+                            <template #default="{row}">{{ formatYuan(row.Balance) }}</template>
+                        </el-table-column>
+                        <el-table-column label="区间净流" width="106" align="right">
+                            <template #default="{row}">
+                                <span v-if="row.NetFlow !== null" class="num" :class="moneyTone(row.NetFlow) >= 0 ? 'num--in' : 'num--out'">
+                                    {{ formatYuan(row.NetFlow, true) }}
+                                </span>
+                                <span v-else class="num--muted">—</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="期望余额" width="110" align="right">
+                            <template #default="{row}">
+                                <span v-if="row.Expected !== null" class="num num--muted">{{ formatYuan(row.Expected) }}</span>
+                                <span v-else class="num--muted">—</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="差异" width="100" align="right">
+                            <template #default="{row}">
+                                <span class="num" :class="diffClass(row.Diff)">{{ diffText(row.Diff) }}</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="笔数" width="60" align="center">
+                            <template #default="{row}">{{ row.TxCount || '—' }}</template>
+                        </el-table-column>
+                        <el-table-column label="备注" min-width="110" show-overflow-tooltip>
+                            <template #default="{row}">
+                                <span :class="row.Note ? '' : 'num--muted'">{{ row.Note || (row.ID === 0 ? '零基线' : '—') }}</span>
+                            </template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="72" fixed="right">
+                            <template #default="{row}">
+                                <el-button v-if="row.ID !== 0" link type="danger" size="small" @click="deletePoint(row.ID)">
+                                    删除
+                                </el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <div class="history-trailing">
+                        <span>最新观察点后净流：</span>
+                        <span class="num" :class="moneyTone(analysis.SinceNetChange) >= 0 ? 'num--in' : 'num--out'">
+                            {{ formatYuan(analysis.SinceNetChange, true) }}
+                        </span>
+                        <span>（{{ analysis.SinceTxCount }} 笔）</span>
+                        <span class="history-balance">推算余额 {{ formatYuan(analysis.ComputedBalance) }}</span>
+                    </div>
+                </template>
+                <CompactEmpty v-else-if="!historyLoading" description="加载中…"/>
+            </div>
+        </el-drawer>
     </div>
 </template>
 
@@ -243,6 +348,12 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
 
 .stat-value--out {
     color: var(--el-color-danger);
+}
+
+.stat-hint {
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+    margin-top: var(--space-05);
 }
 
 .reconcile-card {
@@ -314,7 +425,52 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
     margin-top: 2px;
 }
 
-.cell-input {
-    width: 120px;
+.diff--ok {
+    color: var(--el-text-color-secondary);
+}
+
+.diff--surplus {
+    color: var(--el-color-success);
+    font-weight: 600;
+}
+
+.diff--gap {
+    color: var(--el-color-danger);
+    font-weight: 600;
+}
+
+.obs-account {
+    font-weight: 500;
+    margin-bottom: var(--space-md);
+}
+
+.obs-account-sub {
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+    font-weight: 400;
+}
+
+.history-body {
+    min-height: 120px;
+}
+
+.history-trailing {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-05);
+    padding: var(--space-md) 0 0;
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+}
+
+.history-balance {
+    margin-left: auto;
+    font-size: var(--font-md);
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+}
+
+.point-baseline {
+    color: var(--el-text-color-placeholder);
 }
 </style>

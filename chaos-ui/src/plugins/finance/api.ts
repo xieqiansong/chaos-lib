@@ -78,27 +78,65 @@ export interface FinanceInstallment {
     IsDeleted: boolean
 }
 
-/** 账户余额核对行（finance-accounts/reconcile 返回） */
+/** 账户余额核对行（finance-accounts/reconcile 返回，观察点模型）：
+ *  最新观察点 + 点后净流 → 推算余额；LastDiff 为最近一个观察点与其前点（或零基线）的对账差异 */
 export interface ReconcileRow {
     ID: EntityID
     Name: string
     Bank: string
     Type: string
     Last4: string
+    ObserveCount: number
+    HasObserve: boolean
+    LatestObserveDate: string
+    LatestObserveBalance: number
+    DaysSinceObserve: number
+    SinceTxCount: number
+    SinceIneffective: number
+    SinceExpense: number
+    SinceIncome: number
+    SinceTransferIn: number
+    SinceTransferOut: number
+    SinceNetChange: number
+    SinceFirstTxDate: string
+    SinceLastTxDate: string
+    ComputedBalance: number
+    LastDiff: number | null
+}
+
+/** 余额观察点（finance_balance_observes）：某日日末的账户真实余额快照 */
+export interface FinanceBalanceObserve {
+    ID: EntityID
+    AccountID: number
+    ObservedAt: string
+    Balance: number
+    LqtYield: number | null
+    Source: string
+    Note: string
+}
+
+/** 观察点序列分析行（finance-observes/analysis）：含与前点之间的区间净流 / 期望 / 差异；
+ *  ID 为 0 时表示隐式零基线（从 0 开始记账，不可删改） */
+export interface ObservePoint {
+    ID: EntityID
+    ObservedAt: string
+    Balance: number
+    LqtYield: number | null
+    Source: string
+    Note: string
     TxCount: number
-    IneffectiveCount: number
-    TotalExpense: number
-    TotalIncome: number
-    TransferIn: number
-    TransferOut: number
-    BaseNetChange: number
-    LqtYield: number
-    NetChange: number
-    FirstTxDate: string
-    LastTxDate: string
-    CurrentBalance: number
-    StoredBalance: number
-    EstimatedInitial: number
+    NetFlow: number | null
+    Expected: number | null
+    Diff: number | null
+}
+
+export interface ObserveAnalysis {
+    AccountID: number
+    AccountName: string
+    Points: ObservePoint[]
+    SinceNetChange: number
+    SinceTxCount: number
+    ComputedBalance: number
 }
 
 /** 明细列表筛选条件（仅传已选中的项） */
@@ -160,14 +198,12 @@ export interface AccountPage {
     total: number
 }
 
-/** 新增 / 编辑账户的提交负载（与后端 Account 模型字段一一对应） */
+/** 新增 / 编辑账户的提交负载；Balance/LqtYield 是后端管理的推算缓存，不接受写入 */
 export interface AccountInput {
     Name: string
     Bank: string
     Type: string
     Last4: string
-    Balance: number
-    LqtYield: number
     CreditLimit: number
     BillingDay: number
     DueDay: number
@@ -242,14 +278,32 @@ export async function listAccounts(): Promise<FinanceAccount[]> {
     return res?.list ?? []
 }
 
-/** 账户余额核对列表（每账户的期间变动 + 倒推期初） */
+/** 账户余额核对列表（最新观察点 + 点后净流 + 推算余额 + 最近区间差异） */
 export function listReconcile(): Promise<ReconcileRow[]> {
     return action<ReconcileRow[]>('finance-accounts', 'reconcile')
 }
 
-/** 保存账户当前真实余额（零钱通账户同时保存累计收益） */
-export function saveAccountBalance(id: EntityID, balance: number, lqtYield: number): Promise<FinanceAccount> {
-    return action<FinanceAccount>('finance-accounts', 'balance', {id, balance, lqtYield})
+// ── 余额观察点（真实余额快照，对账锚点）──────────────────
+
+/** 记录观察点：某日日末的真实余额；后端创建后自动重算账户推算余额 */
+export function createObserve(data: {
+    accountId: number
+    observedAt: string
+    balance: number
+    lqtYield?: number | null
+    note?: string
+}): Promise<FinanceBalanceObserve> {
+    return action<FinanceBalanceObserve>('finance-observes', 'create', data)
+}
+
+/** 删除观察点（后端软删并重算余额缓存） */
+export function removeObserve(id: EntityID): Promise<void> {
+    return action<void>('finance-observes', 'delete', {id})
+}
+
+/** 观察点序列分析：相邻区间净流 / 期望 / 差异 + 点后尾段 */
+export function observeAnalysis(accountId: number): Promise<ObserveAnalysis> {
+    return action<ObserveAnalysis>('finance-observes', 'analysis', {accountId})
 }
 
 /** 批量导入账单（multipart：字段 files 可多个，source 为默认平台） */

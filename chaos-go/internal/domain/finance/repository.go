@@ -18,6 +18,8 @@ var (
 	ErrDebtNotFound        = errors.New("finance: 债务不存在")
 	ErrIncomeNotFound      = errors.New("finance: 收入不存在")
 	ErrAssetNotFound       = errors.New("finance: 物品不存在")
+	ErrObserveNotFound     = errors.New("finance: 观察点不存在")
+	ErrObserveDuplicate    = errors.New("finance: 该日期已存在观察点")
 	ErrInvalidParam        = errors.New("finance: 参数无效")
 )
 

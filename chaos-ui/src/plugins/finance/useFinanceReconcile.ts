@@ -1,45 +1,49 @@
-// 家庭财务 · 余额核对页的状态与动作：核对列表加载、当前余额 / 零钱通收益就地编辑、
-// 期初余额实时倒推、逐行保存与顶部汇总。
-import {computed, ref} from 'vue'
+// 家庭财务 · 余额核对页的状态与动作（观察点模型）：
+// 核对列表加载、录入观察点（某日日末真实余额）、观察点历史与区间差异分析、顶部汇总。
+// 推算余额 = 最新观察点余额 + 点后净流（后端计算，导入/交易变动后自动重算）。
+import {computed, reactive, ref} from 'vue'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {resolveErrorMessage} from '@/api/error'
-import {listReconcile, saveAccountBalance, type ReconcileRow} from './api'
-import {moneyRound} from './format'
-
-/** 页面行模型：在服务端 ReconcileRow 上补充「不含收益的收入基数」与未保存标记 */
-export interface ReconcileRowModel extends ReconcileRow {
-    /** 期间收入中不含零钱通收益的部分（服务端值固定，供编辑收益时重算） */
-    BaseIncome: number
-    /** 是否有未保存的修改 */
-    Dirty: boolean
-}
+import {showError} from '@/utils/message'
+import {createObserve, listReconcile, observeAnalysis, removeObserve, type ObserveAnalysis, type ReconcileRow} from './api'
+import type {EntityID} from '@/api/types'
+import {moneyRound, todayPickerValue} from './format'
 
 export interface ReconcileSummary {
     totalDebit: number
     totalCredit: number
     netWorth: number
+    unobservedCount: number
 }
 
-function toRowModel(row: ReconcileRow): ReconcileRowModel {
+/** 记观察点表单（金额允许 null 展示占位提示，提交时归一数值） */
+export interface ObserveFormState {
+    ObservedAt: string
+    Balance: number | null
+    LqtYield: number | null
+    Note: string
+}
+
+function emptyObserveForm(): ObserveFormState {
     return {
-        ...row,
-        BaseIncome: moneyRound(row.TotalIncome - row.LqtYield),
-        Dirty: false,
+        ObservedAt: todayPickerValue().slice(0, 10),
+        Balance: null,
+        LqtYield: null,
+        Note: '',
     }
 }
 
 export function useFinanceReconcile() {
-    const rows = ref<ReconcileRowModel[]>([])
+    // ── 核对列表 ───────────────────────────────────────
+    const rows = ref<ReconcileRow[]>([])
     const loading = ref(false)
     const error = ref<Error | null>(null)
-    const {running: saving, run} = useCrudAction()
 
     async function load(): Promise<void> {
         loading.value = true
         error.value = null
         try {
-            const list = await listReconcile()
-            rows.value = list.map(toRowModel)
+            rows.value = await listReconcile()
         } catch (e: unknown) {
             error.value = e instanceof Error ? e : new Error(resolveErrorMessage(e, '加载失败'))
         } finally {
@@ -47,56 +51,112 @@ export function useFinanceReconcile() {
         }
     }
 
-    /** 编辑当前余额：期初余额 = 当前余额 - 净变动（实时倒推） */
-    function onBalanceChange(row: ReconcileRowModel): void {
-        row.CurrentBalance = moneyRound(row.CurrentBalance)
-        row.EstimatedInitial = moneyRound(row.CurrentBalance - row.NetChange)
-        row.Dirty = true
+    const summary = computed<ReconcileSummary>(() => {
+        let totalDebit = 0
+        let totalCredit = 0
+        let unobservedCount = 0
+        for (const row of rows.value) {
+            if (!row.HasObserve) unobservedCount++
+            if (row.Type === 'debit') totalDebit += row.ComputedBalance
+            else if (row.Type === 'credit') totalCredit += row.ComputedBalance
+        }
+        totalDebit = moneyRound(totalDebit)
+        totalCredit = moneyRound(Math.abs(totalCredit))
+        return {totalDebit, totalCredit, netWorth: moneyRound(totalDebit - totalCredit), unobservedCount}
+    })
+
+    // ── 记观察点弹窗 ──────────────────────────────────
+    const observeVisible = ref(false)
+    const observeTarget = ref<ReconcileRow | null>(null)
+    const observeForm = reactive<ObserveFormState>(emptyObserveForm())
+    const {running: observeSaving, run: runObserveSave} = useCrudAction()
+
+    function openObserve(row: ReconcileRow): void {
+        observeTarget.value = row
+        const form = emptyObserveForm()
+        // 预填推算余额与当前累计收益：通常与真实余额接近，只需微调
+        form.Balance = row.ComputedBalance
+        observeForm.ObservedAt = form.ObservedAt
+        observeForm.Balance = form.Balance
+        observeForm.LqtYield = form.LqtYield
+        observeForm.Note = form.Note
+        observeVisible.value = true
     }
 
-    /** 当前余额失焦：归一两位小数（输入框不设 `precision`，避免逐键重格式化打断输入） */
-    function onBalanceBlur(row: ReconcileRowModel): void {
-        onBalanceChange(row)
-    }
-
-    /** 编辑零钱通累计收益：收益计入期间收入与净变动，再倒推期初 */
-    function onYieldChange(row: ReconcileRowModel): void {
-        row.LqtYield = moneyRound(row.LqtYield)
-        row.TotalIncome = moneyRound(row.BaseIncome + row.LqtYield)
-        row.NetChange = moneyRound(row.BaseNetChange + row.LqtYield)
-        row.EstimatedInitial = moneyRound(row.CurrentBalance - row.NetChange)
-        row.Dirty = true
-    }
-
-    /** 收益失焦：归一两位小数 */
-    function onYieldBlur(row: ReconcileRowModel): void {
-        onYieldChange(row)
-    }
-
-    /** 逐行保存当前余额（零钱通收益仅在该账户为零钱通时会被后端采纳） */
-    async function saveRow(row: ReconcileRowModel): Promise<void> {
-        await run(() => saveAccountBalance(row.ID, row.CurrentBalance, row.LqtYield), {
-            success: `已保存「${row.Name}」`,
+    async function submitObserve(): Promise<void> {
+        const target = observeTarget.value
+        if (!target) return
+        const date = observeForm.ObservedAt?.slice(0, 10) ?? ''
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            showError('请选择观察日期')
+            return
+        }
+        if (observeForm.Balance === null || Number.isNaN(observeForm.Balance)) {
+            showError('请输入当日真实余额')
+            return
+        }
+        const balance = moneyRound(observeForm.Balance)
+        const isLqt = target.Name.includes('零钱通')
+        const yieldVal = isLqt && observeForm.LqtYield !== null ? moneyRound(observeForm.LqtYield) : null
+        await runObserveSave(() => createObserve({
+            accountId: target.ID,
+            observedAt: date,
+            balance,
+            lqtYield: yieldVal,
+            note: observeForm.Note,
+        }), {
+            success: `已记录「${target.Name}」观察点`,
             error: '保存失败',
             onDone: () => {
+                observeVisible.value = false
                 void load()
             },
         })
     }
 
-    const summary = computed<ReconcileSummary>(() => {
-        let totalDebit = 0
-        let totalCredit = 0
-        for (const row of rows.value) {
-            if (row.Type === 'debit') totalDebit += row.CurrentBalance
-            else if (row.Type === 'credit') totalCredit += row.CurrentBalance
-        }
-        totalDebit = moneyRound(totalDebit)
-        totalCredit = moneyRound(Math.abs(totalCredit))
-        return {totalDebit, totalCredit, netWorth: moneyRound(totalDebit - totalCredit)}
-    })
+    // ── 观察点历史抽屉 ────────────────────────────────
+    const historyVisible = ref(false)
+    const historyTarget = ref<ReconcileRow | null>(null)
+    const analysis = ref<ObserveAnalysis | null>(null)
+    const historyLoading = ref(false)
+    const {run: runRemoveObserve} = useCrudAction()
 
-    const dirtyCount = computed(() => rows.value.filter((r) => r.Dirty).length)
+    async function loadAnalysis(accountId: number): Promise<void> {
+        historyLoading.value = true
+        try {
+            analysis.value = await observeAnalysis(accountId)
+        } catch (e: unknown) {
+            showError(resolveErrorMessage(e, '加载观察点序列失败'))
+        } finally {
+            historyLoading.value = false
+        }
+    }
+
+    function openHistory(row: ReconcileRow): void {
+        historyTarget.value = row
+        analysis.value = null
+        historyVisible.value = true
+        void loadAnalysis(row.ID)
+    }
+
+    /** 历史抽屉内的分析行删除观察点后刷新（推算余额随之变化，主表稍后由 load 刷新） */
+    async function deletePoint(pointId: EntityID): Promise<void> {
+        if (!historyTarget.value) return
+        await runRemoveObserve(() => removeObserve(pointId), {
+            confirm: '确认删除该观察点？删除后推算余额将基于剩余观察点重算。',
+            confirmTitle: '删除观察点',
+            confirmButtonText: '确认删除',
+            type: 'warning',
+            confirmButtonClass: 'el-button--danger',
+            success: '已删除',
+            error: '删除失败',
+            onDone: () => {
+                const target = historyTarget.value
+                if (target) void loadAnalysis(target.ID)
+                void load()
+            },
+        })
+    }
 
     const errorMessage = computed(() =>
         error.value ? resolveErrorMessage(error.value, '加载失败') : '',
@@ -108,13 +168,18 @@ export function useFinanceReconcile() {
         error,
         errorMessage,
         load,
-        onBalanceChange,
-        onBalanceBlur,
-        onYieldChange,
-        onYieldBlur,
-        saveRow,
-        saving,
         summary,
-        dirtyCount,
+        observeVisible,
+        observeTarget,
+        observeForm,
+        observeSaving,
+        openObserve,
+        submitObserve,
+        historyVisible,
+        historyTarget,
+        analysis,
+        historyLoading,
+        openHistory,
+        deletePoint,
     }
 }

@@ -47,7 +47,7 @@ func dashHandlerRouter() http.Handler {
 
 func dashNewDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	return testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{})
+	return testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{})
 }
 
 func dashDate(y int, m time.Month, d int) time.Time {

@@ -2,6 +2,7 @@ package finance
 
 import (
 	"context"
+	"log/slog"
 	"sort"
 	"time"
 )
@@ -57,10 +58,14 @@ func txList(ctx context.Context, p txListParams) ([]TransactionOut, int64, error
 	return outs, total, nil
 }
 
-// txCreate 创建交易并返回带分类 / 账户名称的结果。
+// txCreate 创建交易并返回带分类 / 账户名称的结果；创建后重算账户余额缓存（观察点模型）。
 func txCreate(ctx context.Context, row *Transaction) (*TransactionOut, error) {
 	if err := txCreateRepo(ctx, row); err != nil {
 		return nil, err
+	}
+	if err := resRecomputeAllAccountBalances(ctx); err != nil {
+		// 余额缓存失败不影响交易本身，后续导入 / 观察点操作会再次重算
+		slog.Warn("finance: 交易创建后重算余额缓存失败", "err", err)
 	}
 	catNames, accNames, err := txNameMaps(ctx, []Transaction{*row})
 	if err != nil {

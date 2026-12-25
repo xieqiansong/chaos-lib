@@ -5,7 +5,6 @@ import (
 	"errors"
 	"math"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -78,7 +77,108 @@ func resCascadeDeleteAccountInstallments(ctx context.Context, accountID int) err
 	return resSoftDeleteInstallmentsByAccount(ctx, accountID)
 }
 
-// resReconcileAccounts 账户余额核对聚合。
+// ── 余额观算点模型：净流统计与推算 ───────────────────────
+
+// resFlowStats 一段区间内与账户相关交易的聚合（仅统计 IsEffective 生效交易）。
+// 区间语义为 (after, upto]（日期粒度，含 upto 当日）；after 为 nil 表示不限起点（含全部历史），
+// upto 为 nil 表示不限终点。无观察点的账户即“零基线”：全部历史净流从 0 开始累计。
+type resFlowStats struct {
+	Expense     float64
+	Income      float64
+	TransferIn  float64
+	TransferOut float64
+	Count       int
+	first, last time.Time
+	hasDate     bool
+}
+
+func (s resFlowStats) Net() float64 { return s.Income - s.Expense + s.TransferIn - s.TransferOut }
+
+func resFlowStatsForAccount(accountID int, all []*Transaction, after, upto *time.Time) resFlowStats {
+	var s resFlowStats
+	for _, t := range all {
+		if !t.IsEffective {
+			continue
+		}
+		from := t.AccountID != nil && *t.AccountID == accountID
+		to := t.TransferToAccountID != nil && *t.TransferToAccountID == accountID
+		if !from && !to {
+			continue
+		}
+		day := resDateUTC(t.TxDate)
+		if after != nil && !day.After(*after) {
+			continue
+		}
+		if upto != nil && day.After(*upto) {
+			continue
+		}
+		amt := math.Abs(t.Amount)
+		switch {
+		case t.Direction == DirectionExpense || (t.Direction == "" && t.Amount < 0):
+			s.Expense += amt
+		case t.Direction == DirectionIncome || (t.Direction == "" && t.Amount > 0):
+			s.Income += amt
+		case t.Direction == DirectionNeutral:
+			// 自转（双腿同一账户）不改变余额，转入转出都不计
+			if from && !to {
+				s.TransferOut += amt
+			}
+			if to && !from {
+				s.TransferIn += amt
+			}
+		}
+		if !t.TxDate.IsZero() {
+			if !s.hasDate || day.Before(s.first) {
+				s.first = day
+			}
+			if !s.hasDate || day.After(s.last) {
+				s.last = day
+			}
+			s.hasDate = true
+		}
+		s.Count++
+	}
+	return s
+}
+
+// resCountRelatedIneffective 统计区间内与账户相关但不生效的交易数（只展示用）。
+func resCountRelatedIneffective(accountID int, all []*Transaction, after, upto *time.Time) int {
+	n := 0
+	for _, t := range all {
+		if t.IsEffective {
+			continue
+		}
+		from := t.AccountID != nil && *t.AccountID == accountID
+		to := t.TransferToAccountID != nil && *t.TransferToAccountID == accountID
+		if !from && !to {
+			continue
+		}
+		day := resDateUTC(t.TxDate)
+		if after != nil && !day.After(*after) {
+			continue
+		}
+		if upto != nil && day.After(*upto) {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+// resComputedBalance 推算余额 = 最新观察点余额 + 点后净流；无观察点时 = 全部净流（零基线）。
+// observes 需已按 observed_at ASC 排序。
+func resComputedBalance(accountID int, all []*Transaction, observes []*BalanceObserve) float64 {
+	var afterDay *time.Time
+	base := 0.0
+	if n := len(observes); n > 0 {
+		d := resDateUTC(observes[n-1].ObservedAt)
+		afterDay = &d
+		base = observes[n-1].Balance
+	}
+	return round2(base + resFlowStatsForAccount(accountID, all, afterDay, nil).Net())
+}
+
+// resReconcileAccounts 账户余额核对聚合：每账户 → 最新观察点 + 点后净流 + 推算余额 + 最近区间差异。
 func resReconcileAccounts(ctx context.Context) ([]*ReconcileRow, error) {
 	accounts, err := resListAccounts(ctx, "")
 	if err != nil {
@@ -88,110 +188,253 @@ func resReconcileAccounts(ctx context.Context) ([]*ReconcileRow, error) {
 	if err != nil {
 		return nil, err
 	}
+	observes, err := resAllObservesAsMap(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
 	out := make([]*ReconcileRow, 0, len(accounts))
 	for _, acc := range accounts {
-		out = append(out, resReconcileOne(acc, txs))
+		out = append(out, resReconcileOne(acc, txs, observes[acc.ID], now))
 	}
 	return out, nil
 }
 
-func resReconcileOne(acc *Account, all []*Transaction) *ReconcileRow {
-	related := make([]*Transaction, 0)
-	txs := make([]*Transaction, 0)
-	for _, t := range all {
-		relatedHere := (t.AccountID != nil && *t.AccountID == acc.ID) ||
-			(t.TransferToAccountID != nil && *t.TransferToAccountID == acc.ID)
-		if !relatedHere {
-			continue
-		}
-		related = append(related, t)
-		if t.IsEffective {
-			txs = append(txs, t)
-		}
+func resReconcileOne(acc *Account, all []*Transaction, observes []*BalanceObserve, now time.Time) *ReconcileRow {
+	// observes 已按 observed_at ASC 排序
+	var latest *BalanceObserve
+	if n := len(observes); n > 0 {
+		latest = observes[n-1]
+	}
+	var afterDay *time.Time
+	base := 0.0
+	latestDay := time.Time{}
+	if latest != nil {
+		latestDay = resDateUTC(latest.ObservedAt)
+		afterDay = &latestDay
+		base = latest.Balance
 	}
 
-	var totalExpense, totalIncome, transferIn, transferOut float64
-	var firstTx, lastTx time.Time
-	hasDate := false
-	for _, t := range txs {
-		amt := math.Abs(t.Amount)
-		switch {
-		case t.Direction == DirectionExpense || (t.Direction == "" && t.Amount < 0):
-			totalExpense += amt
-		case t.Direction == DirectionIncome || (t.Direction == "" && t.Amount > 0):
-			totalIncome += amt
-		}
-		if t.Direction == DirectionNeutral {
-			if t.AccountID != nil && *t.AccountID == acc.ID {
-				transferOut += amt
-			}
-			if t.TransferToAccountID != nil && *t.TransferToAccountID == acc.ID &&
-				(t.AccountID == nil || *t.AccountID != acc.ID) {
-				transferIn += amt
-			}
-		}
-		if !t.TxDate.IsZero() {
-			if !hasDate || t.TxDate.Before(firstTx) {
-				firstTx = t.TxDate
-			}
-			if !hasDate || t.TxDate.After(lastTx) {
-				lastTx = t.TxDate
-			}
-			hasDate = true
-		}
+	since := resFlowStatsForAccount(acc.ID, all, afterDay, nil)
+
+	row := &ReconcileRow{
+		ID:              acc.ID,
+		Name:            acc.Name,
+		Bank:            acc.Bank,
+		Type:            acc.Type,
+		Last4:           acc.Last4,
+		ObserveCount:    len(observes),
+		HasObserve:      latest != nil,
+		SinceTxCount:    since.Count,
+		SinceIneffective: resCountRelatedIneffective(acc.ID, all, afterDay, nil),
+		SinceExpense:    round2(since.Expense),
+		SinceIncome:     round2(since.Income),
+		SinceTransferIn: round2(since.TransferIn),
+		SinceTransferOut: round2(since.TransferOut),
+		SinceNetChange:  round2(since.Net()),
+		ComputedBalance: round2(base + since.Net()),
+	}
+	if latest != nil {
+		row.LatestObserveDate = latestDay.Format("2006-01-02")
+		row.LatestObserveBalance = latest.Balance
+		row.DaysSinceObserve = resCalendarDays(latestDay, now)
+	}
+	if since.hasDate {
+		row.SinceFirstTxDate = since.first.Format("2006-01-02")
+		row.SinceLastTxDate = since.last.Format("2006-01-02")
 	}
 
-	baseNetChange := totalIncome - totalExpense + transferIn - transferOut
-	var lqtYield float64
-	if strings.Contains(acc.Name, "零钱通") {
-		lqtYield = acc.LqtYield
+	// 最近区间差异：最新观察点 vs 前一真实点；只有一个点时 vs 隐式零基线（全部历史净流）
+	if latest != nil {
+		var prevDay *time.Time
+		prevBalance := 0.0
+		if n := len(observes); n >= 2 {
+			d := resDateUTC(observes[n-2].ObservedAt)
+			prevDay = &d
+			prevBalance = observes[n-2].Balance
+		}
+		interval := resFlowStatsForAccount(acc.ID, all, prevDay, &latestDay)
+		expected := round2(prevBalance + interval.Net())
+		diff := round2(latest.Balance - expected)
+		row.LastDiff = &diff
 	}
-	totalIncomeWithYield := totalIncome + lqtYield
-	netChange := baseNetChange + lqtYield
-
-	firstStr, lastStr := "", ""
-	if hasDate {
-		firstStr = firstTx.Format("2006-01-02")
-		lastStr = lastTx.Format("2006-01-02")
-	}
-
-	return &ReconcileRow{
-		ID:               acc.ID,
-		Name:             acc.Name,
-		Bank:             acc.Bank,
-		Type:             acc.Type,
-		Last4:            acc.Last4,
-		TxCount:          len(txs),
-		IneffectiveCount: len(related) - len(txs),
-		TotalExpense:     round2(totalExpense),
-		TotalIncome:      round2(totalIncomeWithYield),
-		TransferIn:       round2(transferIn),
-		TransferOut:      round2(transferOut),
-		BaseNetChange:    round2(baseNetChange),
-		LqtYield:         round2(lqtYield),
-		NetChange:        round2(netChange),
-		FirstTxDate:      firstStr,
-		LastTxDate:       lastStr,
-		CurrentBalance:   acc.Balance,
-		StoredBalance:    acc.Balance,
-		EstimatedInitial: round2(acc.Balance - netChange),
-	}
+	return row
 }
 
-// resUpdateAccountBalance 保存账户当前余额；仅名称含「零钱通」时同时保存累计收益。
-func resUpdateAccountBalance(ctx context.Context, id int, balance, lqtYield float64) (*Account, error) {
-	acc, err := resFindAccountByID(ctx, id)
+// resObserveCreate 新建观察点：账户存在、日期合法、同账户同日不重复；创建后重算余额缓存。
+func resObserveCreate(ctx context.Context, accountID int, day time.Time, balance float64, lqtYield *float64, note string) (*BalanceObserve, error) {
+	if _, err := resFindAccountByID(ctx, accountID); err != nil {
+		return nil, err
+	}
+	d := resDateUTC(day)
+	exists, err := resObserveExistsOnDate(ctx, accountID, d)
 	if err != nil {
 		return nil, err
 	}
-	acc.Balance = balance
-	if strings.Contains(acc.Name, "零钱通") {
-		acc.LqtYield = lqtYield
+	if exists {
+		return nil, ErrObserveDuplicate
 	}
-	if err := resSaveAccountBalance(ctx, id, acc.Balance, acc.LqtYield); err != nil {
+	row := &BalanceObserve{
+		AccountID:  accountID,
+		ObservedAt: d,
+		Balance:    round2(balance),
+		LqtYield:   lqtYield,
+		Source:     ObserveSourceManual,
+		Note:       note,
+	}
+	if err := resSaveObserve(ctx, row); err != nil {
 		return nil, err
 	}
-	return resFindAccountByID(ctx, id)
+	if err := resRecomputeAccountBalance(ctx, accountID); err != nil {
+		return nil, err
+	}
+	return row, nil
+}
+
+// resObserveAnalysis 单账户观察点序列：相邻区间净流 / 期望 / 差异 + 点后尾段。
+func resObserveAnalysis(ctx context.Context, accountID int) (*ObserveAnalysis, error) {
+	acc, err := resFindAccountByID(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	observes, err := resQueryObserves(ctx, accountID)
+	if err != nil {
+		return nil, err
+	}
+	txs, err := resQueryTransactions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &ObserveAnalysis{AccountID: acc.ID, AccountName: acc.Name, Points: []ObservePointOut{}}
+	if len(observes) == 0 {
+		since := resFlowStatsForAccount(acc.ID, txs, nil, nil)
+		out.SinceNetChange = round2(since.Net())
+		out.SinceTxCount = since.Count
+		out.ComputedBalance = round2(since.Net())
+		return out, nil
+	}
+
+	// 锚点序列：首点之前若有历史交易，则前置一条隐式零基线（余额 0，日期为最早交易前一日）
+	type anchor struct {
+		id      int
+		day     time.Time
+		balance float64
+		observe *BalanceObserve
+	}
+	firstDay := resDateUTC(observes[0].ObservedAt)
+	anchors := make([]anchor, 0, len(observes)+1)
+	if earliest, ok := resEarliestRelatedDay(acc.ID, txs, firstDay); ok {
+		anchors = append(anchors, anchor{day: earliest.AddDate(0, 0, -1)})
+	}
+	for _, o := range observes {
+		anchors = append(anchors, anchor{id: o.ID, day: resDateUTC(o.ObservedAt), balance: o.Balance, observe: o})
+	}
+
+	for i, a := range anchors {
+		p := ObservePointOut{
+			ID:         a.id,
+			ObservedAt: a.day.Format("2006-01-02"),
+			Balance:    a.balance,
+		}
+		if a.observe != nil {
+			p.LqtYield = a.observe.LqtYield
+			p.Source = a.observe.Source
+			p.Note = a.observe.Note
+		} else {
+			p.Source = "baseline"
+			p.Note = "隐式基线（从 0 开始记账）"
+		}
+		if i > 0 {
+			prev := anchors[i-1]
+			stats := resFlowStatsForAccount(acc.ID, txs, &prev.day, &a.day)
+			net := round2(stats.Net())
+			expected := round2(prev.balance + net)
+			diff := round2(a.balance - expected)
+			p.TxCount = stats.Count
+			p.NetFlow = &net
+			p.Expected = &expected
+			p.Diff = &diff
+		}
+		out.Points = append(out.Points, p)
+	}
+
+	lastDay := anchors[len(anchors)-1].day
+	since := resFlowStatsForAccount(acc.ID, txs, &lastDay, nil)
+	out.SinceNetChange = round2(since.Net())
+	out.SinceTxCount = since.Count
+	out.ComputedBalance = round2(anchors[len(anchors)-1].balance + since.Net())
+	return out, nil
+}
+
+// resEarliestRelatedDay 找出不晚于 upto（日历日，含当日）的最早相关生效交易日。
+func resEarliestRelatedDay(accountID int, all []*Transaction, upto time.Time) (time.Time, bool) {
+	var earliest time.Time
+	found := false
+	for _, t := range all {
+		if !t.IsEffective {
+			continue
+		}
+		from := t.AccountID != nil && *t.AccountID == accountID
+		to := t.TransferToAccountID != nil && *t.TransferToAccountID == accountID
+		if !from && !to {
+			continue
+		}
+		day := resDateUTC(t.TxDate)
+		if day.After(upto) {
+			continue
+		}
+		if !found || day.Before(earliest) {
+			earliest = day
+			found = true
+		}
+	}
+	return earliest, found
+}
+
+// resRecomputeAccountBalance 重算单账户余额缓存（观察点变更后调用）。
+func resRecomputeAccountBalance(ctx context.Context, accountID int) error {
+	acc, err := resFindAccountByID(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	observes, err := resQueryObserves(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	txs, err := resQueryTransactions(ctx)
+	if err != nil {
+		return err
+	}
+	computed := resComputedBalance(acc.ID, txs, observes)
+	if math.Abs(computed-acc.Balance) > 1e-9 {
+		return resUpdateAccountBalanceCache(ctx, accountID, computed)
+	}
+	return nil
+}
+
+// resRecomputeAllAccountBalances 交易增删改 / 导入后全量重算（家庭数据量级下开销可忽略）。
+func resRecomputeAllAccountBalances(ctx context.Context) error {
+	accounts, err := resQueryAccounts(ctx, "")
+	if err != nil {
+		return err
+	}
+	observes, err := resAllObservesAsMap(ctx)
+	if err != nil {
+		return err
+	}
+	txs, err := resQueryTransactions(ctx)
+	if err != nil {
+		return err
+	}
+	for _, acc := range accounts {
+		computed := resComputedBalance(acc.ID, txs, observes[acc.ID])
+		if math.Abs(computed-acc.Balance) > 1e-9 {
+			if err := resUpdateAccountBalanceCache(ctx, acc.ID, computed); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // resApplyInstallmentDefaults 创建分期时的默认值：每期金额、默认进行中状态。

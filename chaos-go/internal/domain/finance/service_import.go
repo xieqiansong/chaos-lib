@@ -275,6 +275,12 @@ func importParsedRows(ctx context.Context, rows []ParsedRow) (ImportResult, erro
 		return ImportResult{}, err
 	}
 	res.Ineffective += updated
+
+	// 观察点模型：导入改变了账户净流，导入完成后重算全部账户的推算余额缓存；
+	// 失败不影响导入结果（下次观察点操作 / 交易变动会再次重算）。
+	if err := resRecomputeAllAccountBalances(ctx); err != nil {
+		slog.Warn("finance: 导入后重算账户余额缓存失败", "err", err)
+	}
 	return res, nil
 }
 

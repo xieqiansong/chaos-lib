@@ -1,6 +1,7 @@
 package finance
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -28,6 +29,16 @@ func registerTransactionRoutes(rg *web.RouterGroup) {
 		DefaultOrder:    "tx_date DESC, id DESC",
 		V1ListHandler:   transactionListAction,
 		V1CreateHandler: transactionCreateAction,
+		// 交易改动影响推算余额（观察点模型）：更新 / 删除后全量重算缓存
+		// （create 走 txCreate，已在服务层重算）。家庭数据量级下开销可忽略。
+		// BeforeUpdate 占位：避免 AfterUpdate 走“旧版兼容”路径在事务前当作校验执行。
+		BeforeUpdate: func(*Transaction) error { return nil },
+		AfterUpdate: func(*Transaction) error {
+			return resRecomputeAllAccountBalances(context.Background())
+		},
+		AfterDelete: func(*Transaction) error {
+			return resRecomputeAllAccountBalances(context.Background())
+		},
 	}, nil)
 	g.POST("/summary", transactionSummaryAction)
 }

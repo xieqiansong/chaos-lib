@@ -21,7 +21,7 @@ func impTestDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	d := testutil.NewTestDB(t,
 		&Account{}, &Installment{}, &Category{}, &Transaction{},
-		&Debt{}, &Income{}, &Deposit{}, &Asset{},
+		&Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{},
 	)
 	if err := EnsureDefaultCategories(context.Background()); err != nil {
 		t.Fatalf("EnsureDefaultCategories: %v", err)

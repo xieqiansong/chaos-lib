@@ -51,11 +51,12 @@ func resCall(t *testing.T, h http.Handler, path string, data any, meta map[strin
 
 func resSetup(t *testing.T) (*gorm.DB, http.Handler) {
 	t.Helper()
-	db := testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{})
+	db := testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{})
 	r := web.NewRouter()
 	g := r.Group("/api/v1")
 	g.Use(envelope.Middleware())
 	registerResourceRoutes(g)
+	registerTransactionRoutes(g) // 观察点测试需要交易创建 / 删除联动重算
 	return db, r
 }
 
@@ -195,14 +196,25 @@ func TestResAccountListOrderAndCascadeDelete(t *testing.T) {
 	}
 }
 
-func TestResAccountReconcileAndBalance(t *testing.T) {
+func TestResAccountObserveReconcile(t *testing.T) {
 	db, h := resSetup(t)
+	// Balance/LqtYield 是推算余额系统缓存：创建时忽略入参归零，更新时 Protected 不可写
 	lqt := resCreateAccount(t, h, map[string]any{
-		"Name": "微信零钱通", "Bank": "微信", "Type": AccountTypeInvestment, "Balance": 1000, "LqtYield": 5.5,
+		"Name": "微信零钱通", "Bank": "微信", "Type": AccountTypeInvestment, "Balance": 999,
 	})
 	bank := resCreateAccount(t, h, map[string]any{
-		"Name": "招商银行", "Bank": "招商银行", "Type": AccountTypeDebit, "Balance": 500,
+		"Name": "招商银行", "Bank": "招商银行", "Type": AccountTypeDebit, "Balance": 888,
 	})
+	if lqt.Balance != 0 {
+		t.Fatalf("账户创建应忽略 Balance 入参，got %v", lqt.Balance)
+	}
+
+	updPath := "/api/v1/finance-accounts/update"
+	updResp := resCall(t, h, updPath, map[string]any{"id": lqt.ID, "Note": "x", "Balance": 5555.5, "LqtYield": 1.2}, nil)
+	resOK(t, updPath, updResp)
+	if got := resDecode[Account](t, updPath, updResp); got.Balance != 0 || got.LqtYield != 0 {
+		t.Fatalf("Balance/LqtYield 应为 Protected 字段不可写入，got %+v", got)
+	}
 
 	lqtID, bankID := lqt.ID, bank.ID
 	day := func(s string) time.Time {
@@ -218,7 +230,7 @@ func TestResAccountReconcileAndBalance(t *testing.T) {
 		{TxDate: day("2026-02-01"), Amount: -30, Direction: "", IsEffective: true, AccountID: &lqtID},
 		{TxDate: day("2026-02-05"), Amount: 40, Direction: "", IsEffective: true, AccountID: &lqtID},
 		{TxDate: day("2026-02-10"), Amount: 50, Direction: DirectionNeutral, IsEffective: true, AccountID: &lqtID, TransferToAccountID: &bankID},
-		{TxDate: day("2026-02-15"), Amount: 20, Direction: DirectionNeutral, IsEffective: true, AccountID: &lqtID, TransferToAccountID: &lqtID},
+		{TxDate: day("2026-02-15"), Amount: 20, Direction: DirectionNeutral, IsEffective: true, AccountID: &lqtID, TransferToAccountID: &lqtID}, // 自转不改变余额
 		{TxDate: day("2026-03-10"), Amount: 30, Direction: DirectionNeutral, IsEffective: true, AccountID: &bankID, TransferToAccountID: &lqtID},
 		{TxDate: day("2026-04-01"), Amount: -500, Direction: DirectionExpense, IsEffective: false, AccountID: &lqtID},
 		{TxDate: day("2026-03-15"), Amount: -80, Direction: DirectionExpense, IsEffective: true, AccountID: &bankID},
@@ -227,6 +239,7 @@ func TestResAccountReconcileAndBalance(t *testing.T) {
 		t.Fatalf("insert transactions: %v", err)
 	}
 
+	// ── 无观察点：零基线，推算余额 = 全部净流 ──
 	recPath := "/api/v1/finance-accounts/reconcile"
 	recResp := resCall(t, h, recPath, map[string]any{}, nil)
 	resOK(t, recPath, recResp)
@@ -234,68 +247,178 @@ func TestResAccountReconcileAndBalance(t *testing.T) {
 	if err := json.Unmarshal(recResp.Data, &recs); err != nil {
 		t.Fatalf("decode reconcile: %v raw=%s", err, string(recResp.Data))
 	}
-	if len(recs) != 2 {
-		t.Fatalf("核对行数应为 2，got %d", len(recs))
-	}
-	if recs[0].Name != "微信零钱通" || recs[1].Name != "招商银行" {
-		t.Fatalf("核对排序/顺序错误: %s, %s", recs[0].Name, recs[1].Name)
+	if len(recs) != 2 || recs[0].Name != "微信零钱通" || recs[1].Name != "招商银行" {
+		t.Fatalf("核对行数/排序错误: %+v", recs)
 	}
 	gotLqt, gotBank := recs[0], recs[1]
 
-	if gotLqt.ID != lqt.ID || gotLqt.Bank != "微信" || gotLqt.Type != AccountTypeInvestment || gotLqt.Last4 != "" {
-		t.Fatalf("核对基本字段错误: %+v", gotLqt)
+	if gotLqt.HasObserve || gotLqt.ObserveCount != 0 || gotLqt.LatestObserveDate != "" || gotLqt.LastDiff != nil {
+		t.Fatalf("无观察点时不应有点位信息: %+v", gotLqt)
 	}
-	if gotLqt.TxCount != 7 || gotLqt.IneffectiveCount != 1 {
-		t.Fatalf("核对笔数错误: tx=%d ineffective=%d", gotLqt.TxCount, gotLqt.IneffectiveCount)
+	if gotLqt.SinceTxCount != 7 || gotLqt.SinceIneffective != 1 {
+		t.Fatalf("lqt 期间笔数错误: %+v", gotLqt)
 	}
-	resApprox(t, "lqt TotalExpense", gotLqt.TotalExpense, 130)
-	resApprox(t, "lqt TotalIncome", gotLqt.TotalIncome, 245.5)
-	resApprox(t, "lqt TransferIn", gotLqt.TransferIn, 30)
-	resApprox(t, "lqt TransferOut", gotLqt.TransferOut, 70)
-	resApprox(t, "lqt BaseNetChange", gotLqt.BaseNetChange, 70)
-	resApprox(t, "lqt LqtYield", gotLqt.LqtYield, 5.5)
-	resApprox(t, "lqt NetChange", gotLqt.NetChange, 75.5)
-	resApprox(t, "lqt CurrentBalance", gotLqt.CurrentBalance, 1000)
-	resApprox(t, "lqt StoredBalance", gotLqt.StoredBalance, 1000)
-	resApprox(t, "lqt EstimatedInitial", gotLqt.EstimatedInitial, 924.5)
-	if gotLqt.FirstTxDate != "2026-01-05" || gotLqt.LastTxDate != "2026-03-10" {
-		t.Fatalf("lqt 日期范围错误: %s ~ %s", gotLqt.FirstTxDate, gotLqt.LastTxDate)
+	resApprox(t, "lqt SinceExpense", gotLqt.SinceExpense, 130)
+	resApprox(t, "lqt SinceIncome", gotLqt.SinceIncome, 240)
+	resApprox(t, "lqt SinceTransferIn", gotLqt.SinceTransferIn, 30)
+	resApprox(t, "lqt SinceTransferOut", gotLqt.SinceTransferOut, 50) // 自转不计
+	resApprox(t, "lqt SinceNetChange", gotLqt.SinceNetChange, 90)
+	resApprox(t, "lqt ComputedBalance", gotLqt.ComputedBalance, 90)
+	if gotLqt.SinceFirstTxDate != "2026-01-05" || gotLqt.SinceLastTxDate != "2026-03-10" {
+		t.Fatalf("lqt 期间日期错误: %s ~ %s", gotLqt.SinceFirstTxDate, gotLqt.SinceLastTxDate)
 	}
 
-	if gotBank.TxCount != 3 || gotBank.IneffectiveCount != 0 {
-		t.Fatalf("bank 笔数错误: %+v", gotBank)
+	if gotBank.SinceTxCount != 3 || gotBank.SinceIneffective != 0 {
+		t.Fatalf("bank 期间笔数错误: %+v", gotBank)
 	}
-	resApprox(t, "bank TotalExpense", gotBank.TotalExpense, 80)
-	resApprox(t, "bank TotalIncome", gotBank.TotalIncome, 0)
-	resApprox(t, "bank TransferIn", gotBank.TransferIn, 50)
-	resApprox(t, "bank TransferOut", gotBank.TransferOut, 30)
-	resApprox(t, "bank BaseNetChange", gotBank.BaseNetChange, -60)
-	resApprox(t, "bank LqtYield", gotBank.LqtYield, 0)
-	resApprox(t, "bank NetChange", gotBank.NetChange, -60)
-	resApprox(t, "bank EstimatedInitial", gotBank.EstimatedInitial, 560)
-	if gotBank.FirstTxDate != "2026-02-10" || gotBank.LastTxDate != "2026-03-15" {
-		t.Fatalf("bank 日期范围错误: %s ~ %s", gotBank.FirstTxDate, gotBank.LastTxDate)
+	resApprox(t, "bank SinceExpense", gotBank.SinceExpense, 80)
+	resApprox(t, "bank SinceTransferIn", gotBank.SinceTransferIn, 50)
+	resApprox(t, "bank SinceTransferOut", gotBank.SinceTransferOut, 30)
+	resApprox(t, "bank SinceNetChange", gotBank.SinceNetChange, -60)
+	resApprox(t, "bank ComputedBalance", gotBank.ComputedBalance, -60)
+
+	// ── 观察点 1：零钱通 2026-03-01 日末余额 200 ──
+	obsPath := "/api/v1/finance-observes/create"
+	obsYield := 5.5
+	obs1Resp := resCall(t, h, obsPath, map[string]any{
+		"accountId": lqt.ID, "observedAt": "2026-03-01", "balance": 200, "lqtYield": obsYield, "note": "月初盘点",
+	}, nil)
+	resOK(t, obsPath, obs1Resp)
+	obs1 := resDecode[BalanceObserve](t, obsPath, obs1Resp)
+	if obs1.ID == 0 || obs1.Source != ObserveSourceManual || obs1.LqtYield == nil || *obs1.LqtYield != 5.5 {
+		t.Fatalf("观察点创建结果错误: %+v", obs1)
 	}
 
-	// balance 保存：零钱通同时保存 lqtYield
-	balPath := "/api/v1/finance-accounts/balance"
-	balResp := resCall(t, h, balPath, map[string]any{"id": lqt.ID, "balance": 1200.5, "lqtYield": 9.9}, nil)
-	resOK(t, balPath, balResp)
-	balLqt := resDecode[Account](t, balPath, balResp)
-	resApprox(t, "balance lqt balance", balLqt.Balance, 1200.5)
-	resApprox(t, "balance lqt yield", balLqt.LqtYield, 9.9)
+	// 创建后余额缓存重算：200 + 点后净流 30 = 230
+	getPath := "/api/v1/finance-accounts/get"
+	getResp := resCall(t, h, getPath, map[string]any{"id": lqt.ID}, nil)
+	resOK(t, getPath, getResp)
+	resApprox(t, "观察点后账户缓存", resDecode[Account](t, getPath, getResp).Balance, 230)
 
-	// 非零钱通账户不修改 lqtYield
-	balBankResp := resCall(t, h, balPath, map[string]any{"id": bank.ID, "balance": 600, "lqtYield": 9.9}, nil)
-	resOK(t, balPath, balBankResp)
-	balBank := resDecode[Account](t, balPath, balBankResp)
-	resApprox(t, "balance bank balance", balBank.Balance, 600)
-	resApprox(t, "balance bank yield should stay 0", balBank.LqtYield, 0)
+	recResp = resCall(t, h, recPath, map[string]any{}, nil)
+	resOK(t, recPath, recResp)
+	if err := json.Unmarshal(recResp.Data, &recs); err != nil {
+		t.Fatalf("decode reconcile: %v", err)
+	}
+	gotLqt = recs[0]
+	if !gotLqt.HasObserve || gotLqt.ObserveCount != 1 || gotLqt.LatestObserveDate != "2026-03-01" {
+		t.Fatalf("观察点概况错误: %+v", gotLqt)
+	}
+	resApprox(t, "lqt LatestObserveBalance", gotLqt.LatestObserveBalance, 200)
+	resApprox(t, "lqt ComputedBalance(点后净流30)", gotLqt.ComputedBalance, 230)
+	resApprox(t, "lqt SinceNetChange", gotLqt.SinceNetChange, 30)
+	if gotLqt.SinceTxCount != 1 {
+		t.Fatalf("lqt 点后笔数应为 1: %+v", gotLqt)
+	}
+	// 最近区间差异：首点 vs 零基线 = 200 − (0 + 60) = 140（表示导入账单与真实余额差 140）
+	if gotLqt.LastDiff == nil {
+		t.Fatalf("应有区间差异: %+v", gotLqt)
+	}
+	resApprox(t, "lqt LastDiffvs00", *gotLqt.LastDiff, 140)
 
-	missing := resCall(t, h, balPath, map[string]any{"id": 999999, "balance": 1, "lqtYield": 0}, nil)
+	// 观察点列表：filter account_id
+	listObs := resCall(t, h, "/api/v1/finance-observes/list", map[string]any{}, map[string]any{
+		"page": 1, "pageSize": 20, "filter": map[string]any{"account_id": lqt.ID},
+	})
+	resOK(t, "obs list", listObs)
+	obsPage := resDecode[resPage[BalanceObserve]](t, "obs list", listObs)
+	if len(obsPage.List) != 1 || obsPage.List[0].ID != obs1.ID {
+		t.Fatalf("观察点列表错误: %+v", obsPage)
+	}
+
+	// ── 观察点 2：2026-04-01 日末余额 260 → 区间差异 260 −(200+30)=30 ──
+	obs2Resp := resCall(t, h, obsPath, map[string]any{
+		"accountId": lqt.ID, "observedAt": "2026-04-01T12:00:00+08:00", "balance": 260,
+	}, nil)
+	resOK(t, obsPath, obs2Resp)
+	obs2 := resDecode[BalanceObserve](t, obsPath, obs2Resp)
+	if got := obs2.ObservedAt.Format("2006-01-02"); got != "2026-04-01" {
+		t.Fatalf("ISO8601 日期应归一化到当日: %s", got)
+	}
+
+	recResp = resCall(t, h, recPath, map[string]any{}, nil)
+	resOK(t, recPath, recResp)
+	_ = json.Unmarshal(recResp.Data, &recs)
+	gotLqt = recs[0]
+	resApprox(t, "lqt ComputedBalance(两点)", gotLqt.ComputedBalance, 260)
+	resApprox(t, "lqt LastDiff(区间)", *gotLqt.LastDiff, 30)
+
+	// ── 序列分析：基线 + 两点 + 尾段 ──
+	anaPath := "/api/v1/finance-observes/analysis"
+	anaResp := resCall(t, h, anaPath, map[string]any{"accountId": lqt.ID}, nil)
+	resOK(t, anaPath, anaResp)
+	ana := resDecode[ObserveAnalysis](t, anaPath, anaResp)
+	if ana.AccountName != "微信零钱通" || len(ana.Points) != 3 {
+		t.Fatalf("分析点数错误: %+v", ana)
+	}
+	base, p1, p2 := ana.Points[0], ana.Points[1], ana.Points[2]
+	if base.ID != 0 || base.Source != "baseline" || base.ObservedAt != "2026-01-04" || base.Balance != 0 || base.Diff != nil {
+		t.Fatalf("隐式基线错误: %+v", base)
+	}
+	if p1.ID != obs1.ID || p1.TxCount != 6 || p1.Diff == nil {
+		t.Fatalf("首点区间错误: %+v", p1)
+	}
+	resApprox(t, "p1 NetFlow", *p1.NetFlow, 60)
+	resApprox(t, "p1 Expected", *p1.Expected, 60)
+	resApprox(t, "p1 Diff", *p1.Diff, 140)
+	if p2.ID != obs2.ID || p2.TxCount != 1 || p2.Diff == nil {
+		t.Fatalf("次点区间错误: %+v", p2)
+	}
+	resApprox(t, "p2 NetFlow", *p2.NetFlow, 30)
+	resApprox(t, "p2 Expected", *p2.Expected, 230)
+	resApprox(t, "p2 Diff", *p2.Diff, 30)
+	resApprox(t, "ana SinceNetChange", ana.SinceNetChange, 0)
+	resApprox(t, "ana ComputedBalance", ana.ComputedBalance, 260)
+
+	// ── 异常分支 ──
+	dup := resCall(t, h, obsPath, map[string]any{"accountId": lqt.ID, "observedAt": "2026-03-01", "balance": 1}, nil)
+	if dup.Code == 0 || !strings.Contains(dup.Message, "已存在") {
+		t.Fatalf("同日重复应拒绝: %+v", dup)
+	}
+	missing := resCall(t, h, obsPath, map[string]any{"accountId": 999999, "observedAt": "2026-05-01", "balance": 1}, nil)
 	if missing.Code != 40400 || missing.Message != "账户不存在" {
-		t.Fatalf("不存在账户应返回 40400: %+v", missing)
+		t.Fatalf("不存在账户应 40400: %+v", missing)
 	}
+	badDate := resCall(t, h, obsPath, map[string]any{"accountId": lqt.ID, "observedAt": "not-a-date", "balance": 1}, nil)
+	if badDate.Code == 0 || !strings.Contains(badDate.Message, "日期格式不正确") {
+		t.Fatalf("非法日期应拒绝: %+v", badDate)
+	}
+
+	// ── 删除观察点：缓存重算 ──
+	delObs := resCall(t, h, "/api/v1/finance-observes/delete", map[string]any{"id": obs1.ID}, nil)
+	resOK(t, "obs delete", delObs)
+	getResp = resCall(t, h, getPath, map[string]any{"id": lqt.ID}, nil)
+	resOK(t, getPath, getResp)
+	resApprox(t, "删除点后缓存(260+0)", resDecode[Account](t, getPath, getResp).Balance, 260)
+
+	anaResp = resCall(t, h, anaPath, map[string]any{"accountId": lqt.ID}, nil)
+	resOK(t, anaPath, anaResp)
+	ana = resDecode[ObserveAnalysis](t, anaPath, anaResp)
+	if len(ana.Points) != 2 {
+		t.Fatalf("删除后分析点数应为 2: %+v", ana)
+	}
+	p1 = ana.Points[1]
+	if p1.TxCount != 7 || p1.Diff == nil {
+		t.Fatalf("删除后区间错误: %+v", p1)
+	}
+	resApprox(t, "删除后 p1 NetFlow", *p1.NetFlow, 90)
+	resApprox(t, "删除后 p1 Diff", *p1.Diff, 170)
+
+	// ── 交易创建 / 删除联动重算 ──
+	txCreatePath := "/api/v1/finance-transactions/create"
+	txResp := resCall(t, h, txCreatePath, map[string]any{
+		"TxDate": "2026-05-01T00:00:00Z", "Amount": 100, "Direction": DirectionIncome, "IsEffective": true, "AccountID": lqt.ID,
+	}, nil)
+	resOK(t, txCreatePath, txResp)
+	getResp = resCall(t, h, getPath, map[string]any{"id": lqt.ID}, nil)
+	resOK(t, getPath, getResp)
+	resApprox(t, "交易创建后缓存(260+100)", resDecode[Account](t, getPath, getResp).Balance, 360)
+
+	txDelResp := resCall(t, h, "/api/v1/finance-transactions/delete", map[string]any{"id": resDecode[TransactionOut](t, txCreatePath, txResp).ID}, nil)
+	resOK(t, "tx delete", txDelResp)
+	getResp = resCall(t, h, getPath, map[string]any{"id": lqt.ID}, nil)
+	resOK(t, getPath, getResp)
+	resApprox(t, "交易删除后缓存回落", resDecode[Account](t, getPath, getResp).Balance, 260)
 }
 
 func TestResInstallmentCreatePay(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -58,15 +59,82 @@ func resFindAccountByID(ctx context.Context, id int) (*Account, error) {
 	return &row, nil
 }
 
-func resSaveAccountBalance(ctx context.Context, id int, balance, lqtYield float64) error {
+func resUpdateAccountBalanceCache(ctx context.Context, id int, balance float64) error {
 	g, err := db(ctx)
 	if err != nil {
 		return err
 	}
-	return g.Model(&Account{}).Where("id = ?", id).Updates(map[string]any{
-		"balance":   balance,
-		"lqt_yield": lqtYield,
-	}).Error
+	return g.Model(&Account{}).Where("id = ?", id).Update("balance", balance).Error
+}
+
+// ── 余额观察点 ─────────────────────────────────────
+
+// resQueryObserves 查询指定账户的全部观察点，按观察日期 ASC、ID ASC（同日多点的旧点在前）。
+func resQueryObserves(ctx context.Context, accountID int) ([]*BalanceObserve, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []*BalanceObserve
+	if err := g.Where("account_id = ?", accountID).
+		Order("observed_at ASC, id ASC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// resAllObservesAsMap 查询全部观察点，按账户分组（重新算缓存用，避免逐账户查询）。
+func resAllObservesAsMap(ctx context.Context) (map[int][]*BalanceObserve, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []*BalanceObserve
+	if err := g.Order("observed_at ASC, id ASC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	out := make(map[int][]*BalanceObserve)
+	for _, r := range rows {
+		out[r.AccountID] = append(out[r.AccountID], r)
+	}
+	return out, nil
+}
+
+func resObserveExistsOnDate(ctx context.Context, accountID int, day time.Time) (bool, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return false, err
+	}
+	var count int64
+	if err := g.Model(&BalanceObserve{}).
+		Where("account_id = ? AND observed_at = ?", accountID, day).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func resSaveObserve(ctx context.Context, row *BalanceObserve) error {
+	g, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	return g.Create(row).Error
+}
+
+func resFindObserveByID(ctx context.Context, id int) (*BalanceObserve, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var row BalanceObserve
+	if err := g.First(&row, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrObserveNotFound
+		}
+		return nil, err
+	}
+	return &row, nil
 }
 
 // resSoftDeleteInstallmentsByAccount 软删指定账户下的全部分期。
@@ -76,6 +144,15 @@ func resSoftDeleteInstallmentsByAccount(ctx context.Context, accountID int) erro
 		return err
 	}
 	return g.Where("account_id = ?", accountID).Delete(&Installment{}).Error
+}
+
+// resSoftDeleteObservesByAccount 账户删除后级联软删其观察点。
+func resSoftDeleteObservesByAccount(ctx context.Context, accountID int) error {
+	g, err := db(ctx)
+	if err != nil {
+		return err
+	}
+	return g.Where("account_id = ?", accountID).Delete(&BalanceObserve{}).Error
 }
 
 // resQueryTransactions 查询全部未删除交易，供余额核对聚合使用。

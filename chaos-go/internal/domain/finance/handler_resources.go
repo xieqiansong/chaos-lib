@@ -22,6 +22,8 @@ var resErrRules = []httpx.ErrRule{
 	{Err: ErrDebtNotFound, Status: http.StatusNotFound, Msg: "债务不存在"},
 	{Err: ErrIncomeNotFound, Status: http.StatusNotFound, Msg: "收入不存在"},
 	{Err: ErrAssetNotFound, Status: http.StatusNotFound, Msg: "物品不存在"},
+	{Err: ErrObserveNotFound, Status: http.StatusNotFound, Msg: "观察点不存在"},
+	{Err: ErrObserveDuplicate, Status: http.StatusBadRequest, Msg: "该日期已存在观察点"},
 	{Err: ErrInvalidParam, Status: http.StatusBadRequest, Msg: "参数无效"},
 }
 
@@ -40,12 +42,41 @@ func registerResourceRoutes(rg *web.RouterGroup) {
 		Searchable:    []string{"name", "bank", "note"},
 		Sortable:      []string{"id", "type", "balance"},
 		V1ListHandler: accountListAction,
+		// Balance 是推算余额的系统缓存（最新观察点 + 点后净流），不接受客户端写入：
+		// 创建时归零，更新时 Protected；真实余额只能通过观察点录入。
+		BeforeCreate: func(row *Account) error {
+			row.Balance = 0
+			row.LqtYield = 0
+			return nil
+		},
+		Protected: []string{"Balance", "LqtYield"},
 		AfterDelete: func(row *Account) error {
-			return resCascadeDeleteAccountInstallments(context.Background(), row.ID)
+			if err := resCascadeDeleteAccountInstallments(context.Background(), row.ID); err != nil {
+				return err
+			}
+			return resSoftDeleteObservesByAccount(context.Background(), row.ID)
 		},
 	}, nil)
 	accountsGroup.POST("/reconcile", accountReconcileAction)
-	accountsGroup.POST("/balance", accountBalanceAction)
+
+	// 余额观察点：真实余额快照，create 走自定义校验（日期解析 / 同日去重 / 事后重算缓存），
+	// list / update / delete 走通用 CRUD；update / delete 后同样重算缓存。
+	observesGroup := crud.RegisterActions[BalanceObserve](rg, "finance-observes", crud.Opts[BalanceObserve]{
+		Searchable:   []string{"note"},
+		Sortable:     []string{"id", "observed_at", "balance"},
+		DefaultOrder: "observed_at DESC, id DESC",
+		Filterable:   []string{"account_id", "source"},
+		V1CreateHandler: observeCreateAction,
+		// BeforeUpdate 占位：避免 AfterUpdate 走“旧版兼容”路径在事务前当作校验执行
+		BeforeUpdate: func(*BalanceObserve) error { return nil },
+		AfterUpdate: func(row *BalanceObserve) error {
+			return resRecomputeAccountBalance(context.Background(), row.AccountID)
+		},
+		AfterDelete: func(row *BalanceObserve) error {
+			return resRecomputeAccountBalance(context.Background(), row.AccountID)
+		},
+	}, nil)
+	observesGroup.POST("/analysis", observeAnalysisAction)
 
 	installmentsGroup := crud.RegisterActions[Installment](rg, "finance-installments", crud.Opts[Installment]{
 		Searchable:   []string{"title", "note"},
@@ -137,18 +168,61 @@ func accountReconcileAction(c *web.Context) {
 	renv.Success(c, rows)
 }
 
-func accountBalanceAction(c *web.Context) {
-	var req resAccountBalanceReq
+// observeCreateAction 新建观察点：日期支持 YYYY-MM-DD 或 ISO8601，同账户同日不重复。
+func observeCreateAction(c *web.Context) {
+	var req resObserveCreateReq
 	if err := envelope.Bind(c, &req); err != nil {
 		renv.Error(c, http.StatusBadRequest, "参数无效")
 		return
 	}
-	acc, err := resUpdateAccountBalance(c.Request.Context(), req.ID, req.Balance, req.LqtYield)
+	if req.AccountID <= 0 {
+		renv.Error(c, http.StatusBadRequest, "accountId 必填")
+		return
+	}
+	day, err := resParseObserveDate(req.ObservedAt)
+	if err != nil {
+		renv.Error(c, http.StatusBadRequest, "观察日期格式不正确，应为 YYYY-MM-DD")
+		return
+	}
+	row, err := resObserveCreate(c.Request.Context(), req.AccountID, day, req.Balance, req.LqtYield, req.Note)
 	if err != nil {
 		httpx.MapError(c, err, resErrRules)
 		return
 	}
-	renv.Success(c, acc)
+	renv.Success(c, row)
+}
+
+func observeAnalysisAction(c *web.Context) {
+	var req resObserveAnalysisReq
+	if err := envelope.Bind(c, &req); err != nil {
+		renv.Error(c, http.StatusBadRequest, "参数无效")
+		return
+	}
+	if req.AccountID <= 0 {
+		renv.Error(c, http.StatusBadRequest, "accountId 必填")
+		return
+	}
+	out, err := resObserveAnalysis(c.Request.Context(), req.AccountID)
+	if err != nil {
+		httpx.MapError(c, err, resErrRules)
+		return
+	}
+	renv.Success(c, out)
+}
+
+// resParseObserveDate 观察日期解析：优先 YYYY-MM-DD，兼容 RFC3339（取日期部分）。
+func resParseObserveDate(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}, ErrInvalidParam
+	}
+	if t, err := time.Parse("2006-01-02", s); err == nil {
+		return t, nil
+	}
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, nil
+	}
+	return time.Time{}, ErrInvalidParam
 }
 
 func installmentPayAction(c *web.Context) {

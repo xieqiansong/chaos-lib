@@ -33,7 +33,7 @@ const columns: DataTableColumn[] = [
         searchable: true,
         search: {label: '关键词', placeholder: '账户名称 / 银行'},
     },
-    {field: 'Balance', title: '当前余额', width: 130, align: 'right'},
+    {field: 'Balance', title: '余额(推算)', width: 130, align: 'right'},
     {field: 'CreditLimit', title: '信用卡额度', width: 116, align: 'right', formatter: (row) => creditLimitText(row as FinanceAccount)},
     {field: 'BillingDay', title: '账单日/还款日', width: 118, align: 'center', formatter: (row) => billingText(row as FinanceAccount)},
     {field: 'Note', title: '备注', minWidth: 150, formatter: (row, value) => (value ? String(value) : '—')},
@@ -43,15 +43,12 @@ const columns: DataTableColumn[] = [
 
 // 内置新建 / 编辑弹窗的表单字段；信用卡专属字段仅在选择「信用卡」类型时出现（showIf）。
 // 归档开关列未传 switch-handler，DataTable 直接以 update({Archived: next}) 保存。
+// 说明：Balance 是推算余额的系统缓存（最新观察点 + 点后净流），不在表单编辑——真实余额去「余额核对」页记观察点。
 const fields: FormField[] = [
     {field: 'Name', title: '账户名称', type: 'text', required: true, span: 12, placeholder: '如 微信零钱 / 招商银行信用卡'},
     {field: 'Type', title: '类型', type: 'select', required: true, span: 12, options: ACCOUNT_TYPE_OPTIONS, placeholder: '选择账户类型'},
     {field: 'Bank', title: '银行/机构', type: 'text', span: 12, placeholder: '可选'},
     {field: 'Last4', title: '卡号尾号', type: 'text', span: 12, placeholder: '可选，如 8888'},
-    // 信用卡欠款按后端约定记负数（看板按 |Balance| 汇总欠款），必须显式放开负值下限；
-    // DataFormDialog 的 number 字段缺省 min=0 会把负余额静默钳回 0。
-    {field: 'Balance', title: '当前余额', type: 'number', span: 12, precision: 2, step: 0.01, min: -99999999, placeholder: '信用卡欠款记负数'},
-    {field: 'LqtYield', title: '零钱通累计收益', type: 'number', span: 12, precision: 2, step: 0.01, placeholder: '仅名称含「零钱通」的账户生效'},
     {field: 'CreditLimit', title: '信用卡额度', type: 'number', span: 24, precision: 2, step: 0.01, showIf: {field: 'Type', equals: 'credit'}},
     // 账单日 / 还款日各占半行：span 6 在 label-width 92px + input-number 右侧按钮下宽度会塔成 0，无法输入
     {field: 'BillingDay', title: '账单日', type: 'number', span: 12, min: 1, max: 31, showIf: {field: 'Type', equals: 'credit'}, defaultValue: 1},
@@ -91,6 +88,7 @@ function balanceClass(balance: number): string {
         >
             <template #toolbar>
                 <span class="section-title">账户管理</span>
+                <span class="section-subtitle">余额为推算值（观察点 + 点后净流），记录真实余额请到「余额核对」页</span>
             </template>
 
             <template #Name="{row}">

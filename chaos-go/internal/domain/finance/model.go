@@ -58,6 +58,12 @@ const (
 	SourceManual = "手动"
 )
 
+// 余额观察点来源
+const (
+    ObserveSourceManual = "manual" // 核对页手动录入
+    ObserveSourceImport = "import" // 预留：导入工具生成
+)
+
 // Account 账户（借记卡 / 信用卡 / 定期存款 / 理财）。
 type Account struct {
 	crud.BaseModel
@@ -75,6 +81,21 @@ type Account struct {
 }
 
 func (Account) TableName() string { return "finance_accounts" }
+
+// BalanceObserve 余额观察点：某一日（日末）记录的账户真实余额快照，
+// 推算余额 = 最新观察点余额 + 该点之后的生效净流；相邻观察点之间可算出差异（对账）。
+// Balance/LqtYield 只足快照记录（LqtYield 仅零钱通累计收益展示用），账户表上的同名列仅为缓存。
+type BalanceObserve struct {
+	crud.BaseModel
+	AccountID  int       `json:"AccountID" gorm:"index;not null"`
+	ObservedAt time.Time `json:"ObservedAt" gorm:"index;not null"` // 日期粒度，存 UTC 零点（当日日末余额）
+	Balance    float64   `json:"Balance"`
+	LqtYield   *float64  `json:"LqtYield" gorm:"default:null"`
+	Source     string    `json:"Source" gorm:"size:20;default:'manual'"`
+	Note       string    `json:"Note" gorm:"size:200"`
+}
+
+func (BalanceObserve) TableName() string { return "finance_balance_observes" }
 
 // Installment 信用卡分期。
 type Installment struct {

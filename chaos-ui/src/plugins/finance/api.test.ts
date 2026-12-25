@@ -6,6 +6,7 @@ vi.mock('@/utils/request', () => ({action: hoisted.action, default: {post: hoist
 import {
     accountsApi,
     createInstallment,
+    createObserve,
     createTransaction,
     importBills,
     listAccounts,
@@ -13,10 +14,11 @@ import {
     listInstallments,
     listReconcile,
     listTransactions,
+    observeAnalysis,
     payInstallment,
     removeInstallment,
+    removeObserve,
     removeTransaction,
-    saveAccountBalance,
     updateTransaction,
 } from './api'
 import type {DataTableApiParams} from '@/components/dataTable/types'
@@ -120,18 +122,27 @@ describe('finance api 契约', () => {
         expect(config).toEqual(expect.objectContaining({timeout: 180000}))
     })
 
-    it('listReconcile / saveAccountBalance 负载符合契约', async () => {
+    it('listReconcile 与观察点接口（create/remove/analysis）负载符合契约', async () => {
         hoisted.action.mockResolvedValueOnce([{ID: 1, Name: '微信零钱'}])
         expect(await listReconcile()).toEqual([{ID: 1, Name: '微信零钱'}])
         expect(hoisted.action).toHaveBeenCalledWith('finance-accounts', 'reconcile')
 
-        hoisted.action.mockResolvedValueOnce({ID: 1, Balance: 88.5})
-        await saveAccountBalance(1, 88.5, 12.3)
-        expect(hoisted.action).toHaveBeenLastCalledWith('finance-accounts', 'balance', {
-            id: 1,
+        hoisted.action.mockResolvedValueOnce({ID: 3, Balance: 88.5})
+        await createObserve({accountId: 1, observedAt: '2026-12-25', balance: 88.5, lqtYield: 12.3, note: '月末'})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-observes', 'create', {
+            accountId: 1,
+            observedAt: '2026-12-25',
             balance: 88.5,
             lqtYield: 12.3,
+            note: '月末',
         })
+
+        await removeObserve(3)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-observes', 'delete', {id: 3})
+
+        hoisted.action.mockResolvedValueOnce({AccountID: 1, Points: [], ComputedBalance: 88.5})
+        expect(await observeAnalysis(1)).toEqual({AccountID: 1, Points: [], ComputedBalance: 88.5})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-observes', 'analysis', {accountId: 1})
     })
 
     it('accountsApi.fetch 把搜索值透传为 meta.keyword 并解包分页，空响应兜底', async () => {
@@ -151,8 +162,6 @@ describe('finance api 契约', () => {
             Bank: '招商银行',
             Type: 'credit',
             Last4: '8888',
-            Balance: -1200,
-            LqtYield: 0,
             CreditLimit: 30000,
             BillingDay: 5,
             DueDay: 25,

@@ -18,7 +18,7 @@ func init() {
 		},
 		Models: []any{
 			&Account{}, &Installment{}, &Category{}, &Transaction{},
-			&Debt{}, &Income{}, &Deposit{}, &Asset{},
+			&Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{},
 		},
 		RegisterRoutes: func(rg *web.RouterGroup) {
 			RegisterV1(rg)

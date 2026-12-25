@@ -177,3 +177,20 @@ CREATE TABLE IF NOT EXISTS finance_assets (
   archived boolean DEFAULT false
 );
 CREATE INDEX IF NOT EXISTS idx_finance_assets_account_id ON finance_assets(account_id);
+
+-- 2026-12-25 余额观察点：某日日末的账户真实余额快照，替代单值「当前余额」；
+-- 推算余额 = 最新观察点 + 该点之后的净流，相邻观察点区间差即对账差异。
+CREATE TABLE IF NOT EXISTS finance_balance_observes (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  account_id bigint NOT NULL,
+  observed_at timestamptz NOT NULL,
+  balance double precision DEFAULT 0,
+  lqt_yield double precision,
+  source varchar(20) DEFAULT 'manual',
+  note varchar(200) DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_finance_balance_observes_account_id ON finance_balance_observes(account_id);
+CREATE INDEX IF NOT EXISTS idx_finance_balance_observes_observed_at ON finance_balance_observes(observed_at);
