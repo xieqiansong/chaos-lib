@@ -16,7 +16,9 @@ const {
     errorMessage,
     load,
     onBalanceChange,
+    onBalanceBlur,
     onYieldChange,
+    onYieldBlur,
     saveRow,
     saving,
     summary,
@@ -152,28 +154,32 @@ function typeTagType(row: ReconcileRowModel): 'primary' | 'danger' | 'info' | 's
 
                 <el-table-column label="当前余额" width="150" align="center">
                     <template #default="{row}">
+                        <!-- 不设 `:precision`：初始值 0.00 时组件会在每敲一键后强制格式化重写，
+                             光标被重置导致无法正常输入（如键入 66.66 变 0.67）；
+                             两位小数在失焦时由 onBalanceChange 里的 moneyRound 归一。 -->
                         <el-input-number
                             v-model="row.CurrentBalance"
-                            :precision="2"
                             :controls="false"
                             size="small"
                             class="cell-input"
                             @change="onBalanceChange(row)"
+                            @blur="onBalanceBlur(row)"
                         />
                     </template>
                 </el-table-column>
 
                 <el-table-column label="零钱通累计收益" width="150" align="center">
                     <template #default="{row}">
+                        <!-- 同上：不带 precision，失焦时由 moneyRound 归一为两位小数。 -->
                         <el-input-number
                             v-if="isLqt(row)"
                             v-model="row.LqtYield"
-                            :precision="2"
                             :min="0"
                             :controls="false"
                             size="small"
                             class="cell-input"
                             @change="onYieldChange(row)"
+                            @blur="onYieldBlur(row)"
                         />
                         <span v-else class="num--muted">—</span>
                     </template>

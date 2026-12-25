@@ -54,6 +54,11 @@ export function useFinanceReconcile() {
         row.Dirty = true
     }
 
+    /** 当前余额失焦：归一两位小数（输入框不设 `precision`，避免逐键重格式化打断输入） */
+    function onBalanceBlur(row: ReconcileRowModel): void {
+        onBalanceChange(row)
+    }
+
     /** 编辑零钱通累计收益：收益计入期间收入与净变动，再倒推期初 */
     function onYieldChange(row: ReconcileRowModel): void {
         row.LqtYield = moneyRound(row.LqtYield)
@@ -61,6 +66,11 @@ export function useFinanceReconcile() {
         row.NetChange = moneyRound(row.BaseNetChange + row.LqtYield)
         row.EstimatedInitial = moneyRound(row.CurrentBalance - row.NetChange)
         row.Dirty = true
+    }
+
+    /** 收益失焦：归一两位小数 */
+    function onYieldBlur(row: ReconcileRowModel): void {
+        onYieldChange(row)
     }
 
     /** 逐行保存当前余额（零钱通收益仅在该账户为零钱通时会被后端采纳） */
@@ -99,7 +109,9 @@ export function useFinanceReconcile() {
         errorMessage,
         load,
         onBalanceChange,
+        onBalanceBlur,
         onYieldChange,
+        onYieldBlur,
         saveRow,
         saving,
         summary,

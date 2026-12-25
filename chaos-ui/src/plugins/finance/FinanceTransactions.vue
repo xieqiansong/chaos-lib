@@ -229,9 +229,10 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
                     </el-col>
                     <el-col :span="12">
                         <el-form-item label="金额" required>
+                            <!-- 与核对页一致：不设 precision，避免初值 0.00 时逐键重格式化打断输入；
+                                 提交时由 submitEdit 里的 round 归一为两位小数。 -->
                             <el-input-number
                                 v-model="editForm.Amount"
-                                :precision="2"
                                 :step="1"
                                 :controls="false"
                                 placeholder="支出自动记为负数"
