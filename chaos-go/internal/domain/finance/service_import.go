@@ -310,8 +310,9 @@ func (r *importRunner) importEnsureAccount(paymentMethod string) (*int, error) {
 	if id := r.importFindAccountByName(parsed.Name); id != nil {
 		return id, nil
 	}
-	// 没有尾号时，尝试按银行 + 类型匹配已有账户
-	if parsed.Last4 == "" && parsed.Bank != "" && parsed.Bank != "未知" {
+	// 仅「纯银行名」支付方式（QQ 钱包导出常只有"工商银行"无尾号）按银行 + 类型匹配已有账户。
+	// 钱包类（零钱 / 零钱通 / 余额宝等）是各自独立的账本，绝不并入同银行的其它账户。
+	if parsed.BankNameOnly && parsed.Bank != "" && parsed.Bank != "未知" {
 		if id := r.importFindAccountByBankType(parsed.Bank, parsed.Type); id != nil {
 			return id, nil
 		}

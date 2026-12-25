@@ -608,3 +608,82 @@ func TestImportHTTPImportBillsBatch(t *testing.T) {
 		t.Errorf("成功文件结果不正确: %+v", result.Files[0])
 	}
 }
+
+// TestImportWalletAccountsFromBills 回归：从空库导入微信 + 支付宝账单，
+// 应自动创建并区分四类钱包账户（微信零钱 / 微信零钱通 / 支付宝余额 / 余额宝）。
+func TestImportWalletAccountsFromBills(t *testing.T) {
+	d := impTestDB(t)
+	ctx := context.Background()
+
+	wechatBill := impCSV(
+		"微信支付账单明细列表,,,,,,,,,",
+		"交易时间,交易类型,交易对方,商品,收/支,金额(元),支付方式,当前状态,交易单号,商户单号,备注",
+		// 支出走零钱 → 微信零钱
+		"2026-11-01 10:00:00,商户消费,美团外卖,午餐,支出,25.00,零钱,支付成功,WALLET001,M001,/",
+		// 中性：零钱转入零钱通 → 微信零钱 → 微信零钱通
+		"2026-11-02 11:00:00,转入零钱通-来自零钱,本人,转入零钱通-来自零钱,/,100.00,零钱,已转入零钱通,WALLET002,M002,/",
+		// 收入支付方式为 / 且状态已存入零钱 → 微信零钱；已转入零钱通 → 零钱通
+		"2026-11-03 12:00:00,微信红包,张三,红包,收入,50.00,/,已存入零钱,WALLET003,M003,/",
+		"2026-11-04 12:00:00,微信红包,李四,红包,收入,8.00,/,已转入零钱通,WALLET004,M004,/",
+	)
+	if _, err := importOne(ctx, wechatBill, "微信账单.csv", SourceWechat); err != nil {
+		t.Fatalf("导入微信账单失败: %v", err)
+	}
+
+	alipayBill := impCSV(
+		"支付宝交易记录明细查询",
+		"交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注",
+		// 支出，收/付款方式为 / → 账户余额 → 支付宝余额
+		"2026-11-01 10:00:00,餐饮美食,肯德基,KFC,午餐,支出,30.00,/,交易成功,WALLET101,A101,/",
+		// 不计收支：收益发放 → 余额宝
+		"2026-11-02 11:00:00,投资理财,余额宝,余额宝,收益发放,不计收支,5.00,余额宝,交易成功,WALLET102,A102,/",
+		// 收入显式 账户余额 → 支付宝余额
+		"2026-11-03 12:00:00,转账,张三,zhangsan,转账,收入,50.00,账户余额,交易成功,WALLET103,A103,/",
+	)
+	if _, err := importOne(ctx, alipayBill, "支付宝账单.csv", SourceAlipay); err != nil {
+		t.Fatalf("导入支付宝账单失败: %v", err)
+	}
+
+	// 四类钱包账户应全部自动创建，且银行 / 类型正确
+	var accounts []Account
+	if err := d.Find(&accounts).Error; err != nil {
+		t.Fatalf("查询账户失败: %v", err)
+	}
+	byName := map[string]Account{}
+	for _, a := range accounts {
+		byName[a.Name] = a
+	}
+	for name, bank := range map[string]string{
+		"微信零钱":  "微信",
+		"微信零钱通": "微信",
+		"支付宝余额": "支付宝",
+		"余额宝":   "支付宝",
+	} {
+		acc, ok := byName[name]
+		if !ok {
+			names := make([]string, 0, len(accounts))
+			for _, a := range accounts {
+				names = append(names, a.Name)
+			}
+			t.Errorf("账户 %s 未自动创建（现有: %v）", name, strings.Join(names, ", "))
+			continue
+		}
+		if acc.Bank != bank || acc.Type != AccountTypeDebit {
+			t.Errorf("账户 %s 字段不正确: bank=%q type=%q", name, acc.Bank, acc.Type)
+		}
+	}
+
+	// 绑定关系抽查：零钱支出 → 微信零钱；转入零钱通的收入 → 零钱通；收益发放 → 转入余额宝
+	tx1 := impTxByTradeNo(t, d, "WALLET001")
+	if tx1.AccountID == nil || *tx1.AccountID != byName["微信零钱"].ID {
+		t.Errorf("WALLET001 应绑定微信零钱, got %v", tx1.AccountID)
+	}
+	tx4 := impTxByTradeNo(t, d, "WALLET004")
+	if tx4.AccountID == nil || *tx4.AccountID != byName["微信零钱通"].ID {
+		t.Errorf("WALLET004（已转入零钱通）应绑定微信零钱通, got %v", tx4.AccountID)
+	}
+	tx102 := impTxByTradeNo(t, d, "WALLET102")
+	if tx102.TransferToAccountID == nil || *tx102.TransferToAccountID != byName["余额宝"].ID {
+		t.Errorf("WALLET102 收益发放应转入余额宝, got %v", tx102.TransferToAccountID)
+	}
+}

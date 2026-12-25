@@ -359,9 +359,13 @@ type importPaymentMethodInfo struct {
 	Type  string // debit / credit
 	Last4 string
 	Name  string
+	// BankNameOnly 支付方式仅为银行名（如 QQ 钱包导出的“工商银行”），无卡号尾号。
+	// 仅此类允许按「银行 + 类型」模糊匹配已有账户；
+	// 钱包类（零钱 / 零钱通 / 余额宝等）名称唯一，各自独立建户，不做银行级合并。
+	BankNameOnly bool
 }
 
-var importWalletBankNames = map[string]bool{
+var importBankOnlyNames = map[string]bool{
 	"工商银行": true, "中国工商银行": true, "建设银行": true, "中国建设银行": true,
 	"农业银行": true, "中国农业银行": true, "中国银行": true, "招商银行": true,
 	"交通银行": true, "邮储银行": true, "中国邮政储蓄银行": true,
@@ -386,12 +390,12 @@ func importParsePaymentMethod(pm string) *importPaymentMethodInfo {
 	if pm == "QQ钱包余额" || pm == "QQ钱包" || pm == "QQ余额" {
 		return &importPaymentMethodInfo{Bank: "QQ", Type: AccountTypeDebit, Last4: "", Name: "QQ钱包余额"}
 	}
-	if importWalletBankNames[pm] {
+	if importBankOnlyNames[pm] {
 		bank := pm
 		if strings.HasPrefix(pm, "中国") && pm != "中国银行" {
 			bank = strings.TrimPrefix(pm, "中国")
 		}
-		return &importPaymentMethodInfo{Bank: bank, Type: AccountTypeDebit, Last4: "", Name: pm}
+		return &importPaymentMethodInfo{Bank: bank, Type: AccountTypeDebit, Last4: "", Name: pm, BankNameOnly: true}
 	}
 	if pm == "账户余额" || pm == "账户余额(个人余额)" || pm == "余额" {
 		return &importPaymentMethodInfo{Bank: "支付宝", Type: AccountTypeDebit, Last4: "", Name: "支付宝余额"}
