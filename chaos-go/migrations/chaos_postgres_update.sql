@@ -26,3 +26,152 @@ CREATE INDEX IF NOT EXISTS idx_api_logs_request_id ON api_logs(request_id);
 -- 2026-12-24 browser_histories.url 加索引：frequent/bookmarks 接口按 url JOIN 两表，
 -- 无索引时 SQLite 全表扫描叠加 WAL 写竞争导致接口 26s+ 超时
 CREATE INDEX IF NOT EXISTS idx_browser_histories_url ON browser_histories(url);
+
+-- 2026-12-25 家庭财务模块（internal/domain/finance）新增 8 张表，统一 finance_ 前缀
+CREATE TABLE IF NOT EXISTS finance_accounts (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  name varchar(100) NOT NULL,
+  bank varchar(100) DEFAULT '',
+  type varchar(20) NOT NULL,
+  last4 varchar(4) DEFAULT '',
+  balance double precision DEFAULT 0,
+  lqt_yield double precision DEFAULT 0,
+  credit_limit double precision DEFAULT 0,
+  billing_day bigint DEFAULT 1,
+  due_day bigint DEFAULT 10,
+  note text DEFAULT '',
+  archived boolean DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS idx_finance_accounts_type ON finance_accounts(type);
+
+CREATE TABLE IF NOT EXISTS finance_installments (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  account_id bigint NOT NULL,
+  title varchar(200) NOT NULL,
+  total_amount double precision DEFAULT 0,
+  total_periods bigint NOT NULL,
+  paid_periods bigint DEFAULT 0,
+  fee_rate double precision DEFAULT 0,
+  period_amount double precision DEFAULT 0,
+  start_date timestamptz,
+  status varchar(20) DEFAULT 'active',
+  note text DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_finance_installments_account_id ON finance_installments(account_id);
+CREATE INDEX IF NOT EXISTS idx_finance_installments_status ON finance_installments(status);
+
+CREATE TABLE IF NOT EXISTS finance_categories (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  name varchar(50) NOT NULL,
+  kind varchar(20) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_finance_categories_kind ON finance_categories(kind);
+
+CREATE TABLE IF NOT EXISTS finance_transactions (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  tx_date timestamptz NOT NULL,
+  tx_datetime timestamptz,
+  source varchar(20) DEFAULT '',
+  raw_category varchar(100) DEFAULT '',
+  category_id bigint,
+  counterpart varchar(200) DEFAULT '',
+  description varchar(300) DEFAULT '',
+  amount double precision DEFAULT 0,
+  direction varchar(20) DEFAULT '',
+  transfer_to_account_id bigint,
+  note text DEFAULT '',
+  account_id bigint,
+  trade_no varchar(100) DEFAULT '',
+  merchant_no varchar(100) DEFAULT '',
+  status varchar(50) DEFAULT '',
+  is_effective boolean DEFAULT false,
+  payment_method varchar(100) DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_tx_date ON finance_transactions(tx_date);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_source ON finance_transactions(source);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_category_id ON finance_transactions(category_id);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_direction ON finance_transactions(direction);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_account_id ON finance_transactions(account_id);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_trade_no ON finance_transactions(trade_no);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_merchant_no ON finance_transactions(merchant_no);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_is_effective ON finance_transactions(is_effective);
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_payment_method ON finance_transactions(payment_method);
+
+CREATE TABLE IF NOT EXISTS finance_debts (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  creditor varchar(100) NOT NULL,
+  description varchar(300) DEFAULT '',
+  total_amount double precision DEFAULT 0,
+  paid_amount double precision DEFAULT 0,
+  due_date timestamptz,
+  note text DEFAULT '',
+  settled boolean DEFAULT false
+);
+
+CREATE TABLE IF NOT EXISTS finance_incomes (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  income_date timestamptz NOT NULL,
+  source varchar(100) NOT NULL,
+  amount double precision DEFAULT 0,
+  note text DEFAULT '',
+  account_id bigint
+);
+CREATE INDEX IF NOT EXISTS idx_finance_incomes_income_date ON finance_incomes(income_date);
+CREATE INDEX IF NOT EXISTS idx_finance_incomes_account_id ON finance_incomes(account_id);
+
+CREATE TABLE IF NOT EXISTS finance_deposits (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  name varchar(200) NOT NULL,
+  type varchar(20) NOT NULL,
+  principal double precision DEFAULT 0,
+  annual_rate double precision DEFAULT 0,
+  start_date timestamptz,
+  end_date timestamptz,
+  is_floating boolean DEFAULT false,
+  current_value double precision DEFAULT 0,
+  note text DEFAULT '',
+  account_id bigint
+);
+CREATE INDEX IF NOT EXISTS idx_finance_deposits_type ON finance_deposits(type);
+CREATE INDEX IF NOT EXISTS idx_finance_deposits_account_id ON finance_deposits(account_id);
+
+CREATE TABLE IF NOT EXISTS finance_assets (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  name varchar(200) NOT NULL,
+  category varchar(50) DEFAULT '',
+  purchase_date timestamptz,
+  purchase_price double precision DEFAULT 0,
+  used_since timestamptz,
+  current_value double precision DEFAULT 0,
+  condition varchar(20) DEFAULT 'in_use',
+  location varchar(100) DEFAULT '',
+  account_id bigint,
+  serial_no varchar(100) DEFAULT '',
+  note text DEFAULT '',
+  archived boolean DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS idx_finance_assets_account_id ON finance_assets(account_id);

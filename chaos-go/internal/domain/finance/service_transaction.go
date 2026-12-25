@@ -1,0 +1,122 @@
+package finance
+
+import (
+	"context"
+	"sort"
+	"time"
+)
+
+// TransactionOut 交易明细行（附带分类 / 账户名称）。
+type TransactionOut struct {
+	Transaction
+	CategoryName string `json:"CategoryName"`
+	AccountName  string `json:"AccountName"`
+}
+
+// TransactionSummary 按分类汇总行。
+type TransactionSummary struct {
+	Category string  `json:"Category"`
+	Amount   float64 `json:"Amount"`
+	Count    int64   `json:"Count"`
+}
+
+// txListParams 交易列表筛选与分页参数。
+type txListParams struct {
+	Start        *time.Time
+	EndExclusive *time.Time
+	Source       string
+	CategoryID   *int
+	AccountID    *int
+	IsEffective  *bool
+	Keyword      string
+	Page         int
+	PageSize     int
+}
+
+// txList 查询交易列表并映射分类 / 账户名称。
+func txList(ctx context.Context, p txListParams) ([]TransactionOut, int64, error) {
+	rows, total, err := txListRepo(ctx, p)
+	if err != nil {
+		return nil, 0, err
+	}
+	catNames, accNames, err := txNameMaps(ctx, rows)
+	if err != nil {
+		return nil, 0, err
+	}
+	outs := make([]TransactionOut, 0, len(rows))
+	for _, row := range rows {
+		out := TransactionOut{Transaction: row}
+		if row.CategoryID != nil {
+			out.CategoryName = catNames[*row.CategoryID]
+		}
+		if row.AccountID != nil {
+			out.AccountName = accNames[*row.AccountID]
+		}
+		outs = append(outs, out)
+	}
+	return outs, total, nil
+}
+
+// txCreate 创建交易并返回带分类 / 账户名称的结果。
+func txCreate(ctx context.Context, row *Transaction) (*TransactionOut, error) {
+	if err := txCreateRepo(ctx, row); err != nil {
+		return nil, err
+	}
+	catNames, accNames, err := txNameMaps(ctx, []Transaction{*row})
+	if err != nil {
+		return nil, err
+	}
+	out := &TransactionOut{Transaction: *row}
+	if row.CategoryID != nil {
+		out.CategoryName = catNames[*row.CategoryID]
+	}
+	if row.AccountID != nil {
+		out.AccountName = accNames[*row.AccountID]
+	}
+	return out, nil
+}
+
+// txSummary 统计 [start, endExclusive) 内生效交易，按分类名分组（分类为空归"未分类"）。
+func txSummary(ctx context.Context, start, endExclusive time.Time) ([]TransactionSummary, error) {
+	aggs, err := txSummaryRepo(ctx, start, endExclusive)
+	if err != nil {
+		return nil, err
+	}
+	catNames, err := txCategoryNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	merged := make(map[string]*TransactionSummary)
+	order := make([]string, 0, len(aggs))
+	for _, a := range aggs {
+		name := "未分类"
+		if a.CategoryID != nil {
+			if n, ok := catNames[*a.CategoryID]; ok && n != "" {
+				name = n
+			}
+		}
+		s, ok := merged[name]
+		if !ok {
+			s = &TransactionSummary{Category: name}
+			merged[name] = s
+			order = append(order, name)
+		}
+		s.Amount += a.TotalAmount
+		s.Count += a.TxCount
+	}
+
+	out := make([]TransactionSummary, 0, len(merged))
+	for _, name := range order {
+		s := merged[name]
+		out = append(out, TransactionSummary{
+			Category: name,
+			Amount:   round2(s.Amount),
+			Count:    s.Count,
+		})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].Amount > out[j].Amount
+	})
+	return out, nil
+}

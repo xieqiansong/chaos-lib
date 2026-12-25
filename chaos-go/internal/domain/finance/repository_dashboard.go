@@ -1,0 +1,123 @@
+package finance
+
+import (
+	"context"
+	"time"
+)
+
+// dashCategoryAgg 上月按分类聚合的支出行。
+type dashCategoryAgg struct {
+	CategoryName *string
+	TotalAmount  float64
+	TxCount      int64
+}
+
+// dashDailyAgg 上月按交易日聚合的支出行。
+type dashDailyAgg struct {
+	TxDate      time.Time
+	TotalAmount float64
+}
+
+// dashIncomeAgg 上月按来源聚合的收入行。
+type dashIncomeAgg struct {
+	Source      string
+	TotalAmount float64
+}
+
+func listDashAccounts(ctx context.Context) ([]Account, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Account
+	err = g.Model(&Account{}).Where("archived = ?", false).Order("id ASC").Find(&rows).Error
+	return rows, err
+}
+
+func listDashDeposits(ctx context.Context) ([]Deposit, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Deposit
+	err = g.Model(&Deposit{}).Order("id ASC").Find(&rows).Error
+	return rows, err
+}
+
+func listDashDebts(ctx context.Context) ([]Debt, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Debt
+	err = g.Model(&Debt{}).Where("settled = ?", false).Order("id ASC").Find(&rows).Error
+	return rows, err
+}
+
+func listDashActiveInstallments(ctx context.Context) ([]Installment, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Installment
+	err = g.Model(&Installment{}).Where("status = ?", InstallmentStatusActive).Order("id ASC").Find(&rows).Error
+	return rows, err
+}
+
+func listDashAssets(ctx context.Context) ([]Asset, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []Asset
+	err = g.Model(&Asset{}).Where("archived = ?", false).Order("id ASC").Find(&rows).Error
+	return rows, err
+}
+
+// dashListExpenseByCategory 统计 [start, endExclusive) 内生效交易的分类支出汇总。
+func dashListExpenseByCategory(ctx context.Context, start, endExclusive time.Time) ([]dashCategoryAgg, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []dashCategoryAgg
+	err = g.Table("finance_transactions").
+		Select("finance_categories.name AS category_name, SUM(finance_transactions.amount) AS total_amount, COUNT(*) AS tx_count").
+		Joins("LEFT JOIN finance_categories ON finance_categories.id = finance_transactions.category_id AND finance_categories.is_deleted = 0").
+		Where("finance_transactions.is_deleted = 0 AND finance_transactions.is_effective = ? AND finance_transactions.tx_date >= ? AND finance_transactions.tx_date < ?", true, start, endExclusive).
+		Group("finance_categories.name").
+		Find(&rows).Error
+	return rows, err
+}
+
+// dashListDailyExpense 统计 [start, endExclusive) 内生效交易的每日支出汇总（按日期升序）。
+func dashListDailyExpense(ctx context.Context, start, endExclusive time.Time) ([]dashDailyAgg, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []dashDailyAgg
+	err = g.Table("finance_transactions").
+		Select("tx_date, SUM(amount) AS total_amount").
+		Where("is_deleted = 0 AND is_effective = ? AND tx_date >= ? AND tx_date < ?", true, start, endExclusive).
+		Group("tx_date").
+		Order("tx_date ASC").
+		Find(&rows).Error
+	return rows, err
+}
+
+// dashListIncomeBySource 统计 [start, endExclusive) 内未删收入按来源的汇总。
+func dashListIncomeBySource(ctx context.Context, start, endExclusive time.Time) ([]dashIncomeAgg, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []dashIncomeAgg
+	err = g.Table("finance_incomes").
+		Select("source, SUM(amount) AS total_amount").
+		Where("is_deleted = 0 AND income_date >= ? AND income_date < ?", start, endExclusive).
+		Group("source").
+		Order("source ASC").
+		Find(&rows).Error
+	return rows, err
+}

@@ -6,6 +6,7 @@ import (
 	_ "chaos-go/internal/domain/dashboard"
 	_ "chaos-go/internal/domain/dict"
 	"chaos-go/internal/domain/envvar"
+	_ "chaos-go/internal/domain/finance"
 	_ "chaos-go/internal/domain/filelink"
 	_ "chaos-go/internal/domain/items"
 	_ "chaos-go/internal/domain/polyform"

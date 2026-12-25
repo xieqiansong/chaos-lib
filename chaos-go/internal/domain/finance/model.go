@@ -1,0 +1,189 @@
+package finance
+
+import (
+	"time"
+
+	"chaos-go/internal/framework/crud"
+)
+
+// 账户类型
+const (
+	AccountTypeDebit      = "debit"
+	AccountTypeCredit     = "credit"
+	AccountTypeSavings    = "savings"
+	AccountTypeInvestment = "investment"
+)
+
+// 分期状态
+const (
+	InstallmentStatusActive = "active"
+	InstallmentStatusDone   = "done"
+)
+
+// 分类种类
+const (
+	CategoryKindExpense = "expense"
+	CategoryKindIncome  = "income"
+)
+
+// 交易方向
+const (
+	DirectionExpense = "expense"
+	DirectionIncome  = "income"
+	DirectionNeutral = "neutral"
+)
+
+// 存款/理财类型
+const (
+	DepositTypeFixed  = "fixed"
+	DepositTypeWealth = "wealth"
+)
+
+// 物品状况
+const (
+	AssetConditionInUse    = "in_use"
+	AssetConditionIdle     = "idle"
+	AssetConditionStored   = "stored"
+	AssetConditionSold     = "sold"
+	AssetConditionScrapped = "scrapped"
+	AssetConditionLost     = "lost"
+)
+
+// 账单来源平台
+const (
+	SourceWechat = "微信"
+	SourceAlipay = "支付宝"
+	SourceJD     = "京东"
+	SourceQQ     = "QQ钱包"
+	SourceManual = "手动"
+)
+
+// Account 账户（借记卡 / 信用卡 / 定期存款 / 理财）。
+type Account struct {
+	crud.BaseModel
+	Name        string  `json:"Name" gorm:"size:100;not null"`
+	Bank        string  `json:"Bank" gorm:"size:100"`
+	Type        string  `json:"Type" gorm:"size:20;not null;index"`
+	Last4       string  `json:"Last4" gorm:"size:4"`
+	Balance     float64 `json:"Balance"`
+	LqtYield    float64 `json:"LqtYield"`
+	CreditLimit float64 `json:"CreditLimit"`
+	BillingDay  int     `json:"BillingDay" gorm:"default:1"`
+	DueDay      int     `json:"DueDay" gorm:"default:10"`
+	Note        string  `json:"Note" gorm:"type:text"`
+	Archived    bool    `json:"Archived" gorm:"default:false"`
+}
+
+func (Account) TableName() string { return "finance_accounts" }
+
+// Installment 信用卡分期。
+type Installment struct {
+	crud.BaseModel
+	AccountID    int       `json:"AccountID" gorm:"index;not null"`
+	Title        string    `json:"Title" gorm:"size:200;not null"`
+	TotalAmount  float64   `json:"TotalAmount"`
+	TotalPeriods int       `json:"TotalPeriods" gorm:"not null"`
+	PaidPeriods  int       `json:"PaidPeriods"`
+	FeeRate      float64   `json:"FeeRate"`
+	PeriodAmount float64   `json:"PeriodAmount"`
+	StartDate    time.Time `json:"StartDate"`
+	Status       string    `json:"Status" gorm:"size:20;default:'active';index"`
+	Note         string    `json:"Note" gorm:"type:text"`
+}
+
+func (Installment) TableName() string { return "finance_installments" }
+
+// Category 收支分类。
+type Category struct {
+	crud.BaseModel
+	Name string `json:"Name" gorm:"size:50;not null"`
+	Kind string `json:"Kind" gorm:"size:20;not null;index"`
+}
+
+func (Category) TableName() string { return "finance_categories" }
+
+// Transaction 交易明细。
+type Transaction struct {
+	crud.BaseModel
+	TxDate              time.Time  `json:"TxDate" gorm:"index;not null"`
+	TxDatetime          *time.Time `json:"TxDatetime"`
+	Source              string     `json:"Source" gorm:"size:20;index"`
+	RawCategory         string     `json:"RawCategory" gorm:"size:100"`
+	CategoryID          *int       `json:"CategoryID" gorm:"index"`
+	Counterpart         string     `json:"Counterpart" gorm:"size:200"`
+	Description         string     `json:"Description" gorm:"size:300"`
+	Amount              float64    `json:"Amount"`
+	Direction           string     `json:"Direction" gorm:"size:20;index"`
+	TransferToAccountID *int       `json:"TransferToAccountID"`
+	Note                string     `json:"Note" gorm:"type:text"`
+	AccountID           *int       `json:"AccountID" gorm:"index"`
+	TradeNo             string     `json:"TradeNo" gorm:"size:100;index"`
+	MerchantNo          string     `json:"MerchantNo" gorm:"size:100;index"`
+	Status              string     `json:"Status" gorm:"size:50"`
+	IsEffective         bool       `json:"IsEffective" gorm:"index"`
+	PaymentMethod       string     `json:"PaymentMethod" gorm:"size:100;index"`
+}
+
+func (Transaction) TableName() string { return "finance_transactions" }
+
+// Debt 家庭债务。
+type Debt struct {
+	crud.BaseModel
+	Creditor    string     `json:"Creditor" gorm:"size:100;not null"`
+	Description string     `json:"Description" gorm:"size:300"`
+	TotalAmount float64    `json:"TotalAmount"`
+	PaidAmount  float64    `json:"PaidAmount"`
+	DueDate     *time.Time `json:"DueDate"`
+	Note        string     `json:"Note" gorm:"type:text"`
+	Settled     bool       `json:"Settled" gorm:"default:false"`
+}
+
+func (Debt) TableName() string { return "finance_debts" }
+
+// Income 手动收入。
+type Income struct {
+	crud.BaseModel
+	IncomeDate time.Time `json:"IncomeDate" gorm:"index;not null"`
+	Source     string    `json:"Source" gorm:"size:100;not null"`
+	Amount     float64   `json:"Amount"`
+	Note       string    `json:"Note" gorm:"type:text"`
+	AccountID  *int      `json:"AccountID" gorm:"index"`
+}
+
+func (Income) TableName() string { return "finance_incomes" }
+
+// Deposit 存款 / 理财。
+type Deposit struct {
+	crud.BaseModel
+	Name         string     `json:"Name" gorm:"size:200;not null"`
+	Type         string     `json:"Type" gorm:"size:20;not null;index"`
+	Principal    float64    `json:"Principal"`
+	AnnualRate   float64    `json:"AnnualRate"`
+	StartDate    time.Time  `json:"StartDate"`
+	EndDate      *time.Time `json:"EndDate"`
+	IsFloating   bool       `json:"IsFloating"`
+	CurrentValue float64    `json:"CurrentValue"`
+	Note         string     `json:"Note" gorm:"type:text"`
+	AccountID    *int       `json:"AccountID" gorm:"index"`
+}
+
+func (Deposit) TableName() string { return "finance_deposits" }
+
+// Asset 物品资产。
+type Asset struct {
+	crud.BaseModel
+	Name          string     `json:"Name" gorm:"size:200;not null"`
+	Category      string     `json:"Category" gorm:"size:50"`
+	PurchaseDate  time.Time  `json:"PurchaseDate"`
+	PurchasePrice float64    `json:"PurchasePrice"`
+	UsedSince     *time.Time `json:"UsedSince"`
+	CurrentValue  float64    `json:"CurrentValue"`
+	Condition     string     `json:"Condition" gorm:"size:20;default:'in_use'"`
+	Location      string     `json:"Location" gorm:"size:100"`
+	AccountID     *int       `json:"AccountID" gorm:"index"`
+	SerialNo      string     `json:"SerialNo" gorm:"size:100"`
+	Note          string     `json:"Note" gorm:"type:text"`
+	Archived      bool       `json:"Archived" gorm:"default:false"`
+}
+
+func (Asset) TableName() string { return "finance_assets" }

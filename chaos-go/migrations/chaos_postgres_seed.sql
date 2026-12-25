@@ -120,3 +120,36 @@ BEGIN
       ('purchase_source', '其他',   '其他',   0, 5, true, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
   END IF;
 END $$;
+
+-- ── 5. 家庭财务默认分类（finance_categories）：表为空时写入，幂等 ──
+DO $$
+DECLARE
+  v_cnt integer;
+BEGIN
+  SELECT count(*) INTO v_cnt FROM public.finance_categories WHERE is_deleted = 0;
+  IF v_cnt = 0 THEN
+    INSERT INTO public.finance_categories (name, kind, is_deleted, created_at, updated_at)
+    VALUES
+      ('餐饮美食', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('交通出行', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('日用百货', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('服饰美容', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('住房物业', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('水电网费', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('医疗健康', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('文教娱乐', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('充值游戏', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('公益捐赠', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('保险', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('转账退款', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('投资理财', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('亲属卡支出', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('其他支出', 'expense', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('工资薪酬', 'income', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('奖金', 'income', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('理财收益', 'income', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('退款收入', 'income', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('转账收入', 'income', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('其他收入', 'income', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+  END IF;
+END $$;
