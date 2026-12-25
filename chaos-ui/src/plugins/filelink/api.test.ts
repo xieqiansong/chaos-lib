@@ -37,4 +37,26 @@ describe('filelink api 契约', () => {
         expect(hoisted.action).toHaveBeenLastCalledWith('file-links', 'statusOf', {id: 5})
         expect(res.LinkStatus).toBe('normal')
     })
+
+    it('搬迁预检 / 启动 / 状态 / 取消负载与动作名符合后端契约', async () => {
+        const payload = {OriginPath: 'C:\\work\\BigFolder', DestinationPath: 'D:\\BigFolder', Remark: 'demo'}
+        hoisted.action.mockResolvedValue({SourceBytes: 100, FileCount: 2, FreeBytes: 500, SameVolume: false, ReparsePoints: []})
+        const pre = await fileLinkApi.precheckRelocate(payload)
+        expect(hoisted.action).toHaveBeenLastCalledWith('file-links', 'relocate/precheck', payload)
+        expect(pre.SourceBytes).toBe(100)
+
+        hoisted.action.mockResolvedValue({JobID: 'job-1'})
+        const started = await fileLinkApi.startRelocate(payload)
+        expect(hoisted.action).toHaveBeenLastCalledWith('file-links', 'relocate', payload)
+        expect(started.JobID).toBe('job-1')
+
+        hoisted.action.mockResolvedValue({JobID: 'job-1', Status: 'running', Percent: 30, Occupied: []})
+        const st = await fileLinkApi.relocateStatus('job-1')
+        expect(hoisted.action).toHaveBeenLastCalledWith('file-links', 'relocate/status', {jobId: 'job-1'})
+        expect(st.Percent).toBe(30)
+
+        hoisted.action.mockResolvedValue({JobID: 'job-1'})
+        await fileLinkApi.cancelRelocate('job-1')
+        expect(hoisted.action).toHaveBeenLastCalledWith('file-links', 'relocate/cancel', {jobId: 'job-1'})
+    })
 })

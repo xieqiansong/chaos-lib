@@ -5,6 +5,7 @@
 //   - db.go：原生 SQL 查询辅助
 //   - env_var*.go：环境变量读写（Windows 注册表；其他平台降级实现）
 //   - file_link*.go：文件连接（Windows Junction；其他平台降级实现）
+//   - file_lock*.go：目录快照、占用探测与磁盘可用空间（Windows / 其他平台降级实现）
 //   - http.go：带默认超时的 HTTP 客户端封装
 //   - port_forwarding.go：遗留进程内 TCP 端口转发器（新代码优先用 domain/portfwd）
 //   - project_fs*.go：项目目录与回收站操作（Windows / 其他平台变体）

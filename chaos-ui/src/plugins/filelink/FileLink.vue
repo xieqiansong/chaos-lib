@@ -9,6 +9,7 @@
 import {ref} from 'vue'
 import DataList from '@/components/DataList.vue'
 import type {DataTableColumn, FormField} from '@/components/dataTable/types'
+import RelocateRow from './RelocateRow.vue'
 import {fileLinkApi, type FileLink} from './api'
 
 // 兼容 App.vue 向动态视图透传的 search-text（本页用 DataList 自带搜索，故未使用）
@@ -16,9 +17,11 @@ defineProps<{ searchText?: string }>()
 
 interface DataListRef {
   onSwitchChange: (row: unknown, field: string, next: boolean) => Promise<void>
+  refresh: () => Promise<void>
 }
 
 const listRef = ref<DataListRef | null>(null)
+const showRelocate = ref(false)
 
 // 列表不渲染表头/列，这里只保留搜索需要的字段配置
 const columns: DataTableColumn[] = [
@@ -95,6 +98,14 @@ function statusDotClass(s: string): string {
         :switch-handler="onStatusChange"
         @loaded="onLoaded"
     >
+      <template #toolbar>
+        <el-button size="small" type="primary" plain @click="showRelocate = true">搬迁释放空间</el-button>
+      </template>
+
+      <template #list-header>
+        <RelocateRow v-if="showRelocate" v-model="showRelocate" @done="listRef?.refresh()"/>
+      </template>
+
       <template #row="{ row }">
         <div class="gh-item-title-line">
           <span class="status-dot" :class="statusDotClass(row.LinkStatus)"></span>

@@ -424,9 +424,8 @@ defineExpose({refresh, getData, handleSearch, onSwitchChange})
       <span v-if="selected.size > 0" class="datalist-selected-count">已选 {{ selected.size }} 项</span>
     </div>
 
-    <CompactEmpty v-if="displayRows.length === 0" :description="emptyText"/>
-
-    <ul v-else class="datalist-list">
+    <ul v-if="displayRows.length > 0" class="datalist-list">
+      <slot name="list-header"/>
       <li
           v-for="(row, index) in displayRows"
           :key="String(rowId(row))"
@@ -472,6 +471,12 @@ defineExpose({refresh, getData, handleSearch, onSwitchChange})
         </div>
       </li>
     </ul>
+    <template v-else>
+      <ul v-if="slots['list-header']" class="datalist-list">
+        <slot name="list-header"/>
+      </ul>
+      <CompactEmpty :description="emptyText"/>
+    </template>
   </div>
 
   <div v-if="!error && total > 0" class="datalist-footer">
