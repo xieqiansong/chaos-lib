@@ -34,6 +34,45 @@ export function amountDisplay(row: {Amount: number; Direction: string}): AmountD
     return {text: `¥${abs}`, tone}
 }
 
+/** 账户类型代码 → 中文标签 */
+export const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+    debit: '借记卡',
+    credit: '信用卡',
+    savings: '定期存款',
+    investment: '理财',
+}
+
+export function accountTypeLabel(type: string): string {
+    return ACCOUNT_TYPE_LABELS[type] ?? type
+}
+
+/** 四舍五入保留两位小数（半值远离零，与后端 round2 一致；容错非有限值返回 0） */
+export function moneyRound(value: number): number {
+    const v = Number(value)
+    if (!Number.isFinite(v)) return 0
+    const scaled = v * 100
+    // 按相对幅度补偿浮点误差（如 1.005*100 实为 100.499999…），再加绝对 EPSILON 兜底零值
+    const corrected = Math.abs(scaled) * (1 + Number.EPSILON) + Number.EPSILON
+    return Math.round(corrected) * Math.sign(scaled) / 100 + 0
+}
+
+/** 千分位金额（¥1,234.50）；forceSign 时正数带 + 号 */
+export function formatYuan(value: number | null | undefined, forceSign = false): string {
+    const v = Number(value) || 0
+    const abs = Math.abs(v).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2})
+    if (v > 0 && forceSign) return `+¥${abs}`
+    if (v < 0) return `-¥${abs}`
+    return `¥${abs}`
+}
+
+/** 数值符号：正=1 负=-1 零=0，用于着色 */
+export function moneyTone(value: number): 1 | -1 | 0 {
+    const v = Number(value) || 0
+    if (v > 0) return 1
+    if (v < 0) return -1
+    return 0
+}
+
 export function formatDateValue(value: string | null | undefined): string {
     if (!value) return '—'
     const d = parseISO(value)

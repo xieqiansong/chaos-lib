@@ -8,8 +8,10 @@ import {
     importBills,
     listAccounts,
     listCategories,
+    listReconcile,
     listTransactions,
     removeTransaction,
+    saveAccountBalance,
     updateTransaction,
 } from './api'
 import type {DataTableApiParams} from '@/components/dataTable/types'
@@ -111,5 +113,19 @@ describe('finance api 契约', () => {
         expect((body as FormData).getAll('files')).toHaveLength(2)
         expect((body as FormData).get('source')).toBe('支付宝')
         expect(config).toEqual(expect.objectContaining({timeout: 180000}))
+    })
+
+    it('listReconcile / saveAccountBalance 负载符合契约', async () => {
+        hoisted.action.mockResolvedValueOnce([{ID: 1, Name: '微信零钱'}])
+        expect(await listReconcile()).toEqual([{ID: 1, Name: '微信零钱'}])
+        expect(hoisted.action).toHaveBeenCalledWith('finance-accounts', 'reconcile')
+
+        hoisted.action.mockResolvedValueOnce({ID: 1, Balance: 88.5})
+        await saveAccountBalance(1, 88.5, 12.3)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-accounts', 'balance', {
+            id: 1,
+            balance: 88.5,
+            lqtYield: 12.3,
+        })
     })
 })

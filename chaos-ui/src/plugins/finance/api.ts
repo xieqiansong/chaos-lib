@@ -46,6 +46,29 @@ export interface FinanceAccount {
     Last4: string
 }
 
+/** 账户余额核对行（finance-accounts/reconcile 返回） */
+export interface ReconcileRow {
+    ID: EntityID
+    Name: string
+    Bank: string
+    Type: string
+    Last4: string
+    TxCount: number
+    IneffectiveCount: number
+    TotalExpense: number
+    TotalIncome: number
+    TransferIn: number
+    TransferOut: number
+    BaseNetChange: number
+    LqtYield: number
+    NetChange: number
+    FirstTxDate: string
+    LastTxDate: string
+    CurrentBalance: number
+    StoredBalance: number
+    EstimatedInitial: number
+}
+
 /** 明细列表筛选条件（仅传已选中的项） */
 export interface TransactionFilters {
     keyword?: string
@@ -151,6 +174,16 @@ export async function listCategories(): Promise<FinanceCategory[]> {
 export async function listAccounts(): Promise<FinanceAccount[]> {
     const res = await action<RawPage<FinanceAccount>>('finance-accounts', 'list', {}, {page: 1, pageSize: 200})
     return res?.list ?? []
+}
+
+/** 账户余额核对列表（每账户的期间变动 + 倒推期初） */
+export function listReconcile(): Promise<ReconcileRow[]> {
+    return action<ReconcileRow[]>('finance-accounts', 'reconcile')
+}
+
+/** 保存账户当前真实余额（零钱通账户同时保存累计收益） */
+export function saveAccountBalance(id: EntityID, balance: number, lqtYield: number): Promise<FinanceAccount> {
+    return action<FinanceAccount>('finance-accounts', 'balance', {id, balance, lqtYield})
 }
 
 /** 批量导入账单（multipart：字段 files 可多个，source 为默认平台） */

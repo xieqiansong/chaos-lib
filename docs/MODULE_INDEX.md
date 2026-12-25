@@ -36,7 +36,7 @@
 | 数据字典（枚举中心） | `internal/domain/dict` | 业务 | `src/plugins/datadict` | `/dataDict` | `dict-types` / `dict-data` | **命名别名：dict ↔ datadict**（两个资源前缀） |
 | 验证码识别（油猴脚本） | `internal/domain/captcha` | 业务 | （无前端插件，油猴脚本直连） | — | `captcha-server` | 正常规则/黑名单 + `/hello` 转发外部 ddddocr |
 | 个人物品 * | `internal/domain/items` | 业务 | `src/plugins/items` | `/items` | `items` | 购入/补货/消耗/借还等；README 功能一览未逐条列出（计划弃用） |
-| 家庭财务 * | `internal/domain/finance` | 业务 | `src/plugins/finance` | `/finance` | `finance-accounts` / `finance-installments` / `finance-categories` / `finance-transactions` / `finance-deposits` / `finance-debts` / `finance-incomes` / `finance-assets` / `finance-import` / `finance-dashboard` | 8 张 `finance_` 前缀表；前端当前仅明细视图（含账单导入），看板 / 账户 / 核对等视图待扩展 |
+| 家庭财务 * | `internal/domain/finance` | 业务 | `src/plugins/finance` | `/finance`、`/finance/reconcile` | `finance-accounts` / `finance-installments` / `finance-categories` / `finance-transactions` / `finance-deposits` / `finance-debts` / `finance-incomes` / `finance-assets` / `finance-import` / `finance-dashboard` | 8 张 `finance_` 前缀表；前端已有明细（含导入）与余额核对视图，其余待扩展 |
 | 标准数据 * | `internal/domain/standarddata` | 业务 | `src/plugins/standarddata` | `/standardData` | `standard-data` | README 功能一览未逐条列出 |
 | 书签管理 | `internal/domain/proxy`（`bookmark.go`） | 业务 | `src/plugins/proxy` | `/bookmarks` | `bookmark` | 经浏览器扩展直连本机 |
 | 浏览器历史 / 数据采集 | `internal/domain/proxy` | 业务 | `src/plugins/proxy` | `/browserHistory`（hidden） | `history` | 同一 proxy 模块 |

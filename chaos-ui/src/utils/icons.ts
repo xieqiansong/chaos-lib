@@ -21,6 +21,7 @@ import {
     Share,
     Sort,
     Tickets,
+    Wallet,
 } from '@element-plus/icons-vue'
 
 export const ROUTE_ICONS: Record<string, Component> = {
@@ -43,4 +44,5 @@ export const ROUTE_ICONS: Record<string, Component> = {
     Share,
     Sort,
     Tickets,
+    Wallet,
 }
