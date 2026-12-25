@@ -62,14 +62,21 @@ func bankParseDateSmart(s string) *time.Time {
 	return importParseDateTime(s)
 }
 
-// bankDedupKey 生成去重键：银行流水无交易单号，用 日期时间|金额|余额|对方|摘要 哈希（FNV-1a 32bit）。
-// 日期粒度精确到秒（"20060102150405"），同日同金额同摘要但余额不同的多笔交易（如建行同日多笔 5000 消费）也能区分。
+// bankDedupKey 生成去重键：银行流水无交易单号，用 日期时间|金额|余额|extra...|对方|摘要 哈希（FNV-1a 32bit）。
+// 日期粒度精确到秒（"20060102150405"），同日同金额同摘要但余额不同的多笔交易也能区分。
+// extra 为银行可选列（如农商「序号」），用于进一步区分同日同余额的两笔真实交易。
 // balance 为交易后余额（银行文件「余额」列），无余额列时传 0。
-func bankDedupKey(date string, amount float64, balance float64, counterpart, summary string) string {
+func bankDedupKey(date string, amount float64, balance float64, extra string, fields ...string) string {
 	date = strings.TrimSpace(date)
-	counterpart = strings.TrimSpace(counterpart)
-	summary = strings.TrimSpace(summary)
-	raw := fmt.Sprintf("%s|%.2f|%.2f|%s|%s", date, amount, balance, counterpart, summary)
+	counterpart := ""
+	summary := ""
+	if len(fields) >= 1 {
+		counterpart = strings.TrimSpace(fields[0])
+	}
+	if len(fields) >= 2 {
+		summary = strings.TrimSpace(fields[1])
+	}
+	raw := fmt.Sprintf("%s|%.2f|%.2f|%s|%s|%s", date, amount, balance, strings.TrimSpace(extra), counterpart, summary)
 	var h uint32 = 2166136261
 	for _, b := range []byte(raw) {
 		h ^= uint32(b)
@@ -129,7 +136,7 @@ func parseICBCRows(headers []string, grid [][]string) []ParsedRow {
 			Amount:      amount,
 			Direction:   direction,
 			Note:        counterAccount,
-			TradeNo:     bankDedupKey(dateKey, amount, balance, counterpart, summary),
+			TradeNo:     bankDedupKey(dateKey, amount, balance, "", counterpart, summary),
 			IsEffective: true,
 		})
 	}
@@ -194,7 +201,7 @@ func parseCCBRows(headers []string, grid [][]string) []ParsedRow {
 			Amount:      amount,
 			Direction:   direction,
 			Note:        counterAccount,
-			TradeNo:     bankDedupKey(dateKey, amount, balance, counterpart, summary),
+			TradeNo:     bankDedupKey(dateKey, amount, balance, "", counterpart, summary),
 			IsEffective: true,
 		})
 	}
@@ -204,6 +211,7 @@ func parseCCBRows(headers []string, grid [][]string) []ParsedRow {
 // ── 贵州农商 ──────────────────────────────────────────
 
 func parseRCURows(headers []string, grid [][]string) []ParsedRow {
+	colNo := bankFindCol(headers, "序号")
 	colDate := bankFindCol(headers, "交易日期")
 	colDirection := bankFindCol(headers, "收支类型", "收/支")
 	colAmount := bankFindCol(headers, "交易金额", "金额")
@@ -219,6 +227,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 		if dateStr == "" && amountStr == "" {
 			continue
 		}
+		// 跳过「生成时间/温馨提示」等尾部说明行：必须有合法日期
 		t := bankParseDateSmart(dateStr)
 		if t == nil {
 			continue
@@ -239,6 +248,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 		balance := bankParseSignedAmount(bankCell(headers, row, colBalance))
 		counterpart := bankCell(headers, row, colCounterpart)
 		counterAccount := bankCell(headers, row, colCounterAccount)
+		seq := strings.TrimSpace(bankCell(headers, row, colNo))
 		dateKey := t.Format("20060102150405")
 		out = append(out, ParsedRow{
 			TxDate:      *t,
@@ -250,7 +260,7 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 			Amount:      amount,
 			Direction:   direction,
 			Note:        counterAccount,
-			TradeNo:     bankDedupKey(dateKey, amount, balance, counterpart, dirText),
+			TradeNo:     bankDedupKey(dateKey, amount, balance, seq, counterpart, dirText),
 			IsEffective: true,
 		})
 	}
