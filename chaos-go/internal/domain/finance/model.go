@@ -55,8 +55,16 @@ const (
 	SourceAlipay = "支付宝"
 	SourceJD     = "京东"
 	SourceQQ     = "QQ钱包"
+	SourceICBC   = "工商银行"
+	SourceCCB    = "建设银行"
+	SourceRCU    = "贵州农商"
 	SourceManual = "手动"
 )
+
+// SourceIsBank 判断来源是否为银行流水（区别于钱包类）。
+func SourceIsBank(s string) bool {
+	return s == SourceICBC || s == SourceCCB || s == SourceRCU
+}
 
 // 余额观察点来源
 const (
@@ -143,6 +151,7 @@ type Transaction struct {
 	Status              string     `json:"Status" gorm:"size:50"`
 	IsEffective         bool       `json:"IsEffective" gorm:"index"`
 	PaymentMethod       string     `json:"PaymentMethod" gorm:"size:100;index"`
+	DedupKey            string     `json:"DedupKey" gorm:"size:100;index"`
 }
 
 func (Transaction) TableName() string { return "finance_transactions" }

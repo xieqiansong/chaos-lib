@@ -24,8 +24,11 @@ import {
 } from './api'
 import {todayPickerValue, toDatePickerValue} from './format'
 
-export const SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '手动'] as const
-export const IMPORT_SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包'] as const
+export const SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '工商银行', '建设银行', '贵州农商', '手动'] as const
+export const IMPORT_SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '工商银行', '建设银行', '贵州农商'] as const
+
+/** 银行流水来源（用于导入弹窗判断是否显示必选账户下拉） */
+export const BANK_SOURCES = ['工商银行', '建设银行', '贵州农商'] as const
 
 export const EFFECTIVE_OPTIONS: {label: string; value: 'true' | 'false'}[] = [
     {label: '仅生效', value: 'true'},
@@ -267,12 +270,17 @@ export function useFinanceTransactions() {
     // ── 账单导入 ────────────────────────────────────────
     const importVisible = ref(false)
     const importSource = ref('微信')
+    const importBankAccountId = ref<number | undefined>(undefined)
     const uploadFiles = ref<UploadUserFile[]>([])
     const importResult = ref<ImportBatchResult | null>(null)
     const {running: importing, run: runImport} = useCrudAction()
 
+    /** 当前导入来源是否为银行流水（控制「必选账户」下拉显隐） */
+    const importIsBank = computed(() => (BANK_SOURCES as readonly string[]).includes(importSource.value))
+
     function openImport(): void {
         importSource.value = '微信'
+        importBankAccountId.value = undefined
         uploadFiles.value = []
         importResult.value = null
         importVisible.value = true
@@ -287,8 +295,12 @@ export function useFinanceTransactions() {
             showWarning('请选择账单文件')
             return
         }
+        if (importIsBank.value && (!importBankAccountId.value || importBankAccountId.value <= 0)) {
+            showWarning('银行流水必须选择绑定账户')
+            return
+        }
         await runImport(async () => {
-            importResult.value = await importBills(files, importSource.value)
+            importResult.value = await importBills(files, importSource.value, importBankAccountId.value)
             uploadFiles.value = []
         }, {
             success: '导入完成',
@@ -325,6 +337,8 @@ export function useFinanceTransactions() {
         removeRow,
         importVisible,
         importSource,
+        importBankAccountId,
+        importIsBank,
         uploadFiles,
         importResult,
         importing,

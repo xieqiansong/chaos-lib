@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"chaos-go/internal/framework/httpx"
@@ -33,8 +34,15 @@ func importBillsAction(c *web.Context) {
 		source = SourceWechat
 	}
 	if !importValidSource(source) {
-		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包")
+		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商")
 		return
+	}
+	// 银行流水必选绑定账户（表单字段 accountId）
+	var bankAccountID *int
+	if v := strings.TrimSpace(c.Request.FormValue("accountId")); v != "" {
+		if id, err := strconv.Atoi(v); err == nil && id > 0 {
+			bankAccountID = &id
+		}
 	}
 	var files []*multipart.FileHeader
 	if c.Request.MultipartForm != nil {
@@ -62,7 +70,7 @@ func importBillsAction(c *web.Context) {
 		}
 		uploads = append(uploads, up)
 	}
-	result := importBatch(c.Request.Context(), uploads, source)
+	result := importBatch(c.Request.Context(), uploads, source, bankAccountID)
 	renv.Success(c, result)
 }
 
@@ -76,9 +84,20 @@ func importBillAction(c *web.Context) {
 		source = SourceWechat
 	}
 	if !importValidSource(source) {
-		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包")
+		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商")
 		return
 	}
+	// 银行流水必选绑定账户（表单字段 accountId）
+	var bankAccountID *int
+	if v := strings.TrimSpace(c.Request.FormValue("accountId")); v != "" {
+		if id, err := strconv.Atoi(v); err == nil && id > 0 {
+			bankAccountID = &id
+		}
+	}
+	prevBankID := importBankAccountID
+	importBankAccountID = bankAccountID
+	defer func() { importBankAccountID = prevBankID }()
+
 	var files []*multipart.FileHeader
 	if c.Request.MultipartForm != nil {
 		files = c.Request.MultipartForm.File["file"]

@@ -194,3 +194,8 @@ CREATE TABLE IF NOT EXISTS finance_balance_observes (
 );
 CREATE INDEX IF NOT EXISTS idx_finance_balance_observes_account_id ON finance_balance_observes(account_id);
 CREATE INDEX IF NOT EXISTS idx_finance_balance_observes_observed_at ON finance_balance_observes(observed_at);
+
+-- 2026-12-25 银行流水导入：交易明细新增 dedup_key 列（无交易单号的流水按 日期|金额|对方|摘要 哈希）。
+-- trade_no 仍保留给钱包类真实单号；dedup_key 仅用于银行流水去重，索引与 trade_no 解耦避免冲突。
+ALTER TABLE finance_transactions ADD COLUMN IF NOT EXISTS dedup_key varchar(100) DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_finance_transactions_dedup_key ON finance_transactions(dedup_key);

@@ -41,6 +41,8 @@ const {
     removeRow,
     importVisible,
     importSource,
+    importBankAccountId,
+    importIsBank,
     uploadFiles,
     importResult,
     importing,
@@ -301,6 +303,16 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
                         </el-select>
                         <span class="field-hint">按文件名与内容自动识别平台，识别不出时使用默认平台</span>
                     </div>
+                </el-form-item>
+                <el-form-item v-if="importIsBank" label="绑定账户" required>
+                    <el-select
+                        v-model="importBankAccountId"
+                        filterable
+                        placeholder="选择该流水所属的银行卡账户"
+                        style="width: 280px"
+                    >
+                        <el-option v-for="o in accountOptions" :key="o.value" :label="o.label" :value="o.value"/>
+                    </el-select>
                 </el-form-item>
                 <el-form-item label="账单文件">
                     <el-upload

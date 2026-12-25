@@ -47,6 +47,12 @@ func parseXLSX(content []byte, source string) ([]ParsedRow, error) {
 		return nil, err
 	}
 
+	// 银行流水的表头行不在 R1（有标题/卡号/合计前缀），且关键词与微信不同。
+	// 先按 source 选表头定位策略，再路由到对应解析器。
+	if SourceIsBank(source) {
+		return parseBankXLSXGrid(source, grid)
+	}
+
 	headerIdx := -1
 	for i, row := range grid {
 		for _, cell := range row {
@@ -69,6 +75,58 @@ func parseXLSX(content []byte, source string) ([]ParsedRow, error) {
 		headers[i] = strings.TrimSpace(h)
 	}
 	return parseWechatRows(headers, grid[headerIdx+1:], source), nil
+}
+
+// parseBankXLSXGrid 银行流水 xlsx 的表头定位 + 解析：
+// 在前 10 行内扫描特征列组合，命中即视为表头。
+func parseBankXLSXGrid(source string, grid [][]string) ([]ParsedRow, error) {
+	// 各银行的表头特征关键词（命中 2 个以上即视为表头行）
+	var need []string
+	switch source {
+	case SourceICBC:
+		need = []string{"交易日期", "收入/支出金额", "摘要"}
+	case SourceCCB:
+		need = []string{"交易日期", "交易金额", "摘要"}
+	case SourceRCU:
+		need = []string{"交易日期", "收支类型", "交易金额"}
+	}
+	if len(need) == 0 {
+		return nil, errors.New("无法识别银行流水格式")
+	}
+
+	headerIdx := -1
+	limit := len(grid)
+	if limit > 10 {
+		limit = 10
+	}
+	for i := 0; i < limit; i++ {
+		row := grid[i]
+		hit := 0
+		for _, cell := range row {
+			cellTrim := strings.TrimSpace(cell)
+			for _, kw := range need {
+				if cellTrim == kw {
+					hit++
+					break
+				}
+			}
+		}
+		if hit >= 2 {
+			headerIdx = i
+			break
+		}
+	}
+	if headerIdx < 0 {
+		return nil, errors.New("无法识别银行流水表头（前 10 行未命中特征列）")
+	}
+
+	headerRow := grid[headerIdx]
+	headers := make([]string, len(headerRow))
+	for i, h := range headerRow {
+		headers[i] = strings.TrimSpace(h)
+	}
+	rows := grid[headerIdx+1:]
+	return parseBankRows(source, headers, rows), nil
 }
 
 func importZipRead(zr *zip.Reader, name string) ([]byte, bool) {

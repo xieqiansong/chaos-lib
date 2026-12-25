@@ -57,11 +57,15 @@ func importNewBadRequest(msg string) error { return &importBadRequestError{msg: 
 
 func importValidSource(s string) bool {
 	switch s {
-	case SourceWechat, SourceAlipay, SourceJD, SourceQQ:
+	case SourceWechat, SourceAlipay, SourceJD, SourceQQ, SourceICBC, SourceCCB, SourceRCU:
 		return true
 	}
 	return false
 }
+
+// importBankAccountID 银行流水必选绑定的账户 ID（由前端在导入弹窗下拉选择）。
+// 非银行来源时忽略。
+var importBankAccountID *int
 
 // importUpload 上传文件的读取结果。
 type importUpload struct {
@@ -76,9 +80,16 @@ func importOne(ctx context.Context, content []byte, filename, source string) (Im
 		return ImportResult{}, importNewBadRequest("文件为空")
 	}
 	if !importValidSource(source) {
-		return ImportResult{}, importNewBadRequest("source 必须是 微信 / 支付宝 / 京东 / QQ钱包")
+		return ImportResult{}, importNewBadRequest("source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商")
 	}
 	detected := detectSource(content, filename, source)
+
+	// 银行流水必须绑定账户
+	if SourceIsBank(detected) {
+		if importBankAccountID == nil || *importBankAccountID <= 0 {
+			return ImportResult{}, importNewBadRequest("银行流水必须选择绑定账户")
+		}
+	}
 
 	var rows []ParsedRow
 	var err error
@@ -104,7 +115,13 @@ func importOne(ctx context.Context, content []byte, filename, source string) (Im
 }
 
 // importBatch 批量导入；单个文件失败不影响其余文件（逐文件独立事务）。
-func importBatch(ctx context.Context, files []importUpload, source string) ImportBatchResult {
+// bankAccountID：银行流水必选绑定的账户 ID，非银行来源传 nil。
+func importBatch(ctx context.Context, files []importUpload, source string, bankAccountID *int) ImportBatchResult {
+	// 银行账户绑定是进程级状态，importOne 内部读取；在批量入口统一设置。
+	prevBankID := importBankAccountID
+	importBankAccountID = bankAccountID
+	defer func() { importBankAccountID = prevBankID }()
+
 	out := ImportBatchResult{Files: make([]ImportFileResult, 0, len(files))}
 	for _, up := range files {
 		if up.ReadErr != nil {
@@ -205,7 +222,22 @@ func importParsedRows(ctx context.Context, rows []ParsedRow) (ImportResult, erro
 				direction = DirectionNeutral
 			}
 			var accountID, transferToID, catID *int
-			if direction == DirectionNeutral {
+			if SourceIsBank(row.Source) {
+				// 银行流水：账户由用户在导入弹窗必选绑定，不做 PaymentMethod 推断；
+				// 银行流水全部记为 expense/income，不做中性划转处理。
+				accountID = importBankAccountID
+				cats := run.incomeCats
+				if row.Amount < 0 {
+					cats = run.expenseCats
+				}
+				catID = importMatchCategory(row.RawCategory, cats)
+				if catID == nil {
+					catID = importMatchByName(row.Counterpart, cats)
+				}
+				if catID == nil {
+					catID = importMatchByName(row.Description, cats)
+				}
+			} else if direction == DirectionNeutral {
 				var err error
 				accountID, transferToID, err = run.importResolveTransferAccounts(row)
 				if err != nil {
@@ -252,6 +284,7 @@ func importParsedRows(ctx context.Context, rows []ParsedRow) (ImportResult, erro
 				Status:              row.Status,
 				IsEffective:         row.IsEffective,
 				PaymentMethod:       row.PaymentMethod,
+				DedupKey:            row.TradeNo, // 银行流水的 TradeNo 即去重哈希；钱包类为空串不影响
 			}
 			if err := tx.Create(&txRow).Error; err != nil {
 				return err

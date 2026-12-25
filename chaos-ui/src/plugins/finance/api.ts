@@ -28,6 +28,7 @@ export interface FinanceTransaction {
     Status: string
     IsEffective: boolean
     PaymentMethod: string
+    DedupKey: string
     CreatedAt: string
     UpdatedAt: string
 }
@@ -308,11 +309,12 @@ export function observeAnalysis(accountId: number): Promise<ObserveAnalysis> {
     return action<ObserveAnalysis>('finance-observes', 'analysis', {accountId})
 }
 
-/** 批量导入账单（multipart：字段 files 可多个，source 为默认平台） */
-export async function importBills(files: File[], source: string): Promise<ImportBatchResult> {
+/** 批量导入账单（multipart：字段 files 可多个，source 为默认平台；accountId 为银行流水必选绑定的账户 ID） */
+export async function importBills(files: File[], source: string, accountId?: number | null): Promise<ImportBatchResult> {
     const fd = new FormData()
     for (const file of files) fd.append('files', file)
     fd.append('source', source)
+    if (accountId != null && accountId > 0) fd.append('accountId', String(accountId))
     const resp = await request.post<ApiResponse<ImportBatchResult>>('/v1/finance-import/importBills', fd, {
         headers: {'Content-Type': 'multipart/form-data'},
         timeout: 180000,

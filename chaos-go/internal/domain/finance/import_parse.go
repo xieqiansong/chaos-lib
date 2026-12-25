@@ -135,6 +135,16 @@ func detectSource(content []byte, filename, fallback string) string {
 	if strings.Contains(name, "京东") || strings.Contains(name, "jd") {
 		return SourceJD
 	}
+	// 银行流水：按文件名关键词识别（优先级高于内容探测，避免与钱包类混淆）
+	if strings.Contains(name, "工商银行") || strings.Contains(name, "icbc") {
+		return SourceICBC
+	}
+	if strings.Contains(name, "建设银行") || strings.Contains(name, "ccb") {
+		return SourceCCB
+	}
+	if strings.Contains(name, "贵州农商") || strings.Contains(name, "联合银行") || strings.Contains(name, "rcu") {
+		return SourceRCU
+	}
 
 	head := content
 	if len(head) > 8192 {
