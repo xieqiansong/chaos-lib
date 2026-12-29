@@ -40,7 +40,8 @@ tf_projects(容器树) ──< tf_tasks(工作项) ──1:1── tf_schedules(
 
 - **Occurrence**：`scheduled → in_progress → done / cancelled / skipped`。
   「待办/今日/逾期」是查询视图（scheduled_at ≤ now、deadline < now），不落状态。
-- **Task 生命周期**：`active / paused / completed / cancelled` + archived 标志。
+- **Task 生命周期**：`created(未开启) / active / paused / completed / cancelled` + archived 标志。
+  创建默认 created：不排期、不进待办；`startNow=true` 创建即开启，或 `tasks/start` 显式开启。
   一次性类型实例完成 ⇒ 任务完成；重复类型显式结束才 completed。挂起只有 paused 一种。
 - **Workflow（业务看板）**：按类型 transition 表显式流转（`tasks/transition`），
   终态 ⇒ 任务完成（单向）；任务完成 ⇒ 工作流终态（单向）。两条投影集中在
