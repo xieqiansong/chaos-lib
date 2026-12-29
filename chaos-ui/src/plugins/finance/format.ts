@@ -56,6 +56,35 @@ export function installmentStatusLabel(status: string): string {
     return INSTALLMENT_STATUS_LABELS[status] ?? status
 }
 
+/** 物品状况代码 → 中文标签（看板 / 物品视图共用） */
+export const ASSET_CONDITION_LABELS: Record<string, string> = {
+    in_use: '使用中',
+    idle: '闲置',
+    stored: '封存',
+    sold: '已出售',
+    scrapped: '已报废',
+    lost: '已遗失',
+}
+
+export function assetConditionLabel(condition: string): string {
+    return ASSET_CONDITION_LABELS[condition] ?? condition
+}
+
+/** 存款 / 理财类型代码 → 中文标签 */
+export const DEPOSIT_TYPE_LABELS: Record<string, string> = {
+    fixed: '定期',
+    wealth: '理财',
+}
+
+export function depositTypeLabel(type: string): string {
+    return DEPOSIT_TYPE_LABELS[type] ?? type
+}
+
+/** 收益型账户（收益不入账单，对账时需加回累计收益增量）：零钱通、朝朝宝 */
+export function isYieldAccountName(name: string): boolean {
+    return name.includes('零钱通') || name.includes('朝朝宝')
+}
+
 /** 四舍五入保留两位小数（半值远离零，与后端 round2 一致；容错非有限值返回 0） */
 export function moneyRound(value: number): number {
     const v = Number(value)

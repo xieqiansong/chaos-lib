@@ -107,6 +107,9 @@ func dashSeedCrossYear(t *testing.T, gdb *gorm.DB) {
 		{Name: "大额信用卡", Bank: "交通银行", Type: AccountTypeCredit, Last4: "2222", Balance: -100, CreditLimit: 20000, BillingDay: 25, DueDay: 31},
 		{Name: "已归档卡", Bank: "中国银行", Type: AccountTypeCredit, Last4: "9999", Balance: -999, Archived: true},
 		{Name: "定期账户", Bank: "招商银行", Type: AccountTypeSavings, Balance: 8888},
+		{Name: "基金账户", Bank: "华夏基金", Type: AccountTypeInvestment, Balance: 666.66},
+		// imported 通道：导入自动识别的原账号，余额为零基线小计——不进看板 Cards，也不进资产/负债合计
+		{Name: "微信导入储蓄卡", Bank: "招商银行", Kind: AccountKindImported, Source: SourceWechat, Type: AccountTypeDebit, Balance: 1234.56},
 	}
 	for i := range accounts {
 		dashMustCreate(t, gdb, &accounts[i])
@@ -212,22 +215,25 @@ func TestDashOverviewCrossYear(t *testing.T) {
 	dashCheckInt(t, "Period.Year", data.Period.Year, 2025)
 	dashCheckInt(t, "Period.Month", data.Period.Month, 12)
 
-	// 汇总
+	// 汇总（资产侧含借记卡 7000.5 + 定期 8888 + 基金 666.66；imported 1234.56 不计入）
 	dashCheckFloat(t, "Summary.TotalDepositPrincipal", data.Summary.TotalDepositPrincipal, 50000)
 	dashCheckFloat(t, "Summary.TotalDepositInterest", data.Summary.TotalDepositInterest, 2375.5)
 	dashCheckFloat(t, "Summary.TotalCreditDebt", data.Summary.TotalCreditDebt, 3100.25)
 	dashCheckFloat(t, "Summary.TotalDebtRemaining", data.Summary.TotalDebtRemaining, 4799.45)
-	dashCheckFloat(t, "Summary.TotalAssets", data.Summary.TotalAssets, 59376)
+	dashCheckFloat(t, "Summary.TotalAssets", data.Summary.TotalAssets, 68930.66)
 	dashCheckFloat(t, "Summary.TotalLiabilities", data.Summary.TotalLiabilities, 7899.7)
-	dashCheckFloat(t, "Summary.NetWorth", data.Summary.NetWorth, 51476.3)
+	dashCheckFloat(t, "Summary.NetWorth", data.Summary.NetWorth, 61030.96)
 	dashCheckFloat(t, "Summary.LastMonthIncome", data.Summary.LastMonthIncome, 11101.11)
 	dashCheckFloat(t, "Summary.LastMonthExpense", data.Summary.LastMonthExpense, 228)
 
-	// 账户：归档账户被排除
-	dashCheckInt(t, "len(Cards)", len(data.Cards), 6)
+	// 账户：归档账户与 imported 通道被排除（仅 real）
+	dashCheckInt(t, "len(Cards)", len(data.Cards), 7)
 	for _, card := range data.Cards {
 		if card.Name == "已归档卡" {
 			t.Errorf("归档账户不应出现在 Cards 中")
+		}
+		if card.Name == "微信导入储蓄卡" {
+			t.Errorf("imported 账户不应出现在 Cards 中")
 		}
 	}
 
@@ -484,8 +490,8 @@ func TestDashOverviewHTTP(t *testing.T) {
 	}
 	dashCheckInt(t, "Period.Year", data.Period.Year, 2025)
 	dashCheckInt(t, "Period.Month", data.Period.Month, 12)
-	dashCheckFloat(t, "Summary.NetWorth", data.Summary.NetWorth, 51476.3)
-	dashCheckInt(t, "len(Cards)", len(data.Cards), 6)
+	dashCheckFloat(t, "Summary.NetWorth", data.Summary.NetWorth, 61030.96)
+	dashCheckInt(t, "len(Cards)", len(data.Cards), 7)
 	dashCheckInt(t, "len(NextMonthBills)", len(data.NextMonthBills), 2)
 
 	// 省略 year/month：默认今天所在年月，Period 为今天所在月的上月

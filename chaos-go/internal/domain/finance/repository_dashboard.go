@@ -24,13 +24,18 @@ type dashIncomeAgg struct {
 	TotalAmount float64
 }
 
+// listDashAccounts 看板账户：仅真实账户（Kind=real，未归档）。
+// imported 是导入识别的「原账号」通道，余额为零基线小计，非真实世界余额，
+// 进资产合计会造成重复计数——卡片列表与资产/负债汇总都不应包含。
 func listDashAccounts(ctx context.Context) ([]Account, error) {
 	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var rows []Account
-	err = g.Model(&Account{}).Where("archived = ?", false).Order("id ASC").Find(&rows).Error
+	err = g.Model(&Account{}).
+		Where("archived = ? AND kind = ?", false, AccountKindReal).
+		Order("id ASC").Find(&rows).Error
 	return rows, err
 }
 

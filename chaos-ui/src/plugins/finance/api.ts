@@ -1,4 +1,4 @@
-// 家庭财务（finance）的接口门户：本文件集中承载明细、分类、账户与账单导入的接口契约。
+// 家庭财务（finance）的接口门户：本文件集中承载明细、分类、账户、账单导入与看板的接口契约。
 // 写入类动作统一走 action()（POST + Action），后端落在 /api/v1/finance-*。
 import request, {action} from '@/utils/request'
 import type {ActionMeta, ApiResponse, EntityID} from '@/api/types'
@@ -126,7 +126,7 @@ export interface ObservePoint {
     ObservedAt: string
     Balance: number
     LqtYield: number | null
-    /** 区间收益增量（后点快照 − 前点，非零钱通恒 0）；期望余额已含该项 */
+    /** 区间收益增量（后点快照 − 前点，非收益型账户恒 0）；期望余额已含该项 */
     YieldDelta: number
     Source: string
     Note: string
@@ -379,4 +379,144 @@ export function mountAccount(id: EntityID, parentId: number): Promise<FinanceAcc
 /** 解绑：把 imported 账户的真实账户挂载清掉（parent_id 置 NULL，回到待整理） */
 export function unbindAccount(id: EntityID): Promise<FinanceAccount> {
     return action<FinanceAccount>('finance-accounts', 'unbind', {id})
+}
+
+// ── 看板（finance-dashboard/overview）─────────────────
+// 语义：以「基准月」为锚点组装——基准月的上月收支 + 当前家底 + 基准月的下月账单；
+// year/month 省略时后端默认今天所在月。账户侧仅统计 real 真实账户（imported 通道不进入）。
+
+export interface DashboardPeriod {
+    Year: number
+    Month: number
+}
+
+export interface DashboardSummary {
+    TotalAssets: number
+    TotalLiabilities: number
+    NetWorth: number
+    LastMonthIncome: number
+    LastMonthExpense: number
+    TotalDepositPrincipal: number
+    TotalDepositInterest: number
+    TotalCreditDebt: number
+    TotalDebtRemaining: number
+}
+
+/** 看板账户卡片（后端已过滤：仅 real + 未归档） */
+export interface DashboardAccount {
+    ID: EntityID
+    Name: string
+    Bank: string
+    Type: string
+    Last4: string
+    Balance: number
+    CreditLimit: number
+    BillingDay: number
+    DueDay: number
+}
+
+export interface DashboardDeposit {
+    ID: EntityID
+    Name: string
+    Type: string
+    Principal: number
+    AnnualRate: number
+    StartDate: string
+    EndDate: string
+    EstimatedInterest: number
+    EstimatedTotal: number
+    IsFloating: boolean
+    CurrentValue: number
+}
+
+export interface DashboardDebt {
+    ID: EntityID
+    Creditor: string
+    Description: string
+    TotalAmount: number
+    PaidAmount: number
+    Remaining: number
+    DueDate: string
+}
+
+export interface DashboardInstallment {
+    ID: EntityID
+    Title: string
+    AccountID: number
+    PaidPeriods: number
+    TotalPeriods: number
+    PeriodAmount: number
+    RemainingPeriods: number
+    RemainingAmount: number
+    NextDueDate: string
+}
+
+/** 下月到期账单（信用卡还款 / 信用卡分期，后端合并返回） */
+export interface DashboardBill {
+    Type: string
+    Account: string
+    Bank: string
+    Title: string
+    Amount: number
+    DueDate: string
+}
+
+export interface DashboardCategoryAmount {
+    Category: string
+    Amount: number
+    Count: number
+}
+
+export interface DashboardDailyAmount {
+    Date: string
+    Amount: number
+}
+
+export interface DashboardIncomeSourceAmount {
+    Source: string
+    Amount: number
+}
+
+export interface DashboardAsset {
+    ID: EntityID
+    Name: string
+    Category: string
+    PurchaseDate: string
+    PurchasePrice: number
+    CurrentValue: number
+    Depreciation: number
+    DepreciationPct: number
+    YearsHeld: number
+    Condition: string
+    Location: string
+}
+
+export interface DashboardAssetsSummary {
+    TotalCount: number
+    TotalPurchase: number
+    TotalCurrent: number
+    TotalDepreciation: number
+}
+
+export interface DashboardData {
+    Period: DashboardPeriod
+    Summary: DashboardSummary
+    Cards: DashboardAccount[]
+    Deposits: DashboardDeposit[]
+    Debts: DashboardDebt[]
+    ActiveInstallments: DashboardInstallment[]
+    NextMonthBills: DashboardBill[]
+    LastMonthExpenseByCategory: DashboardCategoryAmount[]
+    LastMonthDailyExpense: DashboardDailyAmount[]
+    LastMonthIncomeBySource: DashboardIncomeSourceAmount[]
+    Assets: DashboardAsset[]
+    AssetsSummary: DashboardAssetsSummary
+}
+
+/** 看板月度综合视图（year/month 为基准月，可省略走后端默认今天所在月） */
+export function getDashboardOverview(year?: number, month?: number): Promise<DashboardData> {
+    const data: {year?: number; month?: number} = {}
+    if (year && year > 0) data.year = year
+    if (month && month > 0) data.month = month
+    return action<DashboardData>('finance-dashboard', 'overview', data)
 }

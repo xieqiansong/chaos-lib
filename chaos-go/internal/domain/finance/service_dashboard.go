@@ -66,9 +66,11 @@ func GetDashboardOverview(ctx context.Context, year, month int) (*DashboardData,
 	}
 
 	// 1. 账户 & 信用卡账单
+	// 资产侧合计借记卡 + 储蓄(savings) + 理财(investment) 三类账户余额；
+	// 信用卡(credit) 欠款取绝对值计入负债侧。
 	cards := make([]DashboardCard, 0, len(accounts))
 	bills := make([]DashboardBill, 0)
-	var totalDebit, totalCreditDebt float64
+	var totalAccountAssets, totalCreditDebt float64
 	for _, a := range accounts {
 		cards = append(cards, DashboardCard{
 			ID:          a.ID,
@@ -82,8 +84,8 @@ func GetDashboardOverview(ctx context.Context, year, month int) (*DashboardData,
 			DueDay:      a.DueDay,
 		})
 		switch a.Type {
-		case AccountTypeDebit:
-			totalDebit += a.Balance
+		case AccountTypeDebit, AccountTypeSavings, AccountTypeInvestment:
+			totalAccountAssets += a.Balance
 		case AccountTypeCredit:
 			totalCreditDebt += math.Abs(a.Balance)
 		}
@@ -266,7 +268,7 @@ func GetDashboardOverview(ctx context.Context, year, month int) (*DashboardData,
 	}
 
 	// 9. 汇总
-	totalAssets := round2(totalDebit + totalDepositPrincipal + totalDepositInterest)
+	totalAssets := round2(totalAccountAssets + totalDepositPrincipal + totalDepositInterest)
 	totalLiabilities := round2(totalCreditDebt + totalDebtRemaining)
 	netWorth := round2(totalAssets - totalLiabilities)
 
