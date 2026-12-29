@@ -15,7 +15,7 @@ func init() {
 			ID:           "systemjob",
 			Name:         "系统任务",
 			Version:      "1.0.0",
-			Dependencies: []string{"taskplan", "portfwd"},
+			Dependencies: []string{"taskflow", "portfwd"},
 		},
 		RegisterRoutes: func(rg *web.RouterGroup) {
 			RegisterV1(rg)
