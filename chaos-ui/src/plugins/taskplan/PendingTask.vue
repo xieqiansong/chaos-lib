@@ -3,11 +3,12 @@
 import {CircleClose} from '@element-plus/icons-vue'
 import DataList from '@/components/DataList.vue'
 import RatingDialog from '@/components/RatingDialog.vue'
-import {PLAN_TYPE_MAP} from '@/constants'
+import {LEARNING_STATE_MAP, PLAN_TYPE_MAP, TASK_DOMAIN_MAP, WORK_STATE_MAP} from '@/constants'
 import {usePendingTask} from './usePendingTask'
 
 const {
-  lastReviewFilters, columns, filterLastReview, dataTableRef, earlyMode, selectedTasks, planTree,
+  lastReviewFilters, domainFilters, filterDomain,
+  columns, filterLastReview, dataTableRef, earlyMode, selectedTasks, planTree,
   filterPlanId, filterPlanLabel, planPopoverVisible,
   onPlanNodeClick, clearPlanFilter, onSearchReset, isPostponable, fetchPending, onSelectionChange,
   rowClassName, openReview, openPreview, formatTime, openLink, completeTask, cancelTask,
@@ -86,6 +87,15 @@ defineExpose({refresh: reload})
             >{{ opt.label }}</el-radio-button>
           </el-radio-group>
         </el-form-item>
+        <el-form-item label="分域">
+          <el-radio-group v-model="filterDomain" size="small">
+            <el-radio-button
+                v-for="opt in domainFilters"
+                :key="opt.value"
+                :label="opt.value"
+            >{{ opt.label }}</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
       </template>
 
       <!-- 工具栏（第二行，靠左）：批量延期 -->
@@ -108,10 +118,19 @@ defineExpose({refresh: reload})
           <el-tag size="small" :type="PLAN_TYPE_MAP[row.PlanType]?.type || 'info'" effect="plain">
             {{ PLAN_TYPE_MAP[row.PlanType]?.text || row.PlanType }}
           </el-tag>
+          <el-tag v-if="row.Domain && row.Domain !== 'general'" size="small" :type="TASK_DOMAIN_MAP[row.Domain]?.type || 'info'" effect="plain">
+            {{ TASK_DOMAIN_MAP[row.Domain]?.text || row.Domain }}
+          </el-tag>
+          <el-tag v-if="row.WorkflowState" size="small" type="info" effect="plain">
+            {{ row.Domain === 'work' ? (WORK_STATE_MAP[row.WorkflowState] || row.WorkflowState) : (LEARNING_STATE_MAP[row.WorkflowState] || row.WorkflowState) }}
+          </el-tag>
           <span class="gh-status">{{ row.IsOverdue ? '已逾期' : '待处理' }}</span>
         </div>
         <div class="gh-item-meta">
           <span>开始 {{ formatTime(row.StartedAt) }}</span>
+          <span v-if="row.Mastery !== null && row.Mastery !== undefined">掌握度 {{ row.Mastery }}/5</span>
+          <span v-if="row.Meta?.nextAction">下一步 {{ row.Meta.nextAction }}</span>
+          <span v-if="row.Meta?.blocker && row.Meta.blocker !== '—'">阻塞 {{ row.Meta.blocker }}</span>
           <span v-if="row.ContentSize > 0">字数 {{ row.ContentSize.toLocaleString() }}</span>
           <template v-if="row.PlanType === 'interval'">
             <span>复习 {{ row.FsrsReps }} 次</span>

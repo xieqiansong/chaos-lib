@@ -33,6 +33,12 @@ const lastReviewFilters: {value: number; label: string}[] = [
     {value: 90, label: '3个月前'},
 ]
 
+const domainFilters: {value: string; label: string}[] = [
+    {value: '', label: '全部'},
+    {value: 'work', label: '工作'},
+    {value: 'learning', label: '学习'},
+]
+
 // 列表不渲染表头/列，这里只保留搜索与排序需要的字段配置；其余展示在 PendingTask.vue 的 #row 插槽
 const columns: DataTableColumn[] = [
     {field: 'PlanName', title: '任务名称', searchable: true, search: {placeholder: '请输入任务名称'}},
@@ -43,6 +49,7 @@ const postponePresets = [1, 3, 7]
 
 export function usePendingTask() {
     const filterLastReview = ref(0)
+    const filterDomain = ref('')
     const dataTableRef = ref<PendingTableRef | null>(null)
 
     // 提前查询开关 + 计划树筛选（本页自定义，不走 DataTable 标准 search）
@@ -81,6 +88,7 @@ export function usePendingTask() {
         filterPlanId.value = null
         filterPlanLabel.value = ''
         filterLastReview.value = 0
+        filterDomain.value = ''
     }
 
     function isPostponable(row: PendingTask): boolean {
@@ -93,6 +101,7 @@ export function usePendingTask() {
             earlyMode: earlyMode.value,
             filterPlanId: filterPlanId.value,
             filterLastReview: filterLastReview.value,
+            filterDomain: filterDomain.value,
         })
         const result = await listPendingTasks(query)
         return {rows: result.list ?? [], total: result.pagination?.total ?? 0}
@@ -256,6 +265,7 @@ export function usePendingTask() {
     watch(earlyMode, () => dataTableRef.value?.handleSearch())
     watch(filterPlanId, () => dataTableRef.value?.handleSearch())
     watch(filterLastReview, () => dataTableRef.value?.handleSearch())
+    watch(filterDomain, () => dataTableRef.value?.handleSearch())
 
     onUnmounted(() => {
         stopVersionWatch?.()
@@ -263,6 +273,8 @@ export function usePendingTask() {
 
     return {
         lastReviewFilters,
+        domainFilters,
+        filterDomain,
         columns,
         filterLastReview,
         dataTableRef,

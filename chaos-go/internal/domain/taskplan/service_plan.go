@@ -116,9 +116,27 @@ func CreatePlan(ctx context.Context, req CreatePlanRequest) (*PlanResponse, erro
 	if req.OrderNum != nil {
 		orderNum = *req.OrderNum
 	}
-	priority := 5
-	if req.Priority != nil {
-		priority = *req.Priority
+	domain := req.Domain
+	if domain == "" && req.ParentID != nil {
+		if parent, err := FindActiveTaskPlan(ctx, *req.ParentID); err == nil {
+			domain = parent.Domain
+		}
+	}
+	domain, err := normalizeDomain(domain)
+	if err != nil {
+		return nil, err
+	}
+	state := req.WorkflowState
+	if state == nil || strings.TrimSpace(*state) == "" {
+		state = defaultWorkflowState(domain)
+	}
+	priority, err := validateDomainFields(domain, state, req.PriorityLevel, req.Priority, req.Meta)
+	if err != nil {
+		return nil, err
+	}
+	metaRaw, err := encodePlanMeta(req.Meta)
+	if err != nil {
+		return nil, err
 	}
 
 	plan := TaskPlan{
@@ -134,29 +152,50 @@ func CreatePlan(ctx context.Context, req CreatePlanRequest) (*PlanResponse, erro
 		IntervalDays:   req.IntervalDays,
 		IntervalHour:   req.IntervalHour,
 		IntervalMinute: req.IntervalMinute,
+		Domain:         domain,
+		WorkflowState:  state,
+		PriorityLevel:  req.PriorityLevel,
+		DueAt:          req.DueAt,
+		Meta:           metaRaw,
 	}
+	syncStatusWithWorkflowState(&plan, state, time.Now())
 	if err := CreateTaskPlanRow(ctx, &plan); err != nil {
 		return nil, fmt.Errorf("创建任务计划失败: %w", err)
 	}
 
 	resp := &PlanResponse{
-		ID:        plan.ID,
-		ParentID:  plan.ParentID,
-		Name:      plan.Name,
-		Status:    plan.Status,
-		PlanType:  plan.PlanType,
-		CronExpr:  plan.CronExpr,
-		OrderNum:  plan.OrderNum,
-		Priority:  plan.Priority,
-		Remark:    plan.Remark,
-		Link:      plan.Link,
-		CreatedAt: plan.CreatedAt,
-		UpdatedAt: plan.UpdatedAt,
+		ID:            plan.ID,
+		ParentID:      plan.ParentID,
+		Name:          plan.Name,
+		Status:        plan.Status,
+		PlanType:      plan.PlanType,
+		Domain:        plan.Domain,
+		WorkflowState: plan.WorkflowState,
+		PriorityLevel: plan.PriorityLevel,
+		DueAt:         plan.DueAt,
+		Mastery:       plan.Mastery,
+		CronExpr:      plan.CronExpr,
+		OrderNum:      plan.OrderNum,
+		Priority:      plan.Priority,
+		Remark:        plan.Remark,
+		Link:          plan.Link,
+		CreatedAt:     plan.CreatedAt,
+		UpdatedAt:     plan.UpdatedAt,
+	}
+	if plan.Meta != nil {
+		meta := decodePlanMeta(plan.Meta)
+		resp.Meta = &meta
 	}
 	if plan.PlanType == TaskPlanTypeTodo {
 		firstTask, err := generateTask(ctx, &plan, *req.StartedAt, nil)
 		if err != nil {
 			return nil, fmt.Errorf("生成任务失败: %w", err)
+		}
+		if req.DueAt != nil {
+			firstTask.Deadline = req.DueAt
+			if err := SaveTask(ctx, firstTask); err != nil {
+				return nil, fmt.Errorf("保存任务截止时间失败: %w", err)
+			}
 		}
 		resp.FirstTask = taskToView(*firstTask)
 	}
@@ -164,13 +203,92 @@ func CreatePlan(ctx context.Context, req CreatePlanRequest) (*PlanResponse, erro
 }
 
 func UpdatePlan(ctx context.Context, id int, req UpdatePlanRequest) (*TaskPlan, error) {
-	if _, err := FindActiveTaskPlan(ctx, id); err != nil {
+	plan, err := FindActiveTaskPlan(ctx, id)
+	if err != nil {
 		return nil, err
 	}
 	if err := validateIntervalFields(req.IntervalDays, req.IntervalHour, req.IntervalMinute); err != nil {
 		return nil, err
 	}
+	now := time.Now()
 	updated := map[string]interface{}{}
+
+	effectiveDomain := plan.Domain
+	if req.Domain != "" {
+		d, err := normalizeDomain(req.Domain)
+		if err != nil {
+			return nil, err
+		}
+		effectiveDomain = d
+	}
+	domainChanged := effectiveDomain != plan.Domain
+	if domainChanged {
+		if plan.Mastery != nil && effectiveDomain != TaskPlanDomainLearning {
+			return nil, &InvalidStateError{Msg: "计划已有掌握度记录，不可切换出学习分域"}
+		}
+		if plan.Status == TaskPlanStatusCompleted || plan.Status == TaskPlanStatusArchived {
+			return nil, &InvalidStateError{Msg: "已完成/已归档的计划不可切换分域"}
+		}
+		updated["domain"] = effectiveDomain
+	}
+
+	effectiveState := plan.WorkflowState
+	if domainChanged && req.WorkflowState == nil {
+		effectiveState = defaultWorkflowState(effectiveDomain)
+	}
+	if req.WorkflowState != nil {
+		s := strings.TrimSpace(*req.WorkflowState)
+		if s == "" {
+			effectiveState = nil
+		} else {
+			effectiveState = &s
+		}
+	}
+	stateProvided := req.WorkflowState != nil || domainChanged
+	if stateProvided && (plan.Status == TaskPlanStatusCompleted || plan.Status == TaskPlanStatusArchived) &&
+		!isTerminalWorkflowState(effectiveDomain, effectiveState) {
+		return nil, &InvalidStateError{Msg: "已完成/已归档的计划不可回退工作流状态"}
+	}
+
+	effectiveLevel := plan.PriorityLevel
+	if domainChanged && effectiveDomain != TaskPlanDomainWork {
+		effectiveLevel = nil
+	}
+	if req.PriorityLevel != nil {
+		l := strings.TrimSpace(*req.PriorityLevel)
+		if l == "" {
+			effectiveLevel = nil
+		} else {
+			effectiveLevel = &l
+		}
+	}
+
+	effectivePriority := plan.Priority
+	if req.Priority != nil {
+		effectivePriority = *req.Priority
+	}
+
+	baseMeta := decodePlanMeta(plan.Meta)
+	if domainChanged {
+		baseMeta = PlanMeta{}
+	}
+	mergedMeta := baseMeta
+	if req.Meta != nil {
+		mergedMeta = mergePlanMeta(baseMeta, *req.Meta)
+	}
+	metaProvided := req.Meta != nil || domainChanged
+	var metaForValidation *PlanMeta
+	if metaProvided {
+		metaForValidation = &mergedMeta
+	} else if plan.Meta != nil {
+		m := baseMeta
+		metaForValidation = &m
+	}
+	score, err := validateDomainFields(effectiveDomain, effectiveState, effectiveLevel, &effectivePriority, metaForValidation)
+	if err != nil {
+		return nil, err
+	}
+
 	if req.Name != nil {
 		updated["name"] = *req.Name
 	}
@@ -179,12 +297,45 @@ func UpdatePlan(ctx context.Context, id int, req UpdatePlanRequest) (*TaskPlan, 
 	} else {
 		updated["parent_id"] = nil
 	}
-	updated["plan_type"] = req.PlanType
+	if req.PlanType != "" {
+		updated["plan_type"] = req.PlanType
+	}
 	if req.OrderNum != nil {
 		updated["order_num"] = *req.OrderNum
 	}
 	if req.Priority != nil {
 		updated["priority"] = *req.Priority
+	}
+	if req.PriorityLevel != nil || domainChanged {
+		if effectiveLevel == nil {
+			updated["priority_level"] = nil
+		} else {
+			updated["priority_level"] = *effectiveLevel
+		}
+	}
+	if req.PriorityLevel != nil && effectiveLevel != nil {
+		updated["priority"] = score
+	}
+	if metaProvided {
+		metaRaw, err := encodePlanMeta(&mergedMeta)
+		if err != nil {
+			return nil, err
+		}
+		if metaRaw == nil {
+			updated["meta"] = nil
+		} else {
+			updated["meta"] = *metaRaw
+		}
+	}
+	if req.DueAt != nil {
+		updated["due_at"] = *req.DueAt
+	}
+	if stateProvided {
+		if effectiveState == nil {
+			updated["workflow_state"] = nil
+		} else {
+			updated["workflow_state"] = *effectiveState
+		}
 	}
 	if req.Remark != nil {
 		updated["remark"] = *req.Remark
@@ -204,14 +355,31 @@ func UpdatePlan(ctx context.Context, id int, req UpdatePlanRequest) (*TaskPlan, 
 	if req.IntervalMinute != nil {
 		updated["interval_minute"] = *req.IntervalMinute
 	}
+	oldStatus := plan.Status
+	if stateProvided && effectiveState != nil {
+		syncStatusWithWorkflowState(plan, effectiveState, now)
+	}
+	if plan.Status != oldStatus {
+		updated["status"] = plan.Status
+	}
 	if len(updated) == 0 {
 		return GetTaskPlanByID(ctx, id)
 	}
-	updated["updated_at"] = time.Now()
+	updated["updated_at"] = now
 	if err := UpdateTaskPlanColumns(ctx, id, updated); err != nil {
 		return nil, fmt.Errorf("更新失败: %w", err)
 	}
-	plan, err := GetTaskPlanByID(ctx, id)
+	if stateProvided && isTerminalWorkflowState(effectiveDomain, effectiveState) && oldStatus != TaskPlanStatusCompleted {
+		if err := CompleteActiveTasksForPlan(ctx, id, now); err != nil {
+			return nil, fmt.Errorf("完成任务失败: %w", err)
+		}
+	}
+	if req.DueAt != nil {
+		if err := UpdateActiveTasksDeadlineForPlan(ctx, id, *req.DueAt, now); err != nil {
+			return nil, fmt.Errorf("更新任务截止时间失败: %w", err)
+		}
+	}
+	plan, err = GetTaskPlanByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("读取失败: %w", err)
 	}
@@ -251,11 +419,13 @@ func StartPlan(ctx context.Context, id int) (*PlanStateResponse, error) {
 		return nil, fmt.Errorf("检查任务失败: %w", err)
 	}
 	resp := &PlanStateResponse{
-		ID:        plan.ID,
-		Name:      plan.Name,
-		Status:    plan.Status,
-		PlanType:  plan.PlanType,
-		UpdatedAt: plan.UpdatedAt,
+		ID:            plan.ID,
+		Name:          plan.Name,
+		Status:        plan.Status,
+		PlanType:      plan.PlanType,
+		Domain:        plan.Domain,
+		WorkflowState: plan.WorkflowState,
+		UpdatedAt:     plan.UpdatedAt,
 	}
 	if activeCount == 0 {
 		respTask, err := generateTask(ctx, plan, time.Now(), nil)
@@ -278,8 +448,23 @@ func CompletePlan(ctx context.Context, id int) (*TaskPlan, error) {
 	now := time.Now()
 	plan.Status = TaskPlanStatusCompleted
 	plan.UpdatedAt = now
+	if plan.Domain == TaskPlanDomainWork {
+		state := string(WorkStateDone)
+		plan.WorkflowState = &state
+	} else if plan.Domain == TaskPlanDomainLearning {
+		state := string(LearningStateMastered)
+		plan.WorkflowState = &state
+	}
 	if err := CompleteActiveTasksForPlan(ctx, id, now); err != nil {
 		return nil, fmt.Errorf("更新任务失败: %w", err)
+	}
+	if plan.WorkflowState != nil {
+		if err := UpdateTaskPlanColumns(ctx, id, map[string]interface{}{
+			"workflow_state": *plan.WorkflowState,
+			"updated_at":     now,
+		}); err != nil {
+			return nil, fmt.Errorf("更新工作流状态失败: %w", err)
+		}
 	}
 	return plan, nil
 }

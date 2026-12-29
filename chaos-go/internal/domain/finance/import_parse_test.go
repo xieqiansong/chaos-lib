@@ -502,6 +502,7 @@ func TestImportMatchCategory(t *testing.T) {
 		impCat(5, "退款收入", CategoryKindIncome),
 		impCat(6, "工资薪酬", CategoryKindIncome),
 		impCat(7, "转账退款", CategoryKindExpense),
+		impCat(8, "理财收益", CategoryKindIncome),
 	}
 	eq := func(got *int, want int, label string) {
 		t.Helper()
@@ -524,6 +525,8 @@ func TestImportMatchCategory(t *testing.T) {
 	eq(importMatchCategory("亲属卡交易-退款", cats), 4, "同义词顺序")
 	eq(importMatchCategory("不存在的分类", cats), 0, "未命中")
 	eq(importMatchCategory("", cats), 0, "空分类")
+	// 银行流水摘要「余额宝-日期-收益发放」→ 理财收益（同义词子串）
+	eq(importMatchCategory("余额宝-2026.12.23-收益发放", cats), 8, "收益发放同义词")
 
 	eq2 := func(got *int, want int, label string) {
 		t.Helper()
@@ -541,6 +544,9 @@ func TestImportMatchCategory(t *testing.T) {
 	eq2(importMatchByName("星巴克咖啡", cats), 1, "对方关键词 星巴克")
 	eq2(importMatchByName("京东商城", cats), 2, "对方关键词 京东")
 	eq2(importMatchByName("滴滴出行", cats), 3, "对方关键词 滴滴")
+	// 收益入账：对方为基金公司 / 描述含收益发放 → 理财收益
+	eq2(importMatchByName("建信基金管理有限公司", cats), 8, "对方关键词 建信基金")
+	eq2(importMatchByName("余额宝-2026.12.23-收益发放", cats), 8, "描述关键词 收益发放")
 	eq2(importMatchByName("未知商户", cats), 0, "对方关键词未命中")
 	eq2(importMatchByName("", cats), 0, "空文本")
 

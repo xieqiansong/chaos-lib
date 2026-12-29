@@ -10,6 +10,13 @@ export interface TaskPlan {
     Name: string
     Status: string
     PlanType: string
+    Domain?: string
+    WorkflowState?: string | null
+    PriorityLevel?: string | null
+    DueAt?: string | null
+    Mastery?: number | null
+    /** GET 返回原始 JSON 字符串；pending 返回已解析对象 */
+    Meta?: string | TaskPlanMeta | null
     CronExpr: string | null
     StartedAt?: string | null
     IntervalDays?: number | null
@@ -25,6 +32,25 @@ export interface TaskPlan {
     ContentSize?: number | null
 }
 
+/** 分域扩展属性（公开库只放脱敏摘要与相对引用） */
+export interface TaskPlanMeta {
+    sourceType?: string
+    nextAction?: string
+    blocker?: string
+    workload?: string
+    archiveRef?: string
+    proposedAt?: string
+    boardNote?: string
+    dueText?: string
+    topic?: string
+    questionRef?: string
+    answerRef?: string
+    analysisRef?: string
+    masteryNote?: string
+    reviewIntervalsDays?: number[]
+    confirmedAt?: string | null
+}
+
 export interface TaskPlanTree extends TaskPlan {
     Children?: TaskPlanTree[]
     hasChildren?: boolean
@@ -34,6 +60,11 @@ export interface TaskPlanTree extends TaskPlan {
 export interface CreateTaskPlanPayload {
     Name: string
     PlanType: string
+    Domain?: string
+    WorkflowState?: string
+    PriorityLevel?: string
+    DueAt?: string
+    Meta?: TaskPlanMeta
     ParentId?: number
     CronExpr?: string
     StartedAt?: string
@@ -50,6 +81,11 @@ export interface UpdateTaskPlanPayload {
     id: number
     Name: string
     PlanType: string
+    Domain?: string
+    WorkflowState?: string
+    PriorityLevel?: string
+    DueAt?: string
+    Meta?: TaskPlanMeta
     CronExpr?: string
     StartedAt?: string
     IntervalDays?: number
@@ -69,6 +105,12 @@ export interface TaskPlanCreateResult {
     name: string
     status: string
     planType: string
+    domain?: string
+    workflowState?: string | null
+    priorityLevel?: string | null
+    dueAt?: string | null
+    mastery?: number | null
+    meta?: TaskPlanMeta | null
 }
 
 /** start 响应（PlanStateResponse） */
@@ -77,6 +119,8 @@ export interface TaskPlanStateResult {
     name: string
     status: string
     planType: string
+    domain?: string
+    workflowState?: string | null
     updatedAt: string
 }
 
@@ -95,6 +139,12 @@ export interface PendingTask {
     ID: number
     PlanID: number
     Status: string
+    Domain?: string
+    WorkflowState?: string | null
+    PriorityLevel?: string | null
+    DueAt?: string | null
+    Mastery?: number | null
+    Meta?: TaskPlanMeta | null
     StartedAt: string | null
     CompletedAt: string | null
     Deadline: string | null
@@ -118,6 +168,11 @@ export interface PendingTaskQuery {
     name?: string
     planId?: number
     lastReviewDaysAgo?: number
+    domain?: string
+    workflowState?: string
+    priorityLevel?: string
+    masteryMin?: number
+    masteryMax?: number
     sort?: string
     order?: 'asc' | 'desc'
 }
@@ -280,6 +335,23 @@ export interface TaskPlanReviewResult {
     nextReviewAt?: string
 }
 
+export interface LearningMasteryPayload {
+    id: number
+    mastery: number
+    analysisRef?: string
+    reason?: string
+    /** 必须经人工确认后才为 true */
+    confirm: boolean
+}
+
+export interface LearningMasteryResult {
+    planId: number
+    mastery: number
+    analysisRef?: string
+    reason?: string
+    confirmedAt: string
+}
+
 export interface SubmitReviewPayload {
     id: number
     rating: number
@@ -293,4 +365,9 @@ export function reviewScore(payload: AiReviewScorePayload): Promise<ReviewScoreR
 
 export function submitReview(payload: SubmitReviewPayload): Promise<TaskPlanReviewResult> {
     return action<TaskPlanReviewResult>('task-plans', 'review', payload)
+}
+
+/** 学习域掌握度更新：必须人工确认并提供依据（analysisRef 或 reason） */
+export function updateLearningMastery(payload: LearningMasteryPayload): Promise<LearningMasteryResult> {
+    return action<LearningMasteryResult>('task-plans', 'updateMastery', payload)
 }

@@ -3,8 +3,15 @@
 import TaskPlanForm from '@/components/TaskPlanForm.vue'
 import CompactEmpty from '@/components/CompactEmpty.vue'
 import RatingDialog from '@/components/RatingDialog.vue'
-import {PLAN_TYPE_MAP, PLAN_TYPE_OPTIONS} from '@/constants'
+import {
+  LEARNING_STATE_MAP,
+  PLAN_TYPE_MAP,
+  PLAN_TYPE_OPTIONS,
+  TASK_DOMAIN_MAP,
+  WORK_STATE_MAP,
+} from '@/constants'
 import {useTaskPlan} from './useTaskPlan'
+import type {TaskPlan} from './api'
 
 const props = defineProps<{
   searchText: string
@@ -19,6 +26,12 @@ const {
   startPlan, completePlan, archivePlan, deletePlan, suspendPlan, resumePlan, createPlan, updatePlan,
   submitRatingDialog, submitBatchDialog,
 } = useTaskPlan({searchText: () => props.searchText})
+
+function workflowLabel(row: TaskPlan): string {
+  if (row.Domain === 'work') return WORK_STATE_MAP[row.WorkflowState || ''] || row.WorkflowState || '-'
+  if (row.Domain === 'learning') return LEARNING_STATE_MAP[row.WorkflowState || ''] || row.WorkflowState || '-'
+  return '-'
+}
 </script>
 
 
@@ -59,6 +72,13 @@ const {
           <span>{{ row.Name }}</span>
         </template>
       </el-table-column>
+      <el-table-column label="分域" width="70">
+        <template #default="{ row }">
+          <el-tag size="small" :type="TASK_DOMAIN_MAP[row.Domain]?.type || 'info'" effect="plain">
+            {{ TASK_DOMAIN_MAP[row.Domain]?.text || '通用' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column label="ID" width="70">
         <template #default="{ row }">
           <span class="font-mono text-xs text-secondary">{{ row.ID }}</span>
@@ -77,6 +97,17 @@ const {
           <el-tag v-else size="small" :type="statusMap[row.Status]?.type || 'info'">
             {{ statusMap[row.Status]?.text || row.Status }}
           </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="业务状态" width="90">
+        <template #default="{ row }">
+          <span>{{ workflowLabel(row) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="掌握度" width="70">
+        <template #default="{ row }">
+          <span v-if="row.Mastery !== null && row.Mastery !== undefined">{{ row.Mastery }}</span>
+          <span v-else class="text-secondary">-</span>
         </template>
       </el-table-column>
       <el-table-column label="字数" width="80">

@@ -184,6 +184,18 @@ func FindLatestTaskByPlan(ctx context.Context, planID int) (*Task, error) {
 }
 
 func QueryPendingTasks(ctx context.Context, now time.Time, early bool, planID int, name string, lastReviewDaysAgo int, sort, order string, q pagination.Query) ([]PendingTask, int64, error) {
+	return QueryPendingTasksFiltered(ctx, now, PendingTaskFilter{
+		Early:             early,
+		PlanID:            planID,
+		Name:              name,
+		LastReviewDaysAgo: lastReviewDaysAgo,
+		Sort:              sort,
+		Order:             order,
+	}, q)
+}
+
+// QueryPendingTasksFiltered 按分域字段过滤待办任务；PendingTaskFilter 中的空值表示不过滤。
+func QueryPendingTasksFiltered(ctx context.Context, now time.Time, filter PendingTaskFilter, q pagination.Query) ([]PendingTask, int64, error) {
 	g, err := db(ctx)
 	if err != nil {
 		return nil, 0, err
@@ -195,40 +207,56 @@ func QueryPendingTasks(ctx context.Context, now time.Time, early bool, planID in
 		Where("task_plans.is_deleted = ?", 0).
 		Where("task_plans.is_suspended = ?", false)
 
-	if !early {
+	if !filter.Early {
 		base = base.Where("(tasks.started_at IS NULL OR tasks.started_at <= ?)", now)
 	}
-	if planID > 0 {
-		ids, err := CollectDescendantPlanIDs(ctx, planID)
+	if filter.PlanID > 0 {
+		ids, err := CollectDescendantPlanIDs(ctx, filter.PlanID)
 		if err != nil {
 			return nil, 0, err
 		}
 		base = base.Where("tasks.plan_id IN ?", ids)
 	}
-	if name != "" {
-		base = base.Where("task_plans.name LIKE ?", "%"+name+"%")
+	if filter.Name != "" {
+		base = base.Where("task_plans.name LIKE ?", "%"+filter.Name+"%")
 	}
 	// 上次复习时间筛选：-1=仅未复习，>=0=早于 N 天前复习过的
-	if lastReviewDaysAgo == -1 {
+	if filter.LastReviewDaysAgo == -1 {
 		base = base.Where("task_plans.fsrs_last_review_at IS NULL")
-	} else if lastReviewDaysAgo > 0 {
-		cutoff := now.AddDate(0, 0, -lastReviewDaysAgo)
+	} else if filter.LastReviewDaysAgo > 0 {
+		cutoff := now.AddDate(0, 0, -filter.LastReviewDaysAgo)
 		base = base.Where("task_plans.fsrs_last_review_at IS NULL OR task_plans.fsrs_last_review_at <= ?", cutoff)
+	}
+	if filter.Domain != "" {
+		base = base.Where("task_plans.domain = ?", filter.Domain)
+	}
+	if filter.WorkflowState != "" {
+		base = base.Where("task_plans.workflow_state = ?", filter.WorkflowState)
+	}
+	if filter.PriorityLevel != "" {
+		base = base.Where("task_plans.priority_level = ?", filter.PriorityLevel)
+	}
+	if filter.MasteryMin != nil {
+		base = base.Where("task_plans.mastery IS NOT NULL AND task_plans.mastery >= ?", *filter.MasteryMin)
+	}
+	if filter.MasteryMax != nil {
+		base = base.Where("task_plans.mastery IS NOT NULL AND task_plans.mastery <= ?", *filter.MasteryMax)
 	}
 
 	orderClause := "task_plans.priority DESC, tasks.deadline ASC NULLS LAST, tasks.started_at ASC"
-	if sort != "" {
+	if filter.Sort != "" {
 		allowed := map[string]string{
 			"started_at": "tasks.started_at",
 			"deadline":   "tasks.deadline",
 			"plan_name":  "task_plans.name",
+			"due_at":     "task_plans.due_at",
 		}
-		if col, ok := allowed[sort]; ok {
+		if col, ok := allowed[filter.Sort]; ok {
 			dir := "ASC"
-			if order == "desc" {
+			if filter.Order == "desc" {
 				dir = "DESC"
 			}
-			if sort == "deadline" {
+			if filter.Sort == "deadline" || filter.Sort == "due_at" {
 				col += " NULLS LAST"
 			}
 			orderClause = col + " " + dir
@@ -242,16 +270,22 @@ func QueryPendingTasks(ctx context.Context, now time.Time, early bool, planID in
 
 	var rows []struct {
 		Task
-		PlanName         string       ``
-		PlanType         TaskPlanType ``
-		PlanLink         *string      ``
-		PlanRawLink      *string      ``
-		ContentSize      int          ``
-		FsrsReps         int          ``
-		FsrsLastReviewAt *time.Time   `` // GORM 默认映射列名 fsrs_last_review_at → FsrsLastReviewAt
+		PlanName         string         ``
+		PlanType         TaskPlanType   ``
+		PlanLink         *string        ``
+		PlanRawLink      *string        ``
+		ContentSize      int            ``
+		FsrsReps         int            ``
+		FsrsLastReviewAt *time.Time     `` // GORM 默认映射列名 fsrs_last_review_at → FsrsLastReviewAt
+		Domain           TaskPlanDomain ``
+		WorkflowState    *string        ``
+		PriorityLevel    *string        ``
+		DueAt            *time.Time     ``
+		Mastery          *int           ``
+		MetaRaw          *string        ``
 	}
 	if err := base.
-		Select("tasks.*, task_plans.name AS plan_name, task_plans.plan_type AS plan_type, task_plans.link AS plan_link, task_plans.raw_link AS plan_raw_link, task_plans.content_size, task_plans.fsrs_reps, task_plans.fsrs_last_review_at").
+		Select("tasks.*, task_plans.name AS plan_name, task_plans.plan_type AS plan_type, task_plans.link AS plan_link, task_plans.raw_link AS plan_raw_link, task_plans.content_size, task_plans.fsrs_reps, task_plans.fsrs_last_review_at, task_plans.domain AS domain, task_plans.workflow_state AS workflow_state, task_plans.priority_level AS priority_level, task_plans.due_at AS due_at, task_plans.mastery AS mastery, task_plans.meta AS meta_raw").
 		Order(orderClause).
 		Scopes(q.Scope).
 		Find(&rows).Error; err != nil {
@@ -260,17 +294,27 @@ func QueryPendingTasks(ctx context.Context, now time.Time, early bool, planID in
 
 	result := make([]PendingTask, 0, len(rows))
 	for _, row := range rows {
-		result = append(result, PendingTask{
+		item := PendingTask{
 			Task:           row.Task,
 			PlanName:       row.PlanName,
 			PlanType:       row.PlanType,
+			Domain:         row.Domain,
+			WorkflowState:  row.WorkflowState,
+			PriorityLevel:  row.PriorityLevel,
+			DueAt:          row.DueAt,
+			Mastery:        row.Mastery,
 			Link:           row.PlanLink,
 			RawLink:        row.PlanRawLink,
 			ContentSize:    row.ContentSize,
 			FsrsReps:       row.FsrsReps,
 			FsrsLastReview: row.FsrsLastReviewAt,
 			IsOverdue:      row.Deadline != nil && now.After(*row.Deadline),
-		})
+		}
+		if row.MetaRaw != nil && *row.MetaRaw != "" {
+			meta := decodePlanMeta(row.MetaRaw)
+			item.Meta = &meta
+		}
+		result = append(result, item)
 	}
 	return result, total, nil
 }

@@ -9,6 +9,8 @@ export interface PendingTaskFilterState {
     filterPlanId: number | null
     /** 上次复习时间筛选：0=全部，-1=未复习，N>0=早于 N 天前 */
     filterLastReview: number
+    /** 分域筛选：空=全部，work=工作，learning=学习 */
+    filterDomain?: string
 }
 
 export interface PlanTreeNode {
@@ -34,6 +36,7 @@ export function buildPendingQuery(
     if (typeof planName === 'string' && planName) query.name = planName
     if (filters.filterPlanId) query.planId = filters.filterPlanId
     if (filters.filterLastReview !== 0) query.lastReviewDaysAgo = filters.filterLastReview
+    if (filters.filterDomain) query.domain = filters.filterDomain
     if (params.sort?.field) {
         const col = SORT_FIELD_MAP[params.sort.field]
         if (col) {

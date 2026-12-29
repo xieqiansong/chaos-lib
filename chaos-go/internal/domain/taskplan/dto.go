@@ -6,6 +6,11 @@ type CreatePlanRequest struct {
 	ParentID       *int
 	Name           string
 	PlanType       TaskPlanType
+	Domain         TaskPlanDomain
+	WorkflowState  *string
+	PriorityLevel  *string
+	DueAt          *time.Time
+	Meta           *PlanMeta
 	CronExpr       *string
 	OrderNum       *int
 	Priority       *int
@@ -21,6 +26,11 @@ type UpdatePlanRequest struct {
 	Name           *string
 	ParentID       *int
 	PlanType       TaskPlanType
+	Domain         TaskPlanDomain
+	WorkflowState  *string
+	PriorityLevel  *string
+	DueAt          *time.Time
+	Meta           *PlanMeta
 	OrderNum       *int
 	Priority       *int
 	Remark         *string
@@ -29,6 +39,22 @@ type UpdatePlanRequest struct {
 	IntervalDays   *int
 	IntervalHour   *int
 	IntervalMinute *int
+}
+
+// MasteryUpdateRequest 学习域掌握度更新：必须人工确认并给出依据，禁止 Agent 自动写入。
+type MasteryUpdateRequest struct {
+	Mastery     int    `json:"mastery"`
+	AnalysisRef string `json:"analysisRef"`
+	Reason      string `json:"reason"`
+	Confirm     bool   `json:"confirm"`
+}
+
+type MasteryResponse struct {
+	PlanID      int       `json:"planId"`
+	Mastery     int       `json:"mastery"`
+	AnalysisRef string    `json:"analysisRef,omitempty"`
+	Reason      string    `json:"reason,omitempty"`
+	ConfirmedAt time.Time `json:"confirmedAt"`
 }
 
 type ReviewRequest struct {
@@ -48,28 +74,36 @@ type ReviewAIResult struct {
 }
 
 type PlanResponse struct {
-	ID        int            `json:"id"`
-	ParentID  *int           `json:"parentId"`
-	Name      string         `json:"name"`
-	Status    TaskPlanStatus `json:"status"`
-	PlanType  TaskPlanType   `json:"planType"`
-	CronExpr  *string        `json:"cronExpr"`
-	OrderNum  int            `json:"orderNum"`
-	Priority  int            `json:"priority"`
-	Remark    *string        `json:"remark"`
-	Link      *string        `json:"link"`
-	CreatedAt time.Time      `json:"createdAt"`
-	UpdatedAt time.Time      `json:"updatedAt"`
-	FirstTask TaskView       `json:"firstTask,omitempty"`
+	ID            int            `json:"id"`
+	ParentID      *int           `json:"parentId"`
+	Name          string         `json:"name"`
+	Status        TaskPlanStatus `json:"status"`
+	PlanType      TaskPlanType   `json:"planType"`
+	Domain        TaskPlanDomain `json:"domain"`
+	WorkflowState *string        `json:"workflowState,omitempty"`
+	PriorityLevel *string        `json:"priorityLevel,omitempty"`
+	DueAt         *time.Time     `json:"dueAt,omitempty"`
+	Mastery       *int           `json:"mastery,omitempty"`
+	Meta          *PlanMeta      `json:"meta,omitempty"`
+	CronExpr      *string        `json:"cronExpr"`
+	OrderNum      int            `json:"orderNum"`
+	Priority      int            `json:"priority"`
+	Remark        *string        `json:"remark"`
+	Link          *string        `json:"link"`
+	CreatedAt     time.Time      `json:"createdAt"`
+	UpdatedAt     time.Time      `json:"updatedAt"`
+	FirstTask     TaskView       `json:"firstTask,omitempty"`
 }
 
 type PlanStateResponse struct {
-	ID        int            `json:"id"`
-	Name      string         `json:"name"`
-	Status    TaskPlanStatus `json:"status"`
-	PlanType  TaskPlanType   `json:"planType"`
-	UpdatedAt time.Time      `json:"updatedAt"`
-	FirstTask TaskView       `json:"firstTask,omitempty"`
+	ID            int            `json:"id"`
+	Name          string         `json:"name"`
+	Status        TaskPlanStatus `json:"status"`
+	PlanType      TaskPlanType   `json:"planType"`
+	Domain        TaskPlanDomain `json:"domain"`
+	WorkflowState *string        `json:"workflowState,omitempty"`
+	UpdatedAt     time.Time      `json:"updatedAt"`
+	FirstTask     TaskView       `json:"firstTask,omitempty"`
 }
 
 type DeletePlanResponse struct {

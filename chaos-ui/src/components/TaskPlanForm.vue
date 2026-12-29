@@ -3,13 +3,35 @@
 // 直接绑定父级传入的 formData 响应式对象，字段改动即时回写父级，
 // 因此父级的 createPlan / updatePlan 逻辑与校验保持不变。
 import {defineModel} from 'vue'
-import {PLAN_TYPE_OPTIONS} from '@/constants'
+import {
+  LEARNING_STATE_OPTIONS,
+  PLAN_TYPE_OPTIONS,
+  PRIORITY_LEVEL_OPTIONS,
+  TASK_DOMAIN_OPTIONS,
+  WORK_STATE_OPTIONS,
+} from '@/constants'
 import type {TaskPlanTree} from '@/plugins/taskplan/api'
 
 // 表单对象通过 v-model:form-data 双向绑定（父级 formData 为响应式对象，字段改动即时回写）
 const formData = defineModel<{
   Name: string
   PlanType: string
+  Domain: string
+  WorkflowState: string
+  PriorityLevel: string
+  DueAt: string
+  Meta: {
+    sourceType: string
+    nextAction: string
+    blocker: string
+    workload: string
+    archiveRef: string
+    dueText: string
+    topic: string
+    questionRef: string
+    answerRef: string
+    analysisRef: string
+  }
   CronExpr: string
   StartedAt: string
   IntervalDays: number | null
@@ -47,6 +69,11 @@ defineProps<{
     <el-form-item label="任务名称">
       <el-input v-model="formData.Name" placeholder="请输入任务名称"/>
     </el-form-item>
+    <el-form-item label="分域">
+      <el-select v-model="formData.Domain">
+        <el-option v-for="d in TASK_DOMAIN_OPTIONS" :key="d.value" :label="d.label" :value="d.value"/>
+      </el-select>
+    </el-form-item>
     <el-form-item label="任务类型">
       <el-select v-model="formData.PlanType">
         <el-option v-for="f in PLAN_TYPE_OPTIONS" :key="f.value" :label="f.label" :value="f.value"/>
@@ -76,8 +103,60 @@ defineProps<{
       </div>
       <div class="interval-hint">全部留空或为 0 时，默认每 30 天重读一次。完成后按此间隔生成下一次。</div>
     </el-form-item>
+    <template v-if="formData.Domain === 'work'">
+      <el-form-item label="工作状态">
+        <el-select v-model="formData.WorkflowState">
+          <el-option v-for="s in WORK_STATE_OPTIONS" :key="s.value" :label="s.label" :value="s.value"/>
+        </el-select>
+      </el-form-item>
+      <el-form-item label="工作优先级">
+        <el-select v-model="formData.PriorityLevel">
+          <el-option label="不指定（使用数值优先级）" value=""/>
+          <el-option v-for="p in PRIORITY_LEVEL_OPTIONS" :key="p.value" :label="p.label" :value="p.value"/>
+        </el-select>
+      </el-form-item>
+      <el-form-item label="期望完成时间">
+        <el-date-picker
+          v-model="formData.DueAt"
+          type="datetime"
+          format="YYYY-MM-DD HH:mm"
+          value-format="YYYY-MM-DD[T]HH:mm:ssZ"
+          placeholder="可选，决定是否逾期"
+          style="width: 100%"
+        />
+      </el-form-item>
+      <div class="form-row">
+        <el-form-item label="来源类型">
+          <el-input v-model="formData.Meta.sourceType" placeholder="正式需求 / 会议待办 / 等待他人"/>
+        </el-form-item>
+        <el-form-item label="工作量">
+          <el-input v-model="formData.Meta.workload" placeholder="如 2h"/>
+        </el-form-item>
+      </div>
+      <el-form-item label="下一步">
+        <el-input v-model="formData.Meta.nextAction" placeholder="下一步动作"/>
+      </el-form-item>
+      <el-form-item label="阻塞点">
+        <el-input v-model="formData.Meta.blocker" placeholder="阻塞点，没有可留空"/>
+      </el-form-item>
+    </template>
+    <template v-if="formData.Domain === 'learning'">
+      <el-form-item label="学习状态">
+        <el-select v-model="formData.WorkflowState">
+          <el-option v-for="s in LEARNING_STATE_OPTIONS" :key="s.value" :label="s.label" :value="s.value"/>
+        </el-select>
+      </el-form-item>
+      <el-form-item label="知识点">
+        <el-input v-model="formData.Meta.topic" placeholder="如 JVM 垃圾回收"/>
+      </el-form-item>
+      <el-form-item label="题目 / 回答 / 批改依据引用">
+        <el-input v-model="formData.Meta.questionRef" placeholder="题目文件相对路径"/>
+        <el-input v-model="formData.Meta.answerRef" placeholder="原始回答相对路径" style="margin-top: 6px"/>
+        <el-input v-model="formData.Meta.analysisRef" placeholder="批改结论相对路径（掌握度依据）" style="margin-top: 6px"/>
+      </el-form-item>
+    </template>
     <div class="form-row">
-      <el-form-item label="优先级">
+      <el-form-item v-if="formData.Domain !== 'work'" label="优先级">
         <el-input-number v-model="formData.Priority" :min="0" :controls="false" placeholder="数值越大越优先" style="width: 100%"/>
       </el-form-item>
       <el-form-item label="排序">

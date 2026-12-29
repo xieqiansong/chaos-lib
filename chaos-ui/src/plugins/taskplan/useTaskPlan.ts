@@ -3,6 +3,7 @@
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {showError} from '@/utils/message'
+import {LEARNING_STATE_OPTIONS, WORK_STATE_OPTIONS} from '@/constants'
 import {refreshPendingTasks} from '@/utils/pendingTasksStore'
 import {taskPlansVersion} from '@/utils/taskPlansStore'
 import {
@@ -19,6 +20,7 @@ import {
     updateTaskPlan,
     type CreateTaskPlanPayload,
     type TaskPlan,
+    type TaskPlanMeta,
     type TaskPlanTree,
 } from './api'
 import {
@@ -89,6 +91,11 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
     const formData = ref({
         Name: '',
         PlanType: 'todo' as string,
+        Domain: 'general' as string,
+        WorkflowState: '',
+        PriorityLevel: '',
+        DueAt: '',
+        Meta: emptyMeta(),
         CronExpr: '',
         StartedAt: '',
         IntervalDays: null as number | null,
@@ -257,6 +264,11 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         formData.value = {
             Name: '',
             PlanType: 'todo',
+            Domain: 'general',
+            WorkflowState: '',
+            PriorityLevel: '',
+            DueAt: '',
+            Meta: emptyMeta(),
             CronExpr: '',
             StartedAt: '',
             IntervalDays: null,
@@ -269,6 +281,64 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
             Priority: null,
         }
     }
+
+    function emptyMeta() {
+        return {
+            sourceType: '', nextAction: '', blocker: '', workload: '',
+            archiveRef: '', dueText: '', topic: '', questionRef: '',
+            answerRef: '', analysisRef: '',
+        }
+    }
+
+    function parsePlanMeta(raw: TaskPlan['Meta']): Record<string, unknown> {
+        if (!raw) return {}
+        if (typeof raw === 'string') {
+            try {
+                const parsed = JSON.parse(raw)
+                return parsed && typeof parsed === 'object' ? parsed : {}
+            } catch {
+                return {}
+            }
+        }
+        return raw as Record<string, unknown>
+    }
+
+    /** 按分域组装 meta；空字符串在后端表示不修改，不会覆盖已有内容 */
+    function buildDomainMeta(domain: string): TaskPlanMeta | undefined {
+        const meta = formData.value.Meta
+        if (domain === 'work') {
+            return {
+                sourceType: meta.sourceType.trim(),
+                nextAction: meta.nextAction.trim(),
+                blocker: meta.blocker.trim(),
+                workload: meta.workload.trim(),
+            }
+        }
+        if (domain === 'learning') {
+            return {
+                topic: meta.topic.trim(),
+                questionRef: meta.questionRef.trim(),
+                answerRef: meta.answerRef.trim(),
+                analysisRef: meta.analysisRef.trim(),
+            }
+        }
+        return undefined
+    }
+
+    watch(() => formData.value.Domain, (domain) => {
+        if (domain === 'work') {
+            if (!WORK_STATE_OPTIONS.some(o => o.value === formData.value.WorkflowState)) {
+                formData.value.WorkflowState = 'inbox'
+            }
+        } else if (domain === 'learning') {
+            if (!LEARNING_STATE_OPTIONS.some(o => o.value === formData.value.WorkflowState)) {
+                formData.value.WorkflowState = 'queued'
+            }
+        } else {
+            formData.value.WorkflowState = ''
+            formData.value.PriorityLevel = ''
+        }
+    })
 
     function openLink(ID: string) {
         getTaskPlan(Number(ID)).then(res => {
@@ -296,7 +366,15 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
             const payload: CreateTaskPlanPayload = {
                 Name: formData.value.Name.trim(),
                 PlanType: formData.value.PlanType,
+                Domain: formData.value.Domain,
             }
+            if (formData.value.WorkflowState) payload.WorkflowState = formData.value.WorkflowState
+            if (formData.value.Domain === 'work' && formData.value.PriorityLevel) {
+                payload.PriorityLevel = formData.value.PriorityLevel
+            }
+            if (formData.value.DueAt) payload.DueAt = formData.value.DueAt
+            const meta = buildDomainMeta(formData.value.Domain)
+            if (meta) payload.Meta = meta
             if (parentPlan.value) {
                 payload.ParentId = parentPlan.value.ID
             }
@@ -345,6 +423,11 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
                 id: editingPlan.value!.ID,
                 Name: formData.value.Name.trim(),
                 PlanType: formData.value.PlanType,
+                Domain: formData.value.Domain,
+                WorkflowState: formData.value.WorkflowState || undefined,
+                PriorityLevel: formData.value.Domain === 'work' ? formData.value.PriorityLevel : undefined,
+                DueAt: formData.value.DueAt || undefined,
+                Meta: buildDomainMeta(formData.value.Domain),
                 CronExpr: formData.value.CronExpr.trim() || undefined,
                 StartedAt: formData.value.StartedAt.trim() || undefined,
                 IntervalDays: formData.value.IntervalDays ?? 0,
@@ -493,11 +576,29 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
 
     async function openEditDialog(ID: string) {
         const res = await getTaskPlan(Number(ID))
+        const meta = parsePlanMeta(res.Meta)
 
         editingPlan.value = res
         formData.value = {
             Name: res.Name,
             PlanType: res.PlanType,
+            Domain: res.Domain || 'general',
+            WorkflowState: res.WorkflowState || '',
+            PriorityLevel: res.PriorityLevel || '',
+            DueAt: res.DueAt || '',
+            Meta: {
+                ...emptyMeta(),
+                sourceType: String(meta.sourceType || ''),
+                nextAction: String(meta.nextAction || ''),
+                blocker: String(meta.blocker || ''),
+                workload: String(meta.workload || ''),
+                archiveRef: String(meta.archiveRef || ''),
+                dueText: String(meta.dueText || ''),
+                topic: String(meta.topic || ''),
+                questionRef: String(meta.questionRef || ''),
+                answerRef: String(meta.answerRef || ''),
+                analysisRef: String(meta.analysisRef || ''),
+            },
             CronExpr: res.CronExpr || '',
             StartedAt: res.StartedAt || '',
             IntervalDays: res.IntervalDays ?? null,
@@ -517,6 +618,10 @@ export function useTaskPlan(options: UseTaskPlanOptions) {
         parentPlan.value = plan
         resetForm()
         formData.value.PlanType = plan.PlanType
+        formData.value.Domain = plan.Domain || 'general'
+        if (formData.value.Domain === 'work') {
+            formData.value.PriorityLevel = plan.PriorityLevel || ''
+        }
         planDialogMode.value = 'addChild'
         showPlanDialog.value = true
     }

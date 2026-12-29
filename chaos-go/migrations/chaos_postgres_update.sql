@@ -230,3 +230,18 @@ CREATE TABLE IF NOT EXISTS finance_transaction_links (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_finance_tx_links_pair ON finance_transaction_links(tx_id_low, tx_id_high) WHERE is_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_finance_tx_links_low ON finance_transaction_links(tx_id_low);
 CREATE INDEX IF NOT EXISTS idx_finance_tx_links_high ON finance_transaction_links(tx_id_high);
+
+-- 2026-12-29 taskplan 分域适配：
+-- domain: general(通用) / work(工作) / learning(学习)；
+-- workflow_state: work 八态（inbox/this_week/developing/pending_deploy/waiting_frontend/waiting_test/waiting_other/done）
+--                 或 learning 四态（queued/practicing/reviewing/mastered）；
+-- priority_level: 工作 P0–P3，与数值 priority 同步；mastery: 学习掌握度 0–5（人工确认后写入）；
+-- due_at: 期望完成时间；meta: 域特有 JSON 属性（公开库只放脱敏摘要与相对引用）。
+ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS domain text NOT NULL DEFAULT 'general';
+ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS workflow_state text;
+ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS priority_level text;
+ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS due_at timestamptz;
+ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS mastery bigint;
+ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS meta text;
+CREATE INDEX IF NOT EXISTS idx_task_plans_domain ON task_plans(domain);
+CREATE INDEX IF NOT EXISTS idx_task_plans_domain_workflow_state ON task_plans(domain, workflow_state);

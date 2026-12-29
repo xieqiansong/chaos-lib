@@ -48,6 +48,8 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/setPriority", setPlanPriorityAction)
 	g.POST("/batchUpdate", batchUpdatePlansAction)
 	g.POST("/review", reviewPlanAction)
+	g.POST("/updateMastery", updateMasteryAction)
+	g.POST("/mastery", updateMasteryAction)
 }
 
 // ---------- 计划 ----------
@@ -67,7 +69,7 @@ func createPlanAction(c *web.Context) {
 }
 
 func ListTaskPlans(c *web.Context) {
-	plans, err := ListPlans(c.Request.Context(), c.Query("planType"), c.Query("status"))
+	plans, err := ListPlansByDomain(c.Request.Context(), c.Query("planType"), c.Query("status"), c.Query("domain"))
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -309,7 +311,37 @@ func GetPendingTasks(c *web.Context) {
 
 	q := pagination.Parse(c)
 
-	result, total, err := QueryPendingTasks(c.Request.Context(), now, early, planID, name, lastReviewDaysAgo, c.Query("sort"), c.Query("order"), q)
+	var domain TaskPlanDomain
+	if rawDomain := strings.TrimSpace(c.Query("domain")); rawDomain != "" {
+		d, err := normalizeDomain(TaskPlanDomain(rawDomain))
+		if err != nil {
+			renv.Error(c, http.StatusBadRequest, err.Error())
+			return
+		}
+		domain = d
+	}
+	filter := PendingTaskFilter{
+		Early:             early,
+		PlanID:            planID,
+		Name:              name,
+		LastReviewDaysAgo: lastReviewDaysAgo,
+		Sort:              c.Query("sort"),
+		Order:             c.Query("order"),
+		Domain:            domain,
+		WorkflowState:     strings.TrimSpace(c.Query("workflowState")),
+		PriorityLevel:     strings.TrimSpace(c.Query("priorityLevel")),
+	}
+	if raw := strings.TrimSpace(c.Query("masteryMin")); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			filter.MasteryMin = &v
+		}
+	}
+	if raw := strings.TrimSpace(c.Query("masteryMax")); raw != "" {
+		if v, err := strconv.Atoi(raw); err == nil {
+			filter.MasteryMax = &v
+		}
+	}
+	result, total, err := QueryPendingTasksFiltered(c.Request.Context(), now, filter, q)
 	if err != nil {
 		httpx.InternalError(c, err)
 		return
@@ -327,6 +359,24 @@ func completeTaskAction(c *web.Context) {
 	}
 	_ = envelope.Bind(c, &req)
 	resp, err := CompleteTaskByID(c.Request.Context(), id, req.Rating)
+	if err != nil {
+		httpx.MapError(c, err, errRules)
+		return
+	}
+	renv.Success(c, resp)
+}
+
+func updateMasteryAction(c *web.Context) {
+	id, ok := envelope.ID(c)
+	if !ok {
+		return
+	}
+	var req MasteryUpdateRequest
+	if err := envelope.Bind(c, &req); err != nil {
+		renv.Error(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	resp, err := UpdateMastery(c.Request.Context(), id, req)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return
