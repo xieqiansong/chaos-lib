@@ -88,7 +88,7 @@ DTO 统一 camelCase（请求响应一致，无 map[string]any）。
 
 - **今日待办**（/taskflow/today）：待做/未来两视图，完成弹窗由元数据驱动，card 带原文+AI 评分。
 - **任务**（/taskflow/tasks）：项目树 + 任务列表，流转下拉来自 transitions，详情含统计与活动日志。
-- **任务统计**（/taskflow/stats）：完成趋势/排期负载/贡献榜（复用 DailyStatsChart/ActiveStatsChart）。
+- 统计不单独设页：与看板去重后并入 `/dashboard`（完成趋势/待办负载/贡献热力图+排名表切换）。
 
 ## 旧模块下线状态
 

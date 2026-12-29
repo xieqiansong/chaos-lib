@@ -81,7 +81,7 @@
 ## 4. 跨模块 / 外部边界（AI 易错点）
 
 - **命名别名**：后端 `dict` ↔ 前端 `datadict`；API 前缀进一步拆为 `dict-types` / `dict-data`（两类资源）。
-- **一对多**：`taskflow` 一个后端模块支撑 `/taskflow/today` + `/taskflow/tasks` + `/taskflow/stats` 三个前端页；`proxy` 一个后端模块支撑 `/bookmarks` + `/browserHistory` + 天气/余额；`sshconn` / `portfwd` 各有独立前端页（`/sshConn` / `/portForward`），但后端 SSH 连接接口随 `portfwd` 挂载。
+- **一对多**：`taskflow` 一个后端模块支撑 `/taskflow/today` + `/taskflow/tasks` 两个前端页（统计并入 `/dashboard`）；`proxy` 一个后端模块支撑 `/bookmarks` + `/browserHistory` + 天气/余额；`sshconn` / `portfwd` 各有独立前端页（`/sshConn` / `/portForward`），但后端 SSH 连接接口随 `portfwd` 挂载。
 - **平台集成不全是「纯适配器」**：`shareddata` / `daemon` / `svcpull` / `svcpush` / `stunpf` / `stunsync` 都有 `plugin.go`，其中 `stunpf` / `stunsync` 只声明内置周期任务、**不注册路由**；只有 `deepseek` / `supabase` 是无 `plugin.go` 的按需调用客户端。别在平台目录里找 `RegisterV1`。
 - **通知没有独立模块**：`WxPusher` / Windows Toast 实现在 `pkg/tools/alarm.go`，由其他模块调用，无前端页面。
 - **浏览器扩展**：`chaos-browser-extension/` 是独立可部署件，作为客户端直连后端 `proxy` 模块的 `/bookmarks`、`/history` 等接口；它本身不含业务后端逻辑。

@@ -112,6 +112,12 @@ const contributionLoading = ref(false)
 const contributionError = ref('')
 const contributionRoot = ref('每日任务')
 const contributionItems = ref<ContributionItem[]>([])
+// 贡献区双视图：热力图（按任务切换）/ 排名表（可排序），原 taskflow 统计页能力并入
+const contributionView = ref<'heatmap' | 'table'>('heatmap')
+
+function byActiveDays(a: ContributionItem, b: ContributionItem) {
+  return a.days.length - b.days.length
+}
 
 async function fetchContribution() {
   contributionLoading.value = true
@@ -237,10 +243,25 @@ onMounted(() => {
           <h2 class="chart-card__title">完成贡献</h2>
           <p class="chart-card__sub">近一年每日完成任务数 · 统计范围「{{ contributionRoot }}」</p>
         </div>
+        <el-radio-group v-model="contributionView" size="small">
+          <el-radio-button value="heatmap">热力图</el-radio-button>
+          <el-radio-button value="table">排名表</el-radio-button>
+        </el-radio-group>
       </header>
       <div v-if="contributionError" class="chart-placeholder">{{ contributionError }}</div>
       <div v-else-if="contributionLoading" class="chart-placeholder">加载中…</div>
-      <ContributionPanel v-else :root-name="contributionRoot" :items="contributionItems"/>
+      <CompactEmpty v-else-if="contributionItems.length === 0" description="暂无完成记录"/>
+      <ContributionPanel v-else-if="contributionView === 'heatmap'" :root-name="contributionRoot" :items="contributionItems"/>
+      <el-table v-else :data="contributionItems" size="small" max-height="420">
+        <el-table-column label="任务" prop="name" min-width="240"/>
+        <el-table-column label="完成次数" prop="total" width="110" sortable/>
+        <el-table-column label="活跃天数" width="110" sortable :sort-method="byActiveDays">
+          <template #default="{row}">{{ row.days.length }}</template>
+        </el-table-column>
+        <el-table-column label="最近完成" width="130">
+          <template #default="{row}">{{ row.days.length ? row.days[row.days.length - 1].date : '-' }}</template>
+        </el-table-column>
+      </el-table>
     </section>
       </div>
 

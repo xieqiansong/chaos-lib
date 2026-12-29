@@ -73,7 +73,6 @@ const MENU_GROUP_BY_PATH: Record<string, string> = {
   '/': '工作台',
   '/dashboard': '工作台',
   '/taskflow/today': '工作台',
-  '/taskflow/stats': '工作台',
   '/taskflow/tasks': '计划',
   '/cronJob': '计划',
   '/projectManage': '开发',

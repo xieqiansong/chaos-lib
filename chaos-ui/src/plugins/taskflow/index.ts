@@ -24,12 +24,6 @@ export const taskflowPlugin: Plugin = {
       meta: {title: '任务', icon: 'Tickets'},
     },
     {
-      path: '/taskflow/stats',
-      name: 'taskflowStats',
-      component: () => import('./StatsView.vue'),
-      meta: {title: '任务统计', icon: 'TrendCharts'},
-    },
-    {
       path: '/taskflow',
       redirect: '/taskflow/today',
       meta: {hidden: true},
@@ -38,6 +32,8 @@ export const taskflowPlugin: Plugin = {
     {path: '/taskPlan', redirect: '/taskflow/tasks', meta: {hidden: true}},
     {path: '/pendingTask', redirect: '/taskflow/today', meta: {hidden: true}},
     {path: '/task', redirect: '/taskflow/tasks', meta: {hidden: true}},
+    // 统计已并入看板（去重）
+    {path: '/taskflow/stats', redirect: '/dashboard', meta: {hidden: true}},
   ],
 }
 
