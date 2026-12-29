@@ -10,6 +10,7 @@ import type { Plugin, PluginMeta } from './types'
 // 未在此列出的插件自动排在末尾（按注册顺序）。
 // 空数组表示完全按注册顺序。
 const MENU_PLUGIN_ORDER: string[] = [
+  'taskflow',
   'taskplan',
   'project',
   'dashboard',

@@ -245,3 +245,69 @@ ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS mastery bigint;
 ALTER TABLE task_plans ADD COLUMN IF NOT EXISTS meta text;
 CREATE INDEX IF NOT EXISTS idx_task_plans_domain ON task_plans(domain);
 CREATE INDEX IF NOT EXISTS idx_task_plans_domain_workflow_state ON task_plans(domain, workflow_state);
+
+-- 2026-12-29 taskflow 新任务管理模块（与 taskplan 平行，迁移验证后旧模块下线）：
+-- 概念分层：tf_projects 容器树 / tf_tasks 工作项 / tf_schedules 排期策略 /
+-- tf_occurrences 执行实例 / tf_cards FSRS 记忆卡 / tf_events 活动日志。
+CREATE TABLE IF NOT EXISTS tf_projects (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz, updated_at timestamptz, is_deleted bigint DEFAULT 0,
+  parent_id bigint, name varchar(200) NOT NULL, order_num bigint DEFAULT 0,
+  remark text, archived boolean DEFAULT false, legacy_ref varchar(64)
+);
+CREATE INDEX IF NOT EXISTS idx_tf_projects_parent ON tf_projects(parent_id);
+CREATE INDEX IF NOT EXISTS idx_tf_projects_legacy ON tf_projects(legacy_ref);
+
+CREATE TABLE IF NOT EXISTS tf_tasks (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz, updated_at timestamptz, is_deleted bigint DEFAULT 0,
+  project_id bigint, parent_id bigint,
+  kind varchar(32) NOT NULL DEFAULT 'todo', title varchar(300) NOT NULL, notes text,
+  status varchar(16) DEFAULT 'active', workflow_state varchar(32), priority varchar(8) DEFAULT 'P2',
+  due_at timestamptz, link varchar(500), raw_link varchar(500), content_size bigint DEFAULT 0,
+  mastery bigint, meta text, order_num bigint DEFAULT 0, archived boolean DEFAULT false, legacy_ref varchar(64)
+);
+CREATE INDEX IF NOT EXISTS idx_tf_tasks_project ON tf_tasks(project_id);
+CREATE INDEX IF NOT EXISTS idx_tf_tasks_parent ON tf_tasks(parent_id);
+CREATE INDEX IF NOT EXISTS idx_tf_tasks_kind ON tf_tasks(kind);
+CREATE INDEX IF NOT EXISTS idx_tf_tasks_status ON tf_tasks(status);
+CREATE INDEX IF NOT EXISTS idx_tf_tasks_legacy ON tf_tasks(legacy_ref);
+
+CREATE TABLE IF NOT EXISTS tf_schedules (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz, updated_at timestamptz, is_deleted bigint DEFAULT 0,
+  task_id bigint NOT NULL, strategy varchar(16) NOT NULL, params text,
+  lookahead bigint DEFAULT 1, miss_policy varchar(16) DEFAULT 'catch_up'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tf_schedules_task ON tf_schedules(task_id) WHERE is_deleted = 0;
+
+CREATE TABLE IF NOT EXISTS tf_occurrences (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz, updated_at timestamptz, is_deleted bigint DEFAULT 0,
+  task_id bigint NOT NULL, scheduled_at timestamptz NOT NULL,
+  started_at timestamptz, completed_at timestamptz, deadline timestamptz,
+  status varchar(16) DEFAULT 'scheduled', outcome text, rating bigint
+);
+CREATE INDEX IF NOT EXISTS idx_tf_occ_task_sched ON tf_occurrences(task_id, scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_tf_occ_status ON tf_occurrences(status);
+CREATE INDEX IF NOT EXISTS idx_tf_occ_scheduled ON tf_occurrences(scheduled_at);
+
+CREATE TABLE IF NOT EXISTS tf_cards (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz, updated_at timestamptz, is_deleted bigint DEFAULT 0,
+  task_id bigint NOT NULL, due timestamptz,
+  stability double precision DEFAULT 0, difficulty double precision DEFAULT 0,
+  elapsed_days bigint DEFAULT 0, scheduled_days bigint DEFAULT 0,
+  reps bigint DEFAULT 0, lapses bigint DEFAULT 0, state bigint DEFAULT 0, last_review_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tf_cards_task ON tf_cards(task_id) WHERE is_deleted = 0;
+
+CREATE TABLE IF NOT EXISTS tf_events (
+  id bigserial PRIMARY KEY,
+  task_id bigint NOT NULL, occurrence_id bigint,
+  type varchar(32) NOT NULL, payload text, actor varchar(64),
+  created_at timestamptz DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_tf_events_task ON tf_events(task_id);
+CREATE INDEX IF NOT EXISTS idx_tf_events_type ON tf_events(type);
+CREATE INDEX IF NOT EXISTS idx_tf_events_created ON tf_events(created_at);
