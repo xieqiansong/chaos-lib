@@ -36,6 +36,7 @@ func txTestDB(t *testing.T) *gorm.DB {
 	d := testutil.NewTestDB(t,
 		&Account{}, &Installment{}, &Category{}, &Transaction{},
 		&Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{},
+		&TransactionLink{},
 	)
 	if err := EnsureDefaultCategories(context.Background()); err != nil {
 		t.Fatalf("EnsureDefaultCategories: %v", err)

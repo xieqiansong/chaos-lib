@@ -9,4 +9,5 @@ func RegisterV1(rg *web.RouterGroup) {
 	registerTransactionRoutes(rg)
 	registerImportRoutes(rg)
 	registerDashboardRoutes(rg)
+	registerLinkRoutes(rg)
 }

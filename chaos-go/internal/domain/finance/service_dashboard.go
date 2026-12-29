@@ -162,7 +162,7 @@ func GetDashboardOverview(ctx context.Context, year, month int) (*DashboardData,
 		totalDebtRemaining += remaining
 	}
 
-	// 4. 上月支出（按分类）
+	// 4. 上月支出（按分类，毛支出口径）：SQL 已过滤为支出方向且排除已关联内部划转，金额为正
 	expenseByCategory := make([]DashboardCategoryAmount, 0, len(expenseAggs))
 	var lastMonthExpenseTotal float64
 	for _, row := range expenseAggs {
@@ -182,12 +182,12 @@ func GetDashboardOverview(ctx context.Context, year, month int) (*DashboardData,
 	}
 	sort.SliceStable(expenseByCategory, func(i, j int) bool {
 		if expenseByCategory[i].Amount != expenseByCategory[j].Amount {
-			return expenseByCategory[i].Amount < expenseByCategory[j].Amount
+			return expenseByCategory[i].Amount > expenseByCategory[j].Amount
 		}
 		return expenseByCategory[i].Category < expenseByCategory[j].Category
 	})
 
-	// 5. 上月每日支出
+	// 5. 上月每日支出（毛支出口径，正数）
 	dailyExpense := make([]DashboardDailyAmount, 0, len(dailyAggs))
 	for _, row := range dailyAggs {
 		dailyExpense = append(dailyExpense, DashboardDailyAmount{

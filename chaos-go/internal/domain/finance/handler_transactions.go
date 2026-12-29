@@ -18,6 +18,7 @@ import (
 var txErrRules = []httpx.ErrRule{
 	{Err: ErrTransactionNotFound, Status: http.StatusNotFound, Msg: "交易不存在"},
 	{Err: ErrInvalidParam, Status: http.StatusBadRequest, Msg: "参数无效"},
+	{Err: ErrLinkConflict, Status: http.StatusBadRequest, Msg: "交易已存在划转关联"},
 	{Err: ErrDBUnavailable, Status: http.StatusInternalServerError, Msg: "数据库不可用"},
 }
 

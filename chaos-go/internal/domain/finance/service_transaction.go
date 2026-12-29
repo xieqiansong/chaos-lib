@@ -7,11 +7,12 @@ import (
 	"time"
 )
 
-// TransactionOut 交易明细行（附带分类 / 账户名称）。
+// TransactionOut 交易明细行（附带分类 / 账户名称 / 是否已关联内部划转）。
 type TransactionOut struct {
 	Transaction
 	CategoryName string `json:"CategoryName"`
 	AccountName  string `json:"AccountName"`
+	IsLinked     bool   `json:"IsLinked"`
 }
 
 // TransactionSummary 按分类汇总行。
@@ -34,7 +35,12 @@ type txListParams struct {
 	PageSize     int
 }
 
-// txList 查询交易列表并映射分类 / 账户名称。
+// txLinkFlags 批量查询交易是否已参与内部划转关联（列表 IsLinked 标记）。
+func txLinkFlags(ctx context.Context, ids []int) (map[int]bool, error) {
+	return linkFindTxIDs(ctx, ids)
+}
+
+// txList 查询交易列表并映射分类 / 账户名称 / 划转关联标记。
 func txList(ctx context.Context, p txListParams) ([]TransactionOut, int64, error) {
 	rows, total, err := txListRepo(ctx, p)
 	if err != nil {
@@ -44,9 +50,17 @@ func txList(ctx context.Context, p txListParams) ([]TransactionOut, int64, error
 	if err != nil {
 		return nil, 0, err
 	}
+	ids := make([]int, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	linkedFlags, err := txLinkFlags(ctx, ids)
+	if err != nil {
+		return nil, 0, err
+	}
 	outs := make([]TransactionOut, 0, len(rows))
 	for _, row := range rows {
-		out := TransactionOut{Transaction: row}
+		out := TransactionOut{Transaction: row, IsLinked: linkedFlags[row.ID]}
 		if row.CategoryID != nil {
 			out.CategoryName = catNames[*row.CategoryID]
 		}

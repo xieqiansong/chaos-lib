@@ -6,7 +6,7 @@ import type {DataTableApiParams} from '@/components/dataTable/types'
 
 export type TransactionDirection = 'expense' | 'income' | 'neutral'
 
-/** 交易明细（后端 finance-transactions/list 返回行，已附带分类 / 账户名称） */
+/** 交易明细（后端 finance-transactions/list 返回行，已附带分类 / 账户名称 / 划转关联标记） */
 export interface FinanceTransaction {
     ID: EntityID
     TxDate: string
@@ -29,6 +29,7 @@ export interface FinanceTransaction {
     IsEffective: boolean
     PaymentMethod: string
     DedupKey: string
+    IsLinked: boolean
     CreatedAt: string
     UpdatedAt: string
 }
@@ -381,6 +382,58 @@ export function unbindAccount(id: EntityID): Promise<FinanceAccount> {
     return action<FinanceAccount>('finance-accounts', 'unbind', {id})
 }
 
+// ── 交易关联（跨账单源的内部划转配对，finance-links）──────────
+// 同一笔「自己名下账户间的转账」在银行流水（expense/income 腿）与钱包账单
+// （neutral 腿）各出现一行；关联后看板毛支出两侧同时排除，对账语义不变。
+
+export interface FinanceTransactionLink {
+    ID: EntityID
+    TxIDLow: number
+    TxIDHigh: number
+    Kind: string
+    Status: 'auto' | 'manual'
+    MatchedBy: string
+    Note: string
+    CreatedAt: string
+    UpdatedAt: string
+}
+
+/** 某交易的关联详情：Link + 对手交易（未关联时后端返回 null） */
+export interface TransactionLinkDetail {
+    Link: FinanceTransactionLink
+    Counterpart: FinanceTransaction
+}
+
+/** 自动识别结果 */
+export interface LinkAutoPairResult {
+    Paired: number
+}
+
+/** 查某交易的关联详情；未关联返回 null */
+export function getTransactionLink(txId: EntityID): Promise<TransactionLinkDetail | null> {
+    return action<TransactionLinkDetail | null>('finance-links', 'detail', {txId})
+}
+
+/** 手动配对的候选对手：同额、±5 天、未关联，按日期升序 */
+export function listTransactionLinkCandidates(txId: EntityID): Promise<FinanceTransaction[]> {
+    return action<FinanceTransaction[]>('finance-links', 'candidates', {txId})
+}
+
+/** 手动把两笔交易标记为内部划转 */
+export function pairTransactions(txA: EntityID, txB: EntityID, note = ''): Promise<TransactionLinkDetail> {
+    return action<TransactionLinkDetail>('finance-links', 'pair', {txA, txB, note})
+}
+
+/** 解除关联（按交易或关联 ID） */
+export function unpairTransaction(txId: EntityID): Promise<void> {
+    return action<void>('finance-links', 'unpair', {txId})
+}
+
+/** 全量自动识别（幂等，导入后后端也会自动跑）；返回本次新增配对数 */
+export function autoPairLinks(): Promise<LinkAutoPairResult> {
+    return action<LinkAutoPairResult>('finance-links', 'autoPair', {})
+}
+
 // ── 看板（finance-dashboard/overview）─────────────────
 // 语义：以「基准月」为锚点组装——基准月的上月收支 + 当前家底 + 基准月的下月账单；
 // year/month 省略时后端默认今天所在月。账户侧仅统计 real 真实账户（imported 通道不进入）。
@@ -513,10 +566,10 @@ export interface DashboardData {
     AssetsSummary: DashboardAssetsSummary
 }
 
-/** 看板月度综合视图（year/month 为基准月，可省略走后端默认今天所在月） */
+/** 看板月度综合视图（year/month 为基准月，可省略走后端默认今天所在月；非法值不透传） */
 export function getDashboardOverview(year?: number, month?: number): Promise<DashboardData> {
     const data: {year?: number; month?: number} = {}
     if (year && year > 0) data.year = year
-    if (month && month > 0) data.month = month
+    if (month && month >= 1 && month <= 12) data.month = month
     return action<DashboardData>('finance-dashboard', 'overview', data)
 }

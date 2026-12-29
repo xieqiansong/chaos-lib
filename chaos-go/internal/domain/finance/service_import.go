@@ -334,6 +334,11 @@ func importParsedRows(ctx context.Context, rows []ParsedRow) (ImportResult, erro
 	if err := resRecomputeAllAccountBalances(ctx); err != nil {
 		slog.Warn("finance: 导入后重算账户余额缓存失败", "err", err)
 	}
+	// 跨账单源内部划转自动配对（银行流水腿 × 钱包到账腿）：全量幂等，
+	// 已关联的行跳过；失败不影响导入结果，可从明细页手动触发。
+	if _, err := LinkAutoPair(ctx); err != nil {
+		slog.Warn("finance: 导入后自动配对内部划转失败", "err", err)
+	}
 	return res, nil
 }
 

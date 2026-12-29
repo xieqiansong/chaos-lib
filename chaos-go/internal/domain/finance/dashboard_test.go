@@ -47,7 +47,7 @@ func dashHandlerRouter() http.Handler {
 
 func dashNewDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	return testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{})
+	return testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{}, &TransactionLink{})
 }
 
 func dashDate(y int, m time.Month, d int) time.Time {
@@ -163,6 +163,15 @@ func dashSeedCrossYear(t *testing.T, gdb *gorm.DB) {
 	}
 	dashMustDelete(t, gdb, &txs[9])
 
+	// 毛支出口径对照行：中性划转 / 收入方向 / 已关联内部划转（银行 −60 × 钱包 +60）都不应计入月支出
+	linkedBank := Transaction{TxDate: dashDate(2025, 12, 20), Source: "工商银行", Counterpart: "微信零钱", Description: "零钱充值", Amount: -60, Direction: DirectionExpense, IsEffective: true}
+	linkedWallet := Transaction{TxDate: dashDate(2025, 12, 20), Source: SourceWechat, RawCategory: "零钱充值", Counterpart: "本人", Amount: 60, Direction: DirectionNeutral, IsEffective: true}
+	dashMustCreate(t, gdb, &linkedBank)
+	dashMustCreate(t, gdb, &linkedWallet)
+	dashMustCreate(t, gdb, &TransactionLink{TxIDLow: linkedBank.ID, TxIDHigh: linkedWallet.ID, Kind: LinkKindInternalTransfer, Status: LinkStatusManual})
+	dashMustCreate(t, gdb, &Transaction{TxDate: dashDate(2025, 12, 24), Source: SourceWechat, RawCategory: "转入零钱通-来自零钱", Amount: 77, Direction: DirectionNeutral, IsEffective: true})
+	dashMustCreate(t, gdb, &Transaction{TxDate: dashDate(2025, 12, 25), Source: SourceWechat, RawCategory: "微信红包", Amount: 88, Direction: DirectionIncome, IsEffective: true})
+
 	incomes := []Income{
 		{IncomeDate: dashDate(2025, 12, 1), Source: "工资薪酬", Amount: 8000},
 		{IncomeDate: dashDate(2025, 12, 15), Source: "工资薪酬", Amount: 1000},
@@ -223,6 +232,7 @@ func TestDashOverviewCrossYear(t *testing.T) {
 	dashCheckFloat(t, "Summary.TotalAssets", data.Summary.TotalAssets, 68930.66)
 	dashCheckFloat(t, "Summary.TotalLiabilities", data.Summary.TotalLiabilities, 7899.7)
 	dashCheckFloat(t, "Summary.NetWorth", data.Summary.NetWorth, 61030.96)
+	// 上月支出（毛支出 228：中性 +77 / 收入 +88 / 已关联银行腿 −60 均不计入）
 	dashCheckFloat(t, "Summary.LastMonthIncome", data.Summary.LastMonthIncome, 11101.11)
 	dashCheckFloat(t, "Summary.LastMonthExpense", data.Summary.LastMonthExpense, 228)
 
@@ -277,31 +287,30 @@ func TestDashOverviewCrossYear(t *testing.T) {
 		}
 	}
 
-	// 上月支出按分类（升序；零金额组跳过；不生效/已删/范围外排除；已删分类归未分类）
+	// 上月支出按分类（毛支出口径：金额为正、降序；中性 / 收入 / 已关联内部划转行均不计入）
 	exp := data.LastMonthExpenseByCategory
 	dashCheckInt(t, "len(LastMonthExpenseByCategory)", len(exp), 3)
 	if len(exp) == 3 {
 		dashCheckStr(t, "exp[0].Category", exp[0].Category, "餐饮美食")
-		dashCheckFloat(t, "exp[0].Amount", exp[0].Amount, -150)
+		dashCheckFloat(t, "exp[0].Amount", exp[0].Amount, 150)
 		dashCheckInt(t, "exp[0].Count", exp[0].Count, 2)
 		dashCheckStr(t, "exp[1].Category", exp[1].Category, "交通出行")
-		dashCheckFloat(t, "exp[1].Amount", exp[1].Amount, -45)
+		dashCheckFloat(t, "exp[1].Amount", exp[1].Amount, 45)
 		dashCheckInt(t, "exp[1].Count", exp[1].Count, 3)
 		dashCheckStr(t, "exp[2].Category", exp[2].Category, "未分类")
-		dashCheckFloat(t, "exp[2].Amount", exp[2].Amount, -33)
+		dashCheckFloat(t, "exp[2].Amount", exp[2].Amount, 33)
 		dashCheckInt(t, "exp[2].Count", exp[2].Count, 2)
 	}
 
-	// 上月每日支出（按日期升序，含零金额日）
+	// 上月每日支出（毛支出口径、正数；按日期升序；零金额 / 中性 / 收入 / 已关联行均不出现）
 	daily := data.LastMonthDailyExpense
 	wantDaily := []DashboardDailyAmount{
-		{Date: "2025-12-01", Amount: -10},
-		{Date: "2025-12-05", Amount: -150},
-		{Date: "2025-12-10", Amount: -30},
-		{Date: "2025-12-15", Amount: -20.5},
-		{Date: "2025-12-18", Amount: -12.5},
-		{Date: "2025-12-22", Amount: 0},
-		{Date: "2025-12-31", Amount: -5},
+		{Date: "2025-12-01", Amount: 10},
+		{Date: "2025-12-05", Amount: 150},
+		{Date: "2025-12-10", Amount: 30},
+		{Date: "2025-12-15", Amount: 20.5},
+		{Date: "2025-12-18", Amount: 12.5},
+		{Date: "2025-12-31", Amount: 5},
 	}
 	dashCheckInt(t, "len(LastMonthDailyExpense)", len(daily), len(wantDaily))
 	if len(daily) == len(wantDaily) {

@@ -20,6 +20,7 @@ var (
 	ErrAssetNotFound       = errors.New("finance: 物品不存在")
 	ErrObserveNotFound     = errors.New("finance: 观察点不存在")
 	ErrObserveDuplicate    = errors.New("finance: 该日期已存在观察点")
+	ErrLinkConflict        = errors.New("finance: 交易已存在划转关联")
 	ErrInvalidParam        = errors.New("finance: 参数无效")
 )
 

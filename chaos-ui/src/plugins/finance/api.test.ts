@@ -5,20 +5,26 @@ vi.mock('@/utils/request', () => ({action: hoisted.action, default: {post: hoist
 
 import {
     accountsApi,
+    autoPairLinks,
     createInstallment,
     createObserve,
     createTransaction,
+    getDashboardOverview,
+    getTransactionLink,
     importBills,
     listAccounts,
     listCategories,
     listInstallments,
     listReconcile,
+    listTransactionLinkCandidates,
     listTransactions,
     observeAnalysis,
+    pairTransactions,
     payInstallment,
     removeInstallment,
     removeObserve,
     removeTransaction,
+    unpairTransaction,
     updateTransaction,
 } from './api'
 import type {DataTableApiParams} from '@/components/dataTable/types'
@@ -208,5 +214,41 @@ describe('finance api 契约', () => {
 
         await removeInstallment(9)
         expect(hoisted.action).toHaveBeenLastCalledWith('finance-installments', 'delete', {id: 9})
+    })
+
+    it('看板接口：省略年月时 data 为空对象，指定时透传 year/month', async () => {
+        hoisted.action.mockResolvedValueOnce({Period: {Year: 2026, Month: 11}})
+        await getDashboardOverview()
+        expect(hoisted.action).toHaveBeenCalledWith('finance-dashboard', 'overview', {})
+
+        hoisted.action.mockResolvedValueOnce({Period: {Year: 2026, Month: 11}})
+        await getDashboardOverview(2026, 12)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-dashboard', 'overview', {year: 2026, month: 12})
+
+        // 非法年月不发送
+        hoisted.action.mockResolvedValueOnce({Period: {Year: 2026, Month: 11}})
+        await getDashboardOverview(0, 13)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-dashboard', 'overview', {})
+    })
+
+    it('划转关联接口负载符合契约：detail/candidates/pair/unpair/autoPair', async () => {
+        hoisted.action.mockResolvedValueOnce(null)
+        expect(await getTransactionLink(7)).toBeNull()
+        expect(hoisted.action).toHaveBeenCalledWith('finance-links', 'detail', {txId: 7})
+
+        hoisted.action.mockResolvedValueOnce([{ID: 9, Amount: 500}])
+        expect(await listTransactionLinkCandidates(7)).toEqual([{ID: 9, Amount: 500}])
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-links', 'candidates', {txId: 7})
+
+        hoisted.action.mockResolvedValueOnce({Link: {ID: 1}, Counterpart: {ID: 9}})
+        await pairTransactions(7, 9, '手动')
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-links', 'pair', {txA: 7, txB: 9, note: '手动'})
+
+        await unpairTransaction(7)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-links', 'unpair', {txId: 7})
+
+        hoisted.action.mockResolvedValueOnce({Paired: 3})
+        expect(await autoPairLinks()).toEqual({Paired: 3})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-links', 'autoPair', {})
     })
 })

@@ -210,3 +210,23 @@ CREATE INDEX IF NOT EXISTS idx_finance_accounts_source ON finance_accounts(sourc
 -- parent_id：imported 挂载到的 real 账户 ID；空=待整理，等待用户手动挂载
 ALTER TABLE finance_accounts ADD COLUMN IF NOT EXISTS parent_id bigint;
 CREATE INDEX IF NOT EXISTS idx_finance_accounts_parent_id ON finance_accounts(parent_id);
+
+-- 2026-12-29 跨账单源内部划转配对：finance_transactions 自关联。
+-- 同一笔「自己名下账户间的转账」在银行流水（expense/income 腿）与钱包账单（neutral 腿）
+-- 各出现一行，此表把两行一一关联；看板毛支出聚合两侧同时排除，对账 / 明细语义不变。
+-- tx_id_low < tx_id_high；一笔交易最多参与一条关联；解除关联为物理删除（软删行会占用唯一索引）。
+CREATE TABLE IF NOT EXISTS finance_transaction_links (
+  id bigserial PRIMARY KEY,
+  created_at timestamptz,
+  updated_at timestamptz,
+  is_deleted bigint DEFAULT 0,
+  tx_id_low bigint NOT NULL,
+  tx_id_high bigint NOT NULL,
+  kind varchar(30) NOT NULL DEFAULT 'internal_transfer',
+  status varchar(10) NOT NULL DEFAULT 'auto',
+  matched_by varchar(100) DEFAULT '',
+  note varchar(200) DEFAULT ''
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_finance_tx_links_pair ON finance_transaction_links(tx_id_low, tx_id_high) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_finance_tx_links_low ON finance_transaction_links(tx_id_low);
+CREATE INDEX IF NOT EXISTS idx_finance_tx_links_high ON finance_transaction_links(tx_id_high);

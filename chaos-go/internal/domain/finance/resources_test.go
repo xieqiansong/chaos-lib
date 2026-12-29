@@ -51,7 +51,7 @@ func resCall(t *testing.T, h http.Handler, path string, data any, meta map[strin
 
 func resSetup(t *testing.T) (*gorm.DB, http.Handler) {
 	t.Helper()
-	db := testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{})
+	db := testutil.NewTestDB(t, &Account{}, &Installment{}, &Category{}, &Transaction{}, &Debt{}, &Income{}, &Deposit{}, &Asset{}, &BalanceObserve{}, &TransactionLink{})
 	r := web.NewRouter()
 	g := r.Group("/api/v1")
 	g.Use(envelope.Middleware())

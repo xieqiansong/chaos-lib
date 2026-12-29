@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // 家庭财务 · 明细页：主表只展示关键列，完整字段在「详情」抽屉查看；账单导入合并在本页工具栏。
-// 数据与动作集中在 useFinanceTransactions，本文件只负责布局与展示。
-import {onMounted} from 'vue'
+// 数据与动作集中在 useFinanceTransactions，本文件只负责布局与展示；
+// 详情抽屉另集成内部划转关联（useTransactionLinks）：查看 / 手动配对 / 解除 / 自动识别。
+import {onMounted, watch} from 'vue'
 import DataTable from '@/components/DataTable.vue'
 import type {DataTableColumn} from '@/components/dataTable/types'
+import CompactEmpty from '@/components/CompactEmpty.vue'
 import {
     DIRECTION_OPTIONS,
     EFFECTIVE_OPTIONS,
@@ -11,12 +13,15 @@ import {
     SOURCE_OPTIONS,
     useFinanceTransactions,
 } from './useFinanceTransactions'
+import {useTransactionLinks} from './useTransactionLinks'
 import {
     amountDisplay,
     directionLabel,
+    formatDateValue,
     formatDateTimeValue,
     importSummary,
 } from './format'
+import type {FinanceTransaction} from './api'
 
 const {
     tableRef,
@@ -51,6 +56,20 @@ const {
     submitImport,
 } = useFinanceTransactions()
 
+const links = useTransactionLinks({
+    // 关联建立 / 解除后刷新列表，让 IsLinked 标记同步
+    onChanged: () => tableRef.value?.refresh(),
+})
+
+// 详情抽屉打开 / 切换交易时同步加载划转关联
+watch(() => current.value?.ID, (id) => {
+    if (id) {
+        void links.loadDetail(id)
+    } else {
+        links.resetDetail()
+    }
+})
+
 onMounted(() => {
     void loadOptions()
 })
@@ -78,6 +97,23 @@ function formatTxTime(row: {TxDatetime?: string | null; TxDate?: string | null})
 function failReason(row: {Ok: boolean; Error?: string}): string {
     return row.Ok ? '成功' : (row.Error || '失败')
 }
+
+/** 划转关联区的对手描述 */
+function counterpartText(tx: FinanceTransaction | null | undefined): string {
+    if (!tx) return '—'
+    const main = tx.Counterpart || tx.Description || '—'
+    const sub = [formatDateValue(tx.TxDate), tx.Source, directionLabel(tx.Direction || (tx.Amount < 0 ? 'expense' : tx.Amount > 0 ? 'income' : 'neutral'))]
+    return `${main}（${sub.join(' · ')}）`
+}
+
+function candidateText(tx: FinanceTransaction): string {
+    return tx.Counterpart || tx.Description || '—'
+}
+
+/** 候选表点击行即建立关联 */
+function onPickCandidate(row: FinanceTransaction): void {
+    void links.submitPair(row.ID)
+}
 </script>
 
 <template>
@@ -95,6 +131,9 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
         >
             <template #toolbar>
                 <span class="section-title">交易明细</span>
+                <el-tooltip content="扫描全部交易，自动配对银行流水 ↔ 钱包到账的内部划转（已配对的不变）" placement="top">
+                    <el-button size="small" :loading="links.autoPairing.value" @click="links.autoPair()">自动识别划转</el-button>
+                </el-tooltip>
                 <el-button size="small" @click="openImport">导入账单</el-button>
                 <el-button size="small" type="primary" @click="openCreate">新增明细</el-button>
             </template>
@@ -146,7 +185,10 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
             </template>
 
             <template #Counterpart="{row}">
-                <div class="tx-main">{{ row.Counterpart || row.Description || '—' }}</div>
+                <div class="tx-main">
+                    {{ row.Counterpart || row.Description || '—' }}
+                    <el-tag v-if="row.IsLinked" class="tx-linked-tag" type="success" size="small" effect="plain">内部划转</el-tag>
+                </div>
                 <div v-if="row.Description && row.Description !== row.Counterpart" class="tx-sub">
                     {{ row.Description }}
                 </div>
@@ -184,6 +226,34 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
                     <el-button size="small" type="primary" plain @click="editCurrent">编辑</el-button>
                     <el-button size="small" type="danger" plain @click="removeRow(current)">删除</el-button>
                 </div>
+
+                <!-- 内部划转关联：银行流水腿 × 钱包到账腿，关联后不计入月支出统计 -->
+                <div class="link-card">
+                    <div class="link-head">内部划转关联</div>
+                    <div v-loading="links.detailLoading.value" class="link-body">
+                        <template v-if="links.detail.value">
+                            <div class="link-status">
+                                <el-tag type="success" size="small">{{ links.detail.value.Link.Status === 'manual' ? '已关联（手动）' : '已关联（自动）' }}</el-tag>
+                                <span class="link-counterpart">对手交易：{{ counterpartText(links.detail.value.Counterpart) }}</span>
+                            </div>
+                            <el-button
+                                size="small"
+                                type="danger"
+                                plain
+                                :loading="links.unpairing.value"
+                                @click="links.unpair(current.ID)"
+                            >解除关联</el-button>
+                        </template>
+                        <template v-else>
+                            <span class="link-hint">同一笔在自己名下账户间的转账（如银行卡转微信）应关联，不计入月支出</span>
+                            <div class="link-actions">
+                                <el-button size="small" type="primary" @click="links.openPicker(current.ID)">标记为内部划转</el-button>
+                                <el-button size="small" :loading="links.autoPairing.value" @click="links.autoPair()">自动识别</el-button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
                 <el-descriptions :column="2" border size="small">
                     <el-descriptions-item label="交易时间">{{ formatTxTime(current) }}</el-descriptions-item>
                     <el-descriptions-item label="方向">{{ directionLabel(current.Direction) }}</el-descriptions-item>
@@ -355,6 +425,44 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
                 <el-button type="primary" :loading="importing" @click="submitImport">开始导入</el-button>
             </template>
         </el-dialog>
+
+        <!-- 手动配对弹窗：同额 ±5 天的候选对手，点击行建立关联 -->
+        <el-dialog v-model="links.pickerVisible.value" title="标记为内部划转" width="620px">
+            <div class="picker-tip">列出与当前交易同额、日期相差 5 天内、未关联的候选对手；点击一行建立关联。没有候选时可用「自动识别」全量扫描。</div>
+            <el-table
+                v-loading="links.candidatesLoading.value"
+                :data="links.candidates.value"
+                size="small"
+                class="picker-table"
+                @row-click="onPickCandidate"
+            >
+                <template #empty>
+                    <CompactEmpty description="无同额候选交易"/>
+                </template>
+                <el-table-column label="日期" width="100">
+                    <template #default="{row}">{{ formatDateValue(row.TxDate) }}</template>
+                </el-table-column>
+                <el-table-column label="内容" min-width="170">
+                    <template #default="{row}">
+                        <div>{{ candidateText(row) }}</div>
+                        <div class="tx-sub">{{ row.Description || row.RawCategory }}</div>
+                    </template>
+                </el-table-column>
+                <el-table-column label="来源" prop="Source" width="80"/>
+                <el-table-column label="账户" width="130">
+                    <template #default="{row}">{{ row.AccountName || '—' }}</template>
+                </el-table-column>
+                <el-table-column label="金额" width="110" align="right">
+                    <template #default="{row}">
+                        <span class="amount" :class="`amount--${amountDisplay(row).tone}`">{{ amountDisplay(row).text }}</span>
+                    </template>
+                </el-table-column>
+            </el-table>
+            <template #footer>
+                <el-button :loading="links.autoPairing.value" @click="links.autoPair()">自动识别</el-button>
+                <el-button @click="links.pickerVisible.value = false">取消</el-button>
+            </template>
+        </el-dialog>
     </div>
 </template>
 
@@ -413,6 +521,70 @@ function failReason(row: {Ok: boolean; Error?: string}): string {
     display: flex;
     gap: var(--space-sm);
     margin-bottom: var(--space-md);
+}
+
+.link-card {
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--radius-md);
+    padding: var(--space-sm) var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.link-head {
+    font-weight: 600;
+    font-size: var(--font-sm);
+    margin-bottom: var(--space-05);
+}
+
+.link-body {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    min-height: 34px;
+}
+
+.link-status {
+    display: flex;
+    align-items: center;
+    gap: var(--space-05);
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+}
+
+.link-counterpart {
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.link-hint {
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+}
+
+.link-actions {
+    display: flex;
+    gap: var(--space-sm);
+}
+
+.picker-tip {
+    color: var(--el-text-color-secondary);
+    font-size: var(--font-sm);
+    margin-bottom: var(--space-sm);
+    line-height: 1.6;
+}
+
+.picker-table :deep(tbody tr) {
+    cursor: pointer;
+}
+
+.tx-linked-tag {
+    margin-left: var(--space-05);
+    flex-shrink: 0;
 }
 
 .import-source {
