@@ -2,7 +2,7 @@
 // 视图只从这里导入类型与 api 函数，搜索该业务时一键定位（与标准数据 baseline 一致）。
 // 接口重构后统一走 action()（POST + Action）：
 //   - DeepSeek 余额：/api/v1/proxy/balance/deepseek（后端已包信封，成功返回原始余额对象）
-//   - 任务统计：/api/v1/task-plans/tasks/{contributionStats|dailyStats|activeStats}
+//   - 任务统计：/api/v1/taskflow/stats/{contribution|daily|active}（taskplan 已下线）
 import {action} from '@/utils/request'
 
 export interface DeepSeekBalanceResponse {
@@ -25,14 +25,13 @@ export interface ContributionItem {
 }
 
 export interface ContributionStats {
-    rootName: string
     start: string
     end: string
     items: ContributionItem[]
 }
 
 export function getContributionStats(): Promise<ContributionStats> {
-    return action<ContributionStats>('task-plans', 'tasks/contributionStats')
+    return action<ContributionStats>('taskflow', 'stats/contribution', {}, {days: 365})
 }
 
 // 两个接口均返回同一形状的点数组：{ date, count }
@@ -43,10 +42,10 @@ export interface TaskStatPoint {
 
 /** 近 N 天每日完成任务数（默认 29 天，由后端回退） */
 export function getDailyStats(days: number): Promise<TaskStatPoint[]> {
-    return action<TaskStatPoint[]>('task-plans', 'tasks/dailyStats', {}, {days})
+    return action<TaskStatPoint[]>('taskflow', 'stats/daily', {}, {days})
 }
 
-/** 指定日期区间内每日待办（进行中）任务数 */
+/** 指定日期区间内每日待办（scheduled/in_progress）实例数 */
 export function getActiveStats(start: string, end: string): Promise<TaskStatPoint[]> {
-    return action<TaskStatPoint[]>('task-plans', 'tasks/activeStats', {}, {start, end})
+    return action<TaskStatPoint[]>('taskflow', 'stats/active', {}, {start, end})
 }

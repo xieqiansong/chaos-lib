@@ -118,7 +118,7 @@ async function fetchContribution() {
   contributionError.value = ''
   try {
     const data = await getContributionStats()
-    contributionRoot.value = data.rootName || '每日任务'
+    contributionRoot.value = '全部任务'
     contributionItems.value = data.items || []
   } catch (e: unknown) {
     contributionError.value = resolveErrorMessage(e, '获取贡献统计失败')
@@ -134,8 +134,8 @@ function goBoard() {
 
 // 右栏快捷入口（对齐 GitHub Dashboard 右侧信息栏）
 const quickLinks = [
-  {label: '待办任务', desc: '查看今日与逾期待办', path: '/pendingTask', icon: Clock},
-  {label: '任务计划', desc: '按计划推进学习与工作', path: '/taskPlan', icon: Tickets},
+  {label: '今日待办', desc: '查看今日与逾期待办', path: '/taskflow/today', icon: Clock},
+  {label: '任务', desc: '按项目与类型推进学习与工作', path: '/taskflow/tasks', icon: Tickets},
   {label: '定时任务', desc: '管理周期性与一次性任务', path: '/cronJob', icon: AlarmClock},
   {label: '项目管理', desc: '查看、认领与管理项目', path: '/projectManage', icon: Folder},
 ]

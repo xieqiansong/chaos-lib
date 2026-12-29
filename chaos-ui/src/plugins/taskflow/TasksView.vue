@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 任务视图：左侧项目树（容器）+ 右侧任务列表（工作项）。
 // 业务流转下拉由类型元数据的 transitions 驱动；生命周期动作走独立端点。
-import {computed, onMounted, ref} from 'vue'
+import {computed, onMounted, ref, watch} from 'vue'
 import {format} from 'date-fns'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {confirm, prompt, showError, showSuccess} from '@/utils/message'
+import {pendingTasksVersion, refreshPendingTasks} from '@/utils/pendingTasksStore'
 import CompactEmpty from '@/components/CompactEmpty.vue'
 import TaskFormDialog from './TaskFormDialog.vue'
 import {taskflowApi, type EventView, type ProjectView, type TaskView} from './api'
@@ -113,6 +114,14 @@ onMounted(() => {
   loadTasks()
 })
 
+// 待办侧写操作（完成/复习等）后同步任务列表（复习次数等字段）
+watch(pendingTasksVersion, () => loadTasks())
+
+function afterWrite() {
+  refreshPendingTasks()
+  loadTasks()
+}
+
 function formatTime(v?: string | null): string {
   if (!v) return '-'
   return format(new Date(v), 'yyyy-MM-dd HH:mm')
@@ -147,32 +156,32 @@ function openEdit(row: TaskView) {
 }
 
 function onFormSubmitted() {
-  loadTasks()
+  afterWrite()
 }
 
 // ---------- 生命周期 / 流转 ----------
 
 function transition(row: TaskView, to: string) {
-  run(() => taskflowApi.tasks.transition(row.id, to), {success: '已流转', onDone: loadTasks})
+  run(() => taskflowApi.tasks.transition(row.id, to), {success: '已流转', onDone: afterWrite})
 }
 
 function startTask(row: TaskView) {
-  run(() => taskflowApi.tasks.start(row.id), {success: '已开启', onDone: loadTasks})
+  run(() => taskflowApi.tasks.start(row.id), {success: '已开启', onDone: afterWrite})
 }
 
 function pauseTask(row: TaskView) {
-  run(() => taskflowApi.tasks.pause(row.id), {success: '已暂停', onDone: loadTasks})
+  run(() => taskflowApi.tasks.pause(row.id), {success: '已暂停', onDone: afterWrite})
 }
 
 function resumeTask(row: TaskView) {
-  run(() => taskflowApi.tasks.resume(row.id), {success: '已恢复', onDone: loadTasks})
+  run(() => taskflowApi.tasks.resume(row.id), {success: '已恢复', onDone: afterWrite})
 }
 
 function completeTask(row: TaskView) {
   run(() => taskflowApi.tasks.complete(row.id), {
     confirm: `直接完成「${row.title}」？待做实例将被取消。`,
     success: '已完成',
-    onDone: loadTasks,
+    onDone: afterWrite,
   })
 }
 
@@ -180,12 +189,12 @@ function cancelTask(row: TaskView) {
   run(() => taskflowApi.tasks.cancel(row.id), {
     confirm: `取消任务「${row.title}」？`,
     success: '已取消',
-    onDone: loadTasks,
+    onDone: afterWrite,
   })
 }
 
 function archiveTask(row: TaskView, archived: boolean) {
-  run(() => taskflowApi.tasks.archive(row.id, archived), {success: archived ? '已归档' : '已取消归档', onDone: loadTasks})
+  run(() => taskflowApi.tasks.archive(row.id, archived), {success: archived ? '已归档' : '已取消归档', onDone: afterWrite})
 }
 
 function removeTask(row: TaskView) {
@@ -201,7 +210,7 @@ function removeTask(row: TaskView) {
         throw e
       }
     }
-  }, {success: '已删除', onDone: loadTasks})
+  }, {success: '已删除', onDone: afterWrite})
 }
 
 // ---------- 详情（统计 + 事件） ----------

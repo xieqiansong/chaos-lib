@@ -1,5 +1,5 @@
 // dashboard 前端插件：路由与菜单 meta；后端 internal/domain/dashboard/plugin.go 已对应登记（占位）。
-// dashboard 为前端聚合视图（依赖 proxy / task-plans 等既有模块接口），无独立后端模型与路由。
+// dashboard 为前端聚合视图（依赖 proxy / taskflow 等既有模块接口），无独立后端模型与路由。
 import { registerPlugin } from '../registry'
 import type { Plugin } from '../types'
 

@@ -2,12 +2,12 @@
 import {onMounted, ref} from 'vue'
 import {resolveErrorMessage} from '@/api/error'
 import {showError} from '@/utils/message'
-import {getTaskPlanRaw} from '@/plugins/taskplan/api'
+import {taskflowApi} from '@/plugins/taskflow/api'
 import MarkdownPreview from '@/components/MarkdownPreview.vue'
 
 const props = defineProps<{
-  planId: number
-  planName: string
+  taskId: number
+  taskName: string
 }>()
 
 const loading = ref(false)
@@ -17,7 +17,7 @@ const content = ref('')
 onMounted(async () => {
   loading.value = true
   try {
-    const res = await getTaskPlanRaw(props.planId)
+    const res = await taskflowApi.tasks.getRaw(props.taskId)
     rawLink.value = res?.rawLink ?? ''
     content.value = res?.content ?? ''
   } catch (e: unknown) {

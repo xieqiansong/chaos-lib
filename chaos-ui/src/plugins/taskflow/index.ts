@@ -34,6 +34,10 @@ export const taskflowPlugin: Plugin = {
       redirect: '/taskflow/today',
       meta: {hidden: true},
     },
+    // 兼容旧 taskplan 地址（旧前端已下线）
+    {path: '/taskPlan', redirect: '/taskflow/tasks', meta: {hidden: true}},
+    {path: '/pendingTask', redirect: '/taskflow/today', meta: {hidden: true}},
+    {path: '/task', redirect: '/taskflow/tasks', meta: {hidden: true}},
   ],
 }
 

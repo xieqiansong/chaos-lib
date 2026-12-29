@@ -46,7 +46,7 @@ onMounted(load)
       </el-col>
       <el-col :span="12">
         <el-card shadow="never">
-          <template #header>近 14 天排期负载</template>
+          <template #header>近 14 天待办负载</template>
           <ActiveStatsChart :points="activePoints"/>
         </el-card>
       </el-col>

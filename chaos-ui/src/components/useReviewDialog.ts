@@ -1,14 +1,14 @@
 // 复习弹窗（ReviewDialog.vue）的状态与动作：原文加载、AI 覆盖度评分、提交复习。
-// 页面只保留模板绑定与评分按钮；AI 结果面板拆为 ReviewAiPanel.vue；接口契约在 plugins/taskplan/api.ts。
+// 页面只保留模板绑定与评分按钮；AI 结果面板拆为 ReviewAiPanel.vue；接口契约在 plugins/taskflow/api.ts。
 import {computed, onMounted, ref, watch} from 'vue'
 import {resolveErrorMessage} from '@/api/error'
 import {showSuccess, showError, showWarning} from '@/utils/message'
-import {getTaskPlanRaw, reviewScore, submitReview, type ReviewScoreResult} from '@/plugins/taskplan/api'
+import {taskflowApi, type ReviewScoreResult} from '@/plugins/taskflow/api'
 
 interface UseReviewDialogOptions {
     visible: () => boolean
-    planId: () => number
-    planName: () => string
+    taskId: () => number
+    taskName: () => string
     onClose: () => void
     onDone: () => void
 }
@@ -58,11 +58,11 @@ export function useReviewDialog(options: UseReviewDialogOptions) {
         aiError.value = ''
         aiResult.value = null
         try {
-            const res = await reviewScore({
-                question: options.planName(),
+            const res = await taskflowApi.review.score({
+                question: options.taskName(),
                 original: content.value,
                 answer: answer.value,
-                planId: options.planId(),
+                taskId: options.taskId(),
             })
             aiResult.value = {
                 points: res.points || [],
@@ -83,7 +83,7 @@ export function useReviewDialog(options: UseReviewDialogOptions) {
     async function loadRaw() {
         loading.value = true
         try {
-            const res = await getTaskPlanRaw(options.planId())
+            const res = await taskflowApi.tasks.getRaw(options.taskId())
             rawLink.value = res?.rawLink ?? ''
             content.value = res.content || ''
         } catch (e: unknown) {
@@ -109,8 +109,16 @@ export function useReviewDialog(options: UseReviewDialogOptions) {
         }
         submitting.value = true
         try {
-            await submitReview({
-                id: options.planId(),
+            // 复习提交 = 完成该任务当前的待做实例（含提前做）
+            const page = await taskflowApi.occurrences.pending({
+                taskId: options.taskId(), page: 1, page_size: 1, early: 1,
+            })
+            const occ = page?.list?.[0]
+            if (!occ) {
+                showError('该任务当前没有待做实例')
+                return
+            }
+            await taskflowApi.occurrences.complete(occ.id, {
                 rating: selectedRating.value,
                 answer: answer.value,
                 ai: aiResult.value,

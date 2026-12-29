@@ -2,7 +2,7 @@
 // 复习弹窗的 AI 覆盖度评分面板（从 ReviewDialog.vue 拆出的展示子组件）。
 import {InfoFilled} from '@element-plus/icons-vue'
 import {FSRS_RATING_OPTIONS} from '@/constants'
-import type {ReviewScoreResult} from '@/plugins/taskplan/api'
+import type {ReviewScoreResult} from '@/plugins/taskflow/api'
 
 defineProps<{
   aiLoading: boolean

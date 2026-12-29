@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 今日待办：执行实例收件箱。待做 / 未来两个视图 + 类型元数据驱动的完成弹窗。
-import {onMounted, ref} from 'vue'
+import {onMounted, ref, watch} from 'vue'
 import {format} from 'date-fns'
 import {useCrudAction} from '@/composables/useCrudAction'
 import {showError, showSuccess} from '@/utils/message'
-import MarkdownPreview from '@/components/MarkdownPreview.vue'
+import {openCenterPanel} from '@/utils/centerPanel'
+import {pendingTasksVersion, refreshPendingTasks} from '@/utils/pendingTasksStore'
 import CompleteDialog from './CompleteDialog.vue'
 import {taskflowApi, type OccurrenceView} from './api'
 import {OCC_STATUS_MAP, useTaskTypes} from './useTypes'
@@ -63,6 +64,14 @@ function resetFilters() {
 
 onMounted(fetchRows)
 
+// 中心面板复习 / 其它视图写操作后同步刷新
+watch(pendingTasksVersion, () => fetchRows())
+
+function afterAction() {
+  refreshPendingTasks()
+  fetchRows()
+}
+
 function formatTime(v?: string | null): string {
   if (!v) return '-'
   return format(new Date(v), 'MM-dd HH:mm')
@@ -79,13 +88,18 @@ function rowClassName({row}: {row: OccurrenceView}): string {
 // ---------- 动作 ----------
 
 function startTask(row: OccurrenceView) {
-  run(() => taskflowApi.occurrences.start(row.id), {success: '已开始', onDone: fetchRows})
+  run(() => taskflowApi.occurrences.start(row.id), {success: '已开始', onDone: afterAction})
 }
 
 const showComplete = ref(false)
 const completeTarget = ref<OccurrenceView | null>(null)
 
 function openComplete(row: OccurrenceView) {
+  // 记忆卡带原文 → 中心面板回忆复习流程；其余走元数据驱动完成弹窗
+  if (row.kind === 'card' && row.rawLink) {
+    openCenterPanel('review', row.taskId, row.taskTitle || '')
+    return
+  }
   completeTarget.value = row
   showComplete.value = true
 }
@@ -93,7 +107,7 @@ function openComplete(row: OccurrenceView) {
 function onCompleted() {
   showComplete.value = false
   completeTarget.value = null
-  fetchRows()
+  afterAction()
 }
 
 const showPostpone = ref(false)
@@ -126,7 +140,7 @@ function submitPostpone() {
     }
   }, {success: ids.length === 1 ? '已延期' : undefined, onDone: () => {
     showPostpone.value = false
-    fetchRows()
+    afterAction()
   }})
 }
 
@@ -134,7 +148,7 @@ function cancelOcc(row: OccurrenceView) {
   run(() => taskflowApi.occurrences.cancel(row.id), {
     confirm: `取消「${row.taskTitle}」的本次排期？周期任务会自动排下一次。`,
     success: '已取消',
-    onDone: fetchRows,
+    onDone: afterAction,
   })
 }
 
@@ -142,26 +156,15 @@ function skipOcc(row: OccurrenceView) {
   run(() => taskflowApi.occurrences.skip(row.id), {
     confirm: `跳过「${row.taskTitle}」的本次排期？`,
     success: '已跳过',
-    onDone: fetchRows,
+    onDone: afterAction,
   })
 }
 
-// ---------- 原文预览 ----------
+// ---------- 原文预览（中心面板） ----------
 
-const showRaw = ref(false)
-const rawContent = ref('')
-const rawLink = ref('')
-
-async function openPreview(row: OccurrenceView) {
+function openPreview(row: OccurrenceView) {
   if (!row.rawLink) return
-  try {
-    const raw = await taskflowApi.tasks.getRaw(row.taskId)
-    rawContent.value = raw.content
-    rawLink.value = raw.rawLink
-    showRaw.value = true
-  } catch (e) {
-    showError(e instanceof Error ? e.message : '获取原文失败')
-  }
+  openCenterPanel('preview', row.taskId, row.taskTitle || '')
 }
 
 function openLink(url?: string) {
@@ -288,12 +291,6 @@ function openLink(url?: string) {
         <el-button type="primary" @click="submitPostpone">确认延期</el-button>
       </template>
     </el-dialog>
-
-    <el-dialog v-model="showRaw" title="原文预览" width="720px" top="6vh">
-      <div class="tf-raw-body">
-        <MarkdownPreview :content="rawContent" :raw-link="rawLink"/>
-      </div>
-    </el-dialog>
   </div>
 </template>
 
@@ -368,11 +365,6 @@ function openLink(url?: string) {
   align-items: center;
   gap: var(--space-sm);
   flex-wrap: wrap;
-}
-
-.tf-raw-body {
-  max-height: 65vh;
-  overflow: auto;
 }
 </style>
 

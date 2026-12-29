@@ -72,8 +72,9 @@ export const MENU_GROUP_ORDER = ['工作台', '计划', '开发', '环境与工�
 const MENU_GROUP_BY_PATH: Record<string, string> = {
   '/': '工作台',
   '/dashboard': '工作台',
-  '/pendingTask': '工作台',
-  '/taskPlan': '计划',
+  '/taskflow/today': '工作台',
+  '/taskflow/stats': '工作台',
+  '/taskflow/tasks': '计划',
   '/cronJob': '计划',
   '/projectManage': '开发',
   '/sdk': '开发',

@@ -25,7 +25,7 @@ const router = useRouter()
 
 // GitHub 顶栏「+」快捷入口：快速跳转到各模块的新建页面
 const quickLinks = [
-  {label: '新建任务计划', path: '/taskPlan'},
+  {label: '新建任务', path: '/taskflow/tasks'},
   {label: '新建项目', path: '/projectManage'},
   {label: '新建定时任务', path: '/cronJob'},
   {label: '新建个人物品', path: '/items'},

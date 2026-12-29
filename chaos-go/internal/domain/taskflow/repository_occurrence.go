@@ -334,7 +334,8 @@ func DailyCompletionRows(ctx context.Context, cutoff time.Time) ([]time.Time, er
 	return out, nil
 }
 
-// ScheduledRows 区间内每日排期量（不含取消 / 跳过）。
+// ScheduledRows 区间内每日待办负载（scheduled/in_progress，不含已完成/取消/跳过）。
+// 与旧 taskplan activeStats 口径一致：Dashboard「今天到期 / 逾期」由此派生。
 func ScheduledRows(ctx context.Context, start, end time.Time) ([]time.Time, error) {
 	g, err := db(ctx)
 	if err != nil {
@@ -344,8 +345,8 @@ func ScheduledRows(ctx context.Context, start, end time.Time) ([]time.Time, erro
 	if err := g.Table("tf_occurrences").
 		Select("tf_occurrences.scheduled_at").
 		Joins("JOIN tf_tasks ON tf_tasks.id = tf_occurrences.task_id AND tf_tasks.is_deleted = 0").
-		Where("tf_occurrences.is_deleted = 0 AND tf_occurrences.status NOT IN ?",
-			[]OccurrenceStatus{OccCancelled, OccSkipped}).
+		Where("tf_occurrences.is_deleted = 0 AND tf_occurrences.status IN ?",
+			[]OccurrenceStatus{OccScheduled, OccInProgress}).
 		Where("tf_occurrences.scheduled_at >= ? AND tf_occurrences.scheduled_at < ?", start, end.AddDate(0, 0, 1)).
 		Where("tf_tasks.archived = ?", false).
 		Find(&rows).Error; err != nil {

@@ -8,8 +8,8 @@ import {useReviewDialog} from './useReviewDialog'
 
 const props = defineProps<{
   visible: boolean
-  planId: number
-  planName: string
+  taskId: number
+  taskName: string
 }>()
 
 const emit = defineEmits<{
@@ -22,8 +22,8 @@ const {
   aiError, aiResult, canAIScore, readyToRate, aiScore, reveal, adoptRating, submit,
 } = useReviewDialog({
   visible: () => props.visible,
-  planId: () => props.planId,
-  planName: () => props.planName,
+  taskId: () => props.taskId,
+  taskName: () => props.taskName,
   onClose: () => emit('update:visible', false),
   onDone: () => emit('done'),
 })

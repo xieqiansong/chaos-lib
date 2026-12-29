@@ -90,10 +90,13 @@ DTO 统一 camelCase（请求响应一致，无 map[string]any）。
 - **任务**（/taskflow/tasks）：项目树 + 任务列表，流转下拉来自 transitions，详情含统计与活动日志。
 - **任务统计**（/taskflow/stats）：完成趋势/排期负载/贡献榜（复用 DailyStatsChart/ActiveStatsChart）。
 
-## 后续（旧模块下线前）
+## 旧模块下线状态
 
-1. MCP `chaos-taskplan` 适配新端点（外部仓库），或出新 `taskflow_*` 工具面。
-2. dashboard / MobileBoard / PendingTaskBadge 的统计与角标切换到 taskflow 端点。
-3. 分批迁移验证后：旧路由 redirect、taskplan 插件下线、旧表只读归档。
+- **前端已下线**：taskplan 插件目录、TaskPlanForm、taskPlansStore 已删除；
+  旧地址 /taskPlan、/pendingTask、/task 重定向到 taskflow 对应页；
+  dashboard / MobileBoard / 页头角标 / 中心面板（预览+复习）全部改接 taskflow 端点。
+- **后端冻结**：taskplan 包保留但标记 DEPRECATED，路由仅为兼容外部 MCP chaos-taskplan；
+  旧计划全部挂起，巡检不再产生实例。待 MCP 切换 /api/v1/taskflow/* 后删除整个 taskplan 包与旧表归档。
+- 统计口径：stats/active 为每日待办负载（scheduled/in_progress），与旧 activeStats 一致。
 
 > AI生成

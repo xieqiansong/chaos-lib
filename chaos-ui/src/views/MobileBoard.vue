@@ -33,8 +33,8 @@ const {data: taskStats} = useQuery<{daily: BoardStatPoint[]; active: BoardStatPo
   key: 'board-task-stats',
   fetcher: async (signal) => {
     const [daily, active] = await Promise.all([
-      action<BoardStatPoint[]>('task-plans', 'tasks/dailyStats', {}, {days: 7}, {signal}),
-      action<BoardStatPoint[]>('task-plans', 'tasks/activeStats', {}, {start: activeStart, end: activeEnd}, {signal}),
+      action<BoardStatPoint[]>('taskflow', 'stats/daily', {}, {days: 7}, {signal}),
+      action<BoardStatPoint[]>('taskflow', 'stats/active', {}, {start: activeStart, end: activeEnd}, {signal}),
     ])
     return {daily: daily ?? [], active: active ?? []}
   },
@@ -61,8 +61,8 @@ const {data: timeOffsetData} = useQuery<number | null>({
   fetcher: async (signal) => {
     // 经由统一 axios 实例（带拦截器）请求 v1 接口，仅取响应 Date 头作为标准时钟。
     const resp = await request.post(
-        '/v1/task-plans/tasks/activeStats',
-        buildEnvelope('task-plans', 'tasks/activeStats', {}, {}),
+        '/v1/taskflow/stats/active',
+        buildEnvelope('taskflow', 'stats/active', {}, {}),
         {headers: {'cache': 'no-store'}, signal},
     )
     const dateStr = resp.headers['date']

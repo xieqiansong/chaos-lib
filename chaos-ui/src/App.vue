@@ -10,7 +10,6 @@ import ErrorState from './components/ErrorState.vue'
 import {resolveErrorMessage} from '@/api/error'
 import {centerPanel, closeCenterPanel} from './utils/centerPanel'
 import {refreshPendingTasks} from './utils/pendingTasksStore'
-import {refreshTaskPlans} from './utils/taskPlansStore'
 import {buildMenu, flattenMenu, groupMenu} from './router'
 
 // 中心面板（预览原文 / 复习）打开时才加载，避免 markdown-it/dompurify 常驻主包
@@ -124,7 +123,6 @@ watch(activePath, () => {
 // 中心面板（预览 / 复习）完成后刷新待办并关闭
 function onCenterReviewDone() {
   refreshPendingTasks()
-  refreshTaskPlans()
   closeCenterPanel()
 }
 </script>
@@ -164,22 +162,22 @@ function onCenterReviewDone() {
           <div v-if="centerPanel" class="center-panel">
           <div class="center-panel-bar">
             <span class="center-panel-title">
-              {{ centerPanel.type === 'preview' ? '预览原文' : '复习' }} — {{ centerPanel.planName }}
+              {{ centerPanel.type === 'preview' ? '预览原文' : '复习' }} — {{ centerPanel.taskName }}
             </span>
             <button class="center-panel-close" title="关闭" aria-label="关闭" @click="closeCenterPanel">✕</button>
           </div>
           <div class="center-panel-body" :class="{'is-review': centerPanel.type === 'review'}">
             <CenterPreview
                 v-if="centerPanel.type === 'preview'"
-                :key="centerPanel.planId"
-                :plan-id="centerPanel.planId"
-                :plan-name="centerPanel.planName"
+                :key="centerPanel.taskId"
+                :task-id="centerPanel.taskId"
+                :task-name="centerPanel.taskName"
             />
             <ReviewDialog
                 v-else
-                :key="centerPanel.planId"
-                :plan-id="centerPanel.planId"
-                :plan-name="centerPanel.planName"
+                :key="centerPanel.taskId"
+                :task-id="centerPanel.taskId"
+                :task-name="centerPanel.taskName"
                 :visible="true"
                 @update:visible="closeCenterPanel"
                 @done="onCenterReviewDone"

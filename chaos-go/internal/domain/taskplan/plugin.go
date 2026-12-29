@@ -10,6 +10,9 @@ import (
 )
 
 func init() {
+	// DEPRECATED（冻结）：本模块已被 taskflow 取代，前端已下线、存量数据已迁移。
+	// 路由暂保留仅为兼容外部 MCP chaos-taskplan；待其切换到 /api/v1/taskflow/* 后整体删除本包。
+	// 冻结期间不接受新功能；旧计划均已挂起，巡检不再产生新实例。
 	plugin.Register(plugin.Registration{
 		Meta: plugin.Meta{
 			ID:      "taskplan",
