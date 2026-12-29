@@ -95,8 +95,8 @@ DTO 统一 camelCase（请求响应一致，无 map[string]any）。
 - **前端已下线**：taskplan 插件目录、TaskPlanForm、taskPlansStore 已删除；
   旧地址 /taskPlan、/pendingTask、/task 重定向到 taskflow 对应页；
   dashboard / MobileBoard / 页头角标 / 中心面板（预览+复习）全部改接 taskflow 端点。
-- **后端冻结**：taskplan 包保留但标记 DEPRECATED，路由仅为兼容外部 MCP chaos-taskplan；
-  旧计划全部挂起，巡检不再产生实例。待 MCP 切换 /api/v1/taskflow/* 后删除整个 taskplan 包与旧表归档。
+- **后端已删除**：taskplan 包整体移除（用户确认不使用外部 MCP chaos-taskplan，兼容约束解除）；
+  `/system-jobs/sweep` 改触发 taskflow.Sweep；cmd/migrate 不再复制旧表；旧表 task_plans/tasks 只读归档保留。
 - 统计口径：stats/active 为每日待办负载（scheduled/in_progress），与旧 activeStats 一致。
 
 > AI生成

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"chaos-go/internal/domain/portfwd"
-	"chaos-go/internal/domain/taskplan"
+	"chaos-go/internal/domain/taskflow"
 	renv "chaos-go/internal/framework/resp"
 	"chaos-go/internal/platform/stunpf"
 	"chaos-go/internal/platform/stunsync"
@@ -19,7 +19,7 @@ const retentionDays = 15
 func RegisterV1(rg *web.RouterGroup) {
 	g := rg.Group("/system-jobs")
 	g.POST("/sweep", func(c *web.Context) {
-		taskplan.SweepScheduledTaskPlans(c.Request.Context())
+		taskflow.Sweep(c.Request.Context())
 		renv.Success(c, nil)
 	})
 	g.POST("/portForwardSelfHeal", func(c *web.Context) {

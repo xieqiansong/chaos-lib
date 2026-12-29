@@ -22,15 +22,13 @@ import (
 	"chaos-go/internal/domain/quickedit"
 	"chaos-go/internal/domain/sdk"
 	"chaos-go/internal/domain/standarddata"
-	"chaos-go/internal/domain/taskplan"
 	"chaos-go/internal/framework/config"
 	"chaos-go/internal/framework/datacache"
 	"chaos-go/internal/platform/shareddata"
 )
 
 var models = []interface{}{
-	&taskplan.TaskPlan{},
-	&taskplan.Task{},
+	// taskplan 已下线（数据迁至 taskflow，旧表只读归档，不再随本工具复制）
 	&project.ProjectGroup{},
 	&project.Project{},
 	&proxy.BrowserHistory{},

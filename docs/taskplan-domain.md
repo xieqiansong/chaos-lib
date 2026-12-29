@@ -1,5 +1,8 @@
 # taskplan 分域适配（工作 / 学习）
 
+> **已归档（2026-12-29）**：taskplan 前后端均已下线删除，能力由 `taskflow` 承接（见 `docs/taskflow.md`）。
+> 本文保留为历史设计记录；旧表 `task_plans` / `tasks` 只读归档。
+
 taskplan 是执行态任务的唯一入口。通过 `domain` 字段在同一张计划树里适配不同业务语义，不拆表、不另建调度源。
 
 ## 分域字段
@@ -49,3 +52,5 @@ chaos-lib 是公开仓库：任务 DB / 前端只放脱敏摘要与相对引用�
 
 `chaos_postgres_update.sql` 末尾已追加 `task_plans` 的 `domain`、`workflow_state`、`priority_level`、`due_at`、
 `mastery`、`meta` 列与索引（`IF NOT EXISTS`，幂等）。
+
+> AI生成

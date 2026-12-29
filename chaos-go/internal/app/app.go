@@ -20,7 +20,6 @@ import (
 	_ "chaos-go/internal/domain/svcregistry"
 	_ "chaos-go/internal/domain/systemjob"
 	_ "chaos-go/internal/domain/taskflow"
-	_ "chaos-go/internal/domain/taskplan"
 	"chaos-go/internal/framework/apilog"
 	"chaos-go/internal/framework/config"
 	_ "chaos-go/internal/framework/datacache"
