@@ -131,6 +131,8 @@ func migrateTaskStatus(p legacyPlan) (TaskStatus, bool) {
 		return TaskPaused, false
 	}
 	switch p.Status {
+	case "created":
+		return TaskCreated, false // 旧系统未开启的计划：不排期、不进待办
 	case "completed":
 		return TaskCompleted, false
 	case "archived":

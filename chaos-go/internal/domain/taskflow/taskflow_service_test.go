@@ -20,11 +20,55 @@ func tfModels() []any {
 
 func tfCreateTask(t *testing.T, ctx context.Context, req CreateTaskRequest) *CreateTaskResult {
 	t.Helper()
+	req.StartNow = true // 多数用例模拟已开启任务；未开启流程见 TestCreatedNotScheduled
 	res, err := CreateTask(ctx, req)
 	if err != nil {
 		t.Fatalf("创建任务失败: %v", err)
 	}
 	return res
+}
+
+func TestCreatedNotScheduled(t *testing.T) {
+	testutil.NewTestDB(t, tfModels()...)
+	ctx := context.Background()
+
+	res, err := CreateTask(ctx, CreateTaskRequest{Title: "未开启卡", Kind: "card"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Task.Status != string(TaskCreated) {
+		t.Fatalf("缺省应为未开启: %s", res.Task.Status)
+	}
+	if res.FirstOccurrence != nil {
+		t.Fatal("未开启任务不应生成实例")
+	}
+	// 巡检不给未开启任务排期
+	Sweep(ctx)
+	Sweep(ctx)
+	totals, _ := TaskOccurrenceTotals(ctx, res.Task.ID)
+	if totals.Total != 0 {
+		t.Fatalf("未开启任务不应被巡检排期: %+v", totals)
+	}
+	_, total, _ := QueryOccurrences(ctx, time.Now(), OccurrenceFilter{}, paginationQuery())
+	if total != 0 {
+		t.Fatal("未开启任务不应进待办视图")
+	}
+	// 开启后生成首实例并进待办
+	v, err := StartTask(ctx, res.Task.ID)
+	if err != nil {
+		t.Fatalf("开启失败: %v", err)
+	}
+	if v.Status != string(TaskActive) {
+		t.Fatalf("开启后应为 active: %s", v.Status)
+	}
+	totals, _ = TaskOccurrenceTotals(ctx, res.Task.ID)
+	if totals.Pending != 1 {
+		t.Fatalf("开启后应有 1 条待做: %+v", totals)
+	}
+	// 重复开启拒绝
+	if _, err := StartTask(ctx, res.Task.ID); !errors.Is(err, ErrInvalidState) {
+		t.Fatal("重复开启应拒绝")
+	}
 }
 
 func TestTodoOneShotLifecycle(t *testing.T) {

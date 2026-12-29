@@ -32,6 +32,7 @@ func (e *InvalidStateError) Is(target error) bool { return target == ErrInvalidS
 type TaskStatus string
 
 const (
+	TaskCreated   TaskStatus = "created" // 未开启：不排期、不进待办，显式 start 后才活跃
 	TaskActive    TaskStatus = "active"
 	TaskPaused    TaskStatus = "paused"
 	TaskCompleted TaskStatus = "completed"
@@ -202,6 +203,7 @@ func (Event) TableName() string { return "tf_events" }
 // 事件类型常量。
 const (
 	EventCreated         = "created"
+	EventStarted         = "started"
 	EventUpdated         = "updated"
 	EventWorkflowChanged = "workflow_changed"
 	EventPaused          = "paused"

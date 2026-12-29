@@ -156,6 +156,10 @@ function transition(row: TaskView, to: string) {
   run(() => taskflowApi.tasks.transition(row.id, to), {success: '已流转', onDone: loadTasks})
 }
 
+function startTask(row: TaskView) {
+  run(() => taskflowApi.tasks.start(row.id), {success: '已开启', onDone: loadTasks})
+}
+
 function pauseTask(row: TaskView) {
   run(() => taskflowApi.tasks.pause(row.id), {success: '已暂停', onDone: loadTasks})
 }
@@ -279,6 +283,7 @@ const currentProjectName = computed(() =>
             <el-option v-for="t in types" :key="t.kind" :label="t.name" :value="t.kind"/>
           </el-select>
           <el-select v-model="filterStatus" size="small" clearable placeholder="状态" style="width: 120px" @change="loadTasks">
+            <el-option label="未开启" value="created"/>
             <el-option label="活跃" value="active"/>
             <el-option label="已暂停" value="paused"/>
             <el-option label="已完成" value="completed"/>
@@ -331,6 +336,7 @@ const currentProjectName = computed(() =>
         <el-table-column label="操作" width="250" fixed="right">
           <template #default="{row}">
             <div class="op-actions">
+              <el-button v-if="row.status === 'created'" size="small" type="success" text @click="startTask(row)">开启</el-button>
               <el-dropdown v-if="nextStates(row.kind, row.workflowState).length" trigger="click">
                 <el-button size="small" type="primary" text>流转</el-button>
                 <template #dropdown>

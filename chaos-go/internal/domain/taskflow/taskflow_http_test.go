@@ -83,7 +83,7 @@ func TestTaskflowHTTPLifecycle(t *testing.T) {
 	// 任务（card）
 	var created CreateTaskResult
 	tfCallOK(t, h, "/api/v1/taskflow/tasks/create", map[string]any{
-		"title": "HTTP 缓存", "kind": "card", "projectId": proj.ID,
+		"title": "HTTP 缓存", "kind": "card", "projectId": proj.ID, "startNow": true,
 	}, &created)
 	if created.FirstOccurrence == nil {
 		t.Fatal("card 应有首实例")
@@ -167,7 +167,7 @@ func TestTaskflowHTTPWorkTransition(t *testing.T) {
 	h := newTaskflowRouter()
 
 	var created CreateTaskResult
-	tfCallOK(t, h, "/api/v1/taskflow/tasks/create", map[string]any{"title": "需求A", "kind": "work"}, &created)
+	tfCallOK(t, h, "/api/v1/taskflow/tasks/create", map[string]any{"title": "需求A", "kind": "work", "startNow": true}, &created)
 
 	if out := tfCall(t, h, "/api/v1/taskflow/tasks/transition", map[string]any{"id": created.Task.ID, "to": "done"}); out.Code != 40001 {
 		t.Fatalf("跳级流转应 40001: %d", out.Code)

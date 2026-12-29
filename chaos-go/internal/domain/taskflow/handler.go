@@ -32,6 +32,7 @@ func RegisterV1(rg *web.RouterGroup) {
 	g.POST("/tasks/update", updateTaskAction)
 	g.POST("/tasks/delete", deleteTaskAction)
 	g.POST("/tasks/transition", transitionTaskAction)
+	g.POST("/tasks/start", startTaskAction)
 	g.POST("/tasks/pause", pauseTaskAction)
 	g.POST("/tasks/resume", resumeTaskAction)
 	g.POST("/tasks/complete", completeTaskAction)
@@ -261,6 +262,19 @@ func transitionTaskAction(c *web.Context) {
 		return
 	}
 	v, err := TransitionTask(c.Request.Context(), id, strings.TrimSpace(req.To))
+	if err != nil {
+		httpx.MapError(c, err, errRules)
+		return
+	}
+	renv.Success(c, v)
+}
+
+func startTaskAction(c *web.Context) {
+	id, ok := envelope.ID(c)
+	if !ok {
+		return
+	}
+	v, err := StartTask(c.Request.Context(), id)
 	if err != nil {
 		httpx.MapError(c, err, errRules)
 		return

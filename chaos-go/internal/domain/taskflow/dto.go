@@ -28,6 +28,7 @@ type CreateTaskRequest struct {
 	OrderNum      *int             `json:"orderNum"`
 	Schedule      *ScheduleRequest `json:"schedule"`
 	ScheduledAt   *time.Time       `json:"scheduledAt"` // manual 首实例时间，缺省立即
+	StartNow      bool             `json:"startNow"`    // 创建即开启并排期；缺省为未开启(created)
 }
 
 type UpdateTaskRequest struct {

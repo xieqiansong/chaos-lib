@@ -46,6 +46,7 @@ const form = reactive({
   intervalMinutes: null as number | null,
   missPolicy: 'catch_up',
   lookahead: 1,
+  startNow: false,
 })
 
 const kindMeta = computed(() => byKind.value[form.kind])
@@ -110,6 +111,7 @@ watch(() => props.modelValue, (open) => {
     form.intervalMinutes = null
     form.missPolicy = 'catch_up'
     form.lookahead = 1
+    form.startNow = false
     applyKindDefaults()
   }
 })
@@ -172,6 +174,7 @@ function submit() {
       link: form.link,
       rawLink: form.rawLink,
       schedule: buildSchedule(),
+      startNow: form.startNow,
     }
     run(() => taskflowApi.tasks.create(payload), {
       success: '已创建',
@@ -242,6 +245,10 @@ function submit() {
             value-format="YYYY-MM-DDTHH:mm:ssZ"
             style="width: 220px"
         />
+      </el-form-item>
+      <el-form-item v-if="mode === 'create'" label="立即开启">
+        <el-checkbox v-model="form.startNow">创建后即排期并进入待办</el-checkbox>
+        <span v-if="!form.startNow" class="text-secondary text-xs">未开启的任务不排期，可在列表点「开启」</span>
       </el-form-item>
       <el-form-item v-if="mode === 'create' && kindMeta?.workflow" label="初始状态">
         <el-select v-model="form.workflowState" style="width: 180px">

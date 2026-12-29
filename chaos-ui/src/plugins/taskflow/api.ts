@@ -236,6 +236,7 @@ export interface CreateTaskPayload {
     orderNum?: number
     schedule?: SchedulePayload
     scheduledAt?: string | null
+    startNow?: boolean
 }
 
 export interface UpdateTaskPayload {
@@ -302,6 +303,7 @@ export const taskflowApi = {
         update: (id: number, data: UpdateTaskPayload): Promise<TaskView> => action<TaskView>(M, 'tasks/update', {id, ...data}),
         remove: (id: number, cascade = false): Promise<void> => action<void>(M, 'tasks/delete', {id}, {cascade}),
         transition: (id: number, to: string): Promise<TaskView> => action<TaskView>(M, 'tasks/transition', {id, to}),
+        start: (id: number): Promise<TaskView> => action<TaskView>(M, 'tasks/start', {id}),
         pause: (id: number): Promise<TaskView> => action<TaskView>(M, 'tasks/pause', {id}),
         resume: (id: number): Promise<TaskView> => action<TaskView>(M, 'tasks/resume', {id}),
         complete: (id: number): Promise<TaskView> => action<TaskView>(M, 'tasks/complete', {id}),

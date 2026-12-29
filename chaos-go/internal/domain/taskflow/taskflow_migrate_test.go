@@ -256,6 +256,50 @@ func TestMigrateBatchFilters(t *testing.T) {
 	}
 }
 
+func TestMigrateCreatedStaysCreated(t *testing.T) {
+	db := testutil.NewTestDB(t, tfModels()...)
+	setupLegacyTables(t, db)
+	ctx := context.Background()
+	now := time.Now().Truncate(time.Second)
+
+	// 旧系统未开启的计划：迁移后应为 created，不生成实例
+	createdID := insertLegacyPlan(t, db, map[string]any{
+		"name": "未开启卡", "status": "created", "plan_type": "interval", "domain": "learning",
+		"created_at": now, "updated_at": now,
+	})
+	startedID := insertLegacyPlan(t, db, map[string]any{
+		"name": "已开启卡", "status": "started", "plan_type": "interval", "domain": "learning",
+		"created_at": now, "updated_at": now,
+	})
+	insertLegacyTask(t, db, map[string]any{
+		"plan_id": startedID, "status": "active", "started_at": now, "created_at": now, "updated_at": now,
+	})
+
+	report, err := MigrateFromTaskplan(ctx, MigrateRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.TasksCreated != 2 || report.OccurrencesCreated != 1 {
+		t.Fatalf("未开启计划不应带入实例: %+v", report)
+	}
+	createdTask, _ := FindTaskByLegacyRef(ctx, "plan:"+itoa(createdID))
+	if createdTask == nil || createdTask.Status != TaskCreated {
+		t.Fatalf("未开启计划应迁移为 created: %+v", createdTask)
+	}
+	if n, _ := CountOccurrencesByTask(ctx, createdTask.ID); n != 0 {
+		t.Fatal("created 任务不应有实例")
+	}
+	// 巡检也不给 created 排期
+	Sweep(ctx)
+	if n, _ := CountOccurrencesByTask(ctx, createdTask.ID); n != 0 {
+		t.Fatal("巡检不应给 created 任务排期")
+	}
+	startedTask, _ := FindTaskByLegacyRef(ctx, "plan:"+itoa(startedID))
+	if startedTask == nil || startedTask.Status != TaskActive {
+		t.Fatal("已开启计划应迁移为 active")
+	}
+}
+
 func itoa(n int) string {
 	if n == 0 {
 		return "0"

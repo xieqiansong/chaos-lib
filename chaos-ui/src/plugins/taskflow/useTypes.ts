@@ -67,6 +67,7 @@ export const PRIORITY_OPTIONS = [
 ]
 
 export const TASK_STATUS_MAP: Record<string, {text: string; type: 'success' | 'warning' | 'info' | 'danger' | 'primary'}> = {
+  created: {text: '未开启', type: 'info'},
   active: {text: '活跃', type: 'primary'},
   paused: {text: '已暂停', type: 'warning'},
   completed: {text: '已完成', type: 'success'},

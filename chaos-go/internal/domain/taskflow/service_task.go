@@ -109,13 +109,17 @@ func CreateTask(ctx context.Context, req CreateTaskRequest) (*CreateTaskResult, 
 		orderNum = *req.OrderNum
 	}
 
+	initialStatus := TaskCreated
+	if req.StartNow {
+		initialStatus = TaskActive
+	}
 	task := Task{
 		ProjectID:     projectID,
 		ParentID:      req.ParentID,
 		Kind:          kind,
 		Title:         strings.TrimSpace(req.Title),
 		Notes:         req.Notes,
-		Status:        TaskActive,
+		Status:        initialStatus,
 		WorkflowState: workflowState,
 		Priority:      priority,
 		DueAt:         req.DueAt,
@@ -145,25 +149,27 @@ func CreateTask(ctx context.Context, req CreateTaskRequest) (*CreateTaskResult, 
 
 	now := time.Now()
 	var first *Occurrence
-	if strategy == StrategyManual && req.ScheduledAt != nil {
-		first, err = createOccurrenceForTask(ctx, &task, &sched, req.ScheduledAt.Truncate(time.Second))
-	} else {
-		var strat ScheduleStrategy
-		strat, err = GetStrategy(strategy)
-		if err == nil {
-			var at time.Time
-			var ok bool
-			at, ok, err = strat.Next(ctx, &task, &sched, now, nil)
-			if err == nil && ok {
-				first, err = createOccurrenceForTask(ctx, &task, &sched, at)
+	if req.StartNow {
+		if strategy == StrategyManual && req.ScheduledAt != nil {
+			first, err = createOccurrenceForTask(ctx, &task, &sched, req.ScheduledAt.Truncate(time.Second))
+		} else {
+			var strat ScheduleStrategy
+			strat, err = GetStrategy(strategy)
+			if err == nil {
+				var at time.Time
+				var ok bool
+				at, ok, err = strat.Next(ctx, &task, &sched, now, nil)
+				if err == nil && ok {
+					first, err = createOccurrenceForTask(ctx, &task, &sched, at)
+				}
 			}
 		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("生成首个实例失败: %w", err)
+		if err != nil {
+			return nil, fmt.Errorf("生成首个实例失败: %w", err)
+		}
 	}
 
-	_ = AddEvent(ctx, task.ID, nil, EventCreated, map[string]any{"kind": kind, "strategy": string(strategy)}, "user")
+	_ = AddEvent(ctx, task.ID, nil, EventCreated, map[string]any{"kind": kind, "strategy": string(strategy), "startNow": req.StartNow}, "user")
 
 	view := taskToView(&task)
 	view.Schedule = scheduleToView(&sched)
@@ -428,7 +434,7 @@ func TransitionTask(ctx context.Context, id int, to string) (*TaskView, error) {
 	if err != nil {
 		return nil, err
 	}
-	if task.Status != TaskActive && task.Status != TaskPaused {
+	if task.Status != TaskActive && task.Status != TaskPaused && task.Status != TaskCreated {
 		return nil, &InvalidStateError{Msg: "已结束的任务不可流转业务状态"}
 	}
 	typ, err := GetType(task.Kind)
@@ -457,6 +463,43 @@ func TransitionTask(ctx context.Context, id int, to string) (*TaskView, error) {
 			return nil, err
 		}
 	}
+	return GetTaskDetail(ctx, id)
+}
+
+func StartTask(ctx context.Context, id int) (*TaskView, error) {
+	task, err := FindTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if task.Status != TaskCreated {
+		return nil, &InvalidStateError{Msg: "仅未开启任务可开启"}
+	}
+	now := time.Now()
+	task.Status = TaskActive
+	task.UpdatedAt = now
+	if err := SaveTask(ctx, task); err != nil {
+		return nil, err
+	}
+	sched, err := FindScheduleByTask(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if sched != nil {
+		strat, err := GetStrategy(sched.Strategy)
+		if err != nil {
+			return nil, err
+		}
+		at, ok, err := strat.Next(ctx, task, sched, now, nil)
+		if err != nil {
+			return nil, fmt.Errorf("生成首个实例失败: %w", err)
+		}
+		if ok {
+			if _, err := createOccurrenceForTask(ctx, task, sched, at); err != nil {
+				return nil, fmt.Errorf("生成首个实例失败: %w", err)
+			}
+		}
+	}
+	_ = AddEvent(ctx, id, nil, EventStarted, nil, "user")
 	return GetTaskDetail(ctx, id)
 }
 
@@ -499,7 +542,7 @@ func CompleteTask(ctx context.Context, id int) (*TaskView, error) {
 	if err != nil {
 		return nil, err
 	}
-	if task.Status != TaskActive && task.Status != TaskPaused {
+	if task.Status != TaskActive && task.Status != TaskPaused && task.Status != TaskCreated {
 		return nil, &InvalidStateError{Msg: "任务已结束"}
 	}
 	if err := completeTaskInternal(ctx, task, time.Now()); err != nil {
@@ -513,7 +556,7 @@ func CancelTask(ctx context.Context, id int) (*TaskView, error) {
 	if err != nil {
 		return nil, err
 	}
-	if task.Status != TaskActive && task.Status != TaskPaused {
+	if task.Status != TaskActive && task.Status != TaskPaused && task.Status != TaskCreated {
 		return nil, &InvalidStateError{Msg: "任务已结束"}
 	}
 	now := time.Now()
