@@ -74,6 +74,20 @@ func CountFutureOccurrences(ctx context.Context, taskID int, now time.Time) (int
 	return c, err
 }
 
+// CountPendingOccurrences 全部待做实例数（含逾期）。
+// manual/interval/fsrs 的不变式是「至多一条待做」，巡检据此跳过，避免与迁移保留的逾期实例重复。
+func CountPendingOccurrences(ctx context.Context, taskID int) (int64, error) {
+	g, err := db(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var c int64
+	err = g.Model(&Occurrence{}).
+		Where("task_id = ? AND status IN ?", taskID, []OccurrenceStatus{OccScheduled, OccInProgress}).
+		Count(&c).Error
+	return c, err
+}
+
 // FindOccurrenceAt 幂等检查：同一任务同一排期时间是否已有有效实例。
 // 已取消 / 已跳过的不算数——取消后巡检应能在同一触发点重新生成。
 func FindOccurrenceAt(ctx context.Context, taskID int, at time.Time) (*Occurrence, bool) {

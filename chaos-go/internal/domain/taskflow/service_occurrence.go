@@ -262,9 +262,18 @@ func Sweep(ctx context.Context) {
 		if lookahead <= 0 {
 			lookahead = 1
 		}
-		upcoming, err := CountFutureOccurrences(ctx, task.ID, now)
-		if err != nil || int(upcoming) >= lookahead {
-			continue
+		if sched.Strategy == StrategyCron {
+			// 周期任务按未来实例数 lookahead 补排；逾期实例按 miss_policy 处理
+			upcoming, err := CountFutureOccurrences(ctx, task.ID, now)
+			if err != nil || int(upcoming) >= lookahead {
+				continue
+			}
+		} else {
+			// 一次性 / 固定间隔 / fsrs：至多一条待做（含逾期），有则不补
+			pending, err := CountPendingOccurrences(ctx, task.ID)
+			if err != nil || pending > 0 {
+				continue
+			}
 		}
 		strat, err := GetStrategy(sched.Strategy)
 		if err != nil {

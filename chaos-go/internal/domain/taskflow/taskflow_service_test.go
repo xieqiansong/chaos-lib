@@ -430,6 +430,37 @@ func TestUpdateTaskDueSyncAndMetaMerge(t *testing.T) {
 	}
 }
 
+func TestSweepNoDuplicateWithOverduePending(t *testing.T) {
+	testutil.NewTestDB(t, tfModels()...)
+	ctx := context.Background()
+
+	// 模拟迁移接管：card 任务保留一条「过去排期」的待做实例，卡 Due 为空
+	res := tfCreateTask(t, ctx, CreateTaskRequest{Title: "迁移卡", Kind: "card"})
+	occID := res.FirstOccurrence.ID
+	past := time.Now().Add(-48 * time.Hour).Truncate(time.Second)
+	if err := UpdateOccurrenceColumns(ctx, occID, map[string]any{"scheduled_at": past}); err != nil {
+		t.Fatal(err)
+	}
+	Sweep(ctx)
+	Sweep(ctx)
+	totals, _ := TaskOccurrenceTotals(ctx, res.Task.ID)
+	if totals.Total != 1 || totals.Pending != 1 {
+		t.Fatalf("已有待做实例时巡检不应重复生成: %+v", totals)
+	}
+
+	// interval 同理
+	res2 := tfCreateTask(t, ctx, CreateTaskRequest{
+		Title: "迁移重读", Kind: "reading",
+		Schedule: &ScheduleRequest{Strategy: "interval", Params: map[string]any{"days": 7}},
+	})
+	_ = UpdateOccurrenceColumns(ctx, res2.FirstOccurrence.ID, map[string]any{"scheduled_at": past})
+	Sweep(ctx)
+	totals2, _ := TaskOccurrenceTotals(ctx, res2.Task.ID)
+	if totals2.Total != 1 {
+		t.Fatalf("interval 已有待做实例时不应重复生成: %+v", totals2)
+	}
+}
+
 func TestProjectGuards(t *testing.T) {
 	testutil.NewTestDB(t, tfModels()...)
 	ctx := context.Background()
