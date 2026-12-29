@@ -79,6 +79,12 @@ function removeProject(node: ProjectView) {
 
 const tasks = ref<TaskView[]>([])
 const loading = ref(false)
+const page = ref(1)
+const pageSize = ref(50)
+// 客户端分页：接口一次返回过滤后的全集，但只渲染当前页，
+// 避免数千行 × 每行多个下拉组件压垮主线程。
+const pagedTasks = computed(() =>
+    tasks.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const filterKind = ref('')
 const filterStatus = ref('')
 const filterTitle = ref('')
@@ -86,6 +92,7 @@ const showArchived = ref(false)
 
 async function loadTasks() {
   loading.value = true
+  page.value = 1
   try {
     tasks.value = await taskflowApi.tasks.list({
       projectId: filterProjectId.value ?? undefined,
@@ -286,7 +293,7 @@ const currentProjectName = computed(() =>
       <div v-if="tasks.length === 0 && !loading" class="empty-wrap">
         <CompactEmpty description="暂无任务"/>
       </div>
-      <el-table v-else :data="tasks" v-loading="loading" size="small" row-key="id">
+      <el-table v-else :data="pagedTasks" v-loading="loading" size="small" row-key="id">
         <el-table-column label="标题" min-width="240">
           <template #default="{row}">
             <div class="tf-title-line">
@@ -357,6 +364,16 @@ const currentProjectName = computed(() =>
           </template>
         </el-table-column>
       </el-table>
+      <div class="tf-pager">
+        <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="pageSize"
+            :total="tasks.length"
+            :page-sizes="[50, 100, 200]"
+            layout="total, sizes, prev, pager, next"
+            small
+        />
+      </div>
     </section>
 
     <TaskFormDialog
@@ -479,6 +496,11 @@ const currentProjectName = computed(() =>
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
+}
+
+.tf-pager {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .section-toolbar {

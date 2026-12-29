@@ -51,8 +51,29 @@ const form = reactive({
 const kindMeta = computed(() => byKind.value[form.kind])
 const strategyOptions = Object.entries(STRATEGY_LABEL).map(([value, label]) => ({value, label}))
 
+// 父任务选择：搜索式限量渲染，避免数千选项一次性进 DOM
+const parentQuery = ref('')
+function filterParents(q: string) {
+  parentQuery.value = q
+}
+const parentChoices = computed(() => {
+  const all = props.parentOptions.filter((x) => x.id !== props.task?.id)
+  const q = parentQuery.value.trim().toLowerCase()
+  const matched = q
+      ? all.filter((x) => x.title.toLowerCase().includes(q) || String(x.id) === q)
+      : all
+  const limited = matched.slice(0, 50)
+  // 编辑时当前父任务若不在前 50 条，补充进来保证回显
+  if (form.parentId != null && !limited.some((x) => x.id === form.parentId)) {
+    const current = all.find((x) => x.id === form.parentId)
+    if (current) limited.unshift(current)
+  }
+  return limited
+})
+
 watch(() => props.modelValue, (open) => {
   if (!open) return
+  parentQuery.value = ''
   if (props.mode === 'edit' && props.task) {
     const t = props.task
     form.kind = t.kind
@@ -192,9 +213,16 @@ function submit() {
         </el-select>
       </el-form-item>
       <el-form-item label="父任务">
-        <el-select v-model="form.parentId" clearable filterable placeholder="无（顶层任务）" style="width: 280px">
+        <el-select
+            v-model="form.parentId"
+            clearable
+            filterable
+            :filter-method="filterParents"
+            placeholder="无（输入标题搜索）"
+            style="width: 280px"
+        >
           <el-option
-              v-for="t in parentOptions.filter(x => x.id !== task?.id)"
+              v-for="t in parentChoices"
               :key="t.id"
               :label="`#${t.id} ${t.title}`"
               :value="t.id"
