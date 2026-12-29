@@ -51,8 +51,13 @@ const columns: DataTableColumn[] = [
 // 内置新建 / 编辑弹窗的表单字段；信用卡专属字段仅在选择「信用卡」类型时出现（showIf）。
 // 归档开关列未传 switch-handler，DataTable 直接以 update({Archived: next}) 保存。
 // 说明：Balance 是推算余额的系统缓存（最新观察点 + 点后净流），不在表单编辑——真实余额去「余额核对」页记观察点。
+// Kind：新建默认 real；由 imported 改成 real 时后端自动清空 ParentID（当前账户不再是子通道）。
 const fields: FormField[] = [
     {field: 'Name', title: '账户名称', type: 'text', required: true, span: 12, placeholder: '如 微信零钱 / 招商银行信用卡'},
+    {field: 'Kind', title: '账户性质', type: 'select', span: 12, defaultValue: 'real', options: [
+        {label: '真实账户（手动管理余额观察点）', value: 'real'},
+        {label: '导入账户（账单自动识别的通道叫法）', value: 'imported'},
+    ], placeholder: '默认真实账户'},
     {field: 'Type', title: '类型', type: 'select', required: true, span: 12, options: ACCOUNT_TYPE_OPTIONS, placeholder: '选择账户类型'},
     {field: 'Bank', title: '银行/机构', type: 'text', span: 12, placeholder: '可选'},
     {field: 'Last4', title: '卡号尾号', type: 'text', span: 12, placeholder: '可选，如 8888'},

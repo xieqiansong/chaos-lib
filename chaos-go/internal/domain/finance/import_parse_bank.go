@@ -7,16 +7,18 @@ import (
 )
 
 // 银行流水通用字段约定（ParsedRow 复用）：
-//   - Source: 工商银行 / 建设银行 / 贵州农商
+//   - Source: 工商银行 / 建设银行 / 贵州农商 / 招商银行 / 成都农商银行
 //   - Direction: expense / income（银行流水无中性）
 //   - Amount: 始终带符号（支出为负、收入为正），与现有明细页约定一致
 //   - TradeNo: 复用现有 tradeSet 去重（银行无单号 → 塞 FNV 哈希）
 //   - AccountID 由 service 层在导入时按用户必选绑定写入，解析阶段留空
 //
-// 三家银行的列差异：
-//   工行(ICBC) : 交易日期(yyyy-MM-dd HH:mm:ss)、摘要、收入/支出金额(带符号)、对方户名、对方账号、渠道
-//   建行(CCB)  : 交易日期(yyyyMMdd)、摘要、交易金额(带符号文本)、对方账号与户名("账号/户名" 合并列)
-//   农商(RCU)  : 交易日期(yyyyMMdd)、收支类型(收入/支出文本)、交易金额(正数)、对手方户名、对手方账号
+// 五家银行的列差异：
+//   工行(ICBC)   : 交易日期(yyyy-MM-dd HH:mm:ss)、摘要、收入/支出金额(带符号)、对方户名、对方账号、渠道
+//   建行(CCB)    : 交易日期(yyyyMMdd)、摘要、交易金额(带符号文本)、对方账号与户名("账号/户名" 合并列)
+//   农商(RCU)    : 交易日期(yyyyMMdd)、收支类型(收入/支出文本)、交易金额(正数)、对手方户名、对手方账号
+//   招行(CMB)    : 记账日期(yyyy-MM-dd)、货币、交易金额(带符号)、联机余额、交易摘要、对手信息("户名 账号" 空格分隔)
+//   成都农商(CDRCB): 序号、子序号、交易日期(yyyy-MM-dd)、摘要、币种、借方金额(支出)、贷方金额(收入)、余额、附言、对方账号、对方户名
 
 // parseBankRows 按 source 分发到对应银行解析器。
 func parseBankRows(source string, headers []string, grid [][]string) []ParsedRow {
@@ -27,6 +29,10 @@ func parseBankRows(source string, headers []string, grid [][]string) []ParsedRow
 		return parseCCBRows(headers, grid)
 	case SourceRCU:
 		return parseRCURows(headers, grid)
+	case SourceCMB:
+		return parseCMBRows(headers, grid)
+	case SourceCDRCB:
+		return parseCDRCBRows(headers, grid)
 	}
 	return nil
 }
@@ -261,6 +267,145 @@ func parseRCURows(headers []string, grid [][]string) []ParsedRow {
 			Direction:   direction,
 			Note:        counterAccount,
 			TradeNo:     bankDedupKey(dateKey, amount, balance, seq, counterpart, dirText),
+			IsEffective: true,
+		})
+	}
+	return out
+}
+
+// ── 招商银行 ──────────────────────────────────────────
+
+// bankSplitCounterpart 拆分招行「对手信息」列："户名 账号"（空格分隔），无账号时整段作为户名。
+func bankSplitCounterpart(raw string) (name, account string) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", ""
+	}
+	idx := strings.LastIndexAny(raw, " \t\u3000")
+	if idx <= 0 {
+		return raw, ""
+	}
+	tail := strings.TrimSpace(raw[idx+1:])
+	if tail == "" {
+		return raw, ""
+	}
+	for _, r := range tail {
+		if r < '0' || r > '9' {
+			return raw, ""
+		}
+	}
+	return strings.TrimSpace(raw[:idx]), tail
+}
+
+func parseCMBRows(headers []string, grid [][]string) []ParsedRow {
+	colDate := bankFindCol(headers, "记账日期", "交易日期")
+	colAmount := bankFindCol(headers, "交易金额", "金额")
+	colBalance := bankFindCol(headers, "联机余额", "账户余额", "余额")
+	colSummary := bankFindCol(headers, "交易摘要", "摘要")
+	colCounterpart := bankFindCol(headers, "对手信息", "对方户名")
+
+	out := make([]ParsedRow, 0, len(grid))
+	for _, row := range grid {
+		dateStr := bankCell(headers, row, colDate)
+		amountStr := bankCell(headers, row, colAmount)
+		if dateStr == "" && amountStr == "" {
+			continue
+		}
+		t := bankParseDateSmart(dateStr)
+		if t == nil {
+			continue
+		}
+		amount := bankParseSignedAmount(amountStr)
+		summary := bankCell(headers, row, colSummary)
+		direction := DirectionExpense
+		if amount > 0 {
+			direction = DirectionIncome
+		}
+		// 朝朝宝（招行版余额宝）与储蓄卡互转：记为中性，由 service 层拆成两条内部划转腿。
+		if importIsChaobaoSummary(summary) {
+			direction = DirectionNeutral
+			if amount < 0 {
+				amount = -amount
+			}
+		}
+		balance := bankParseSignedAmount(bankCell(headers, row, colBalance))
+		counterpart, counterAccount := bankSplitCounterpart(bankCell(headers, row, colCounterpart))
+
+		dateKey := t.Format("20060102150405")
+		out = append(out, ParsedRow{
+			TxDate:      *t,
+			TxDatetime:  t,
+			Source:      SourceCMB,
+			RawCategory: summary,
+			Counterpart: counterpart,
+			Description: summary,
+			Amount:      amount,
+			Direction:   direction,
+			Note:        counterAccount,
+			TradeNo:     bankDedupKey(dateKey, amount, balance, "", counterpart, summary),
+			IsEffective: true,
+		})
+	}
+	return out
+}
+
+// ── 成都农商银行 ──────────────────────────────────────
+
+func parseCDRCBRows(headers []string, grid [][]string) []ParsedRow {
+	colSeq := bankFindCol(headers, "序号")
+	colSubSeq := bankFindCol(headers, "子序号")
+	colDate := bankFindCol(headers, "交易日期")
+	colSummary := bankFindCol(headers, "摘要")
+	colDebit := bankFindCol(headers, "借方金额")
+	colCredit := bankFindCol(headers, "贷方金额")
+	colBalance := bankFindCol(headers, "余额")
+	colMemo := bankFindCol(headers, "附言")
+	colCounterAccount := bankFindCol(headers, "对方账号")
+	colCounterpart := bankFindCol(headers, "对方户名")
+
+	out := make([]ParsedRow, 0, len(grid))
+	for _, row := range grid {
+		dateStr := bankCell(headers, row, colDate)
+		if dateStr == "" {
+			continue
+		}
+		t := bankParseDateSmart(dateStr)
+		if t == nil {
+			continue
+		}
+		debit := bankParseSignedAmount(bankCell(headers, row, colDebit))
+		credit := bankParseSignedAmount(bankCell(headers, row, colCredit))
+		amount := -debit
+		direction := DirectionExpense
+		if credit > 0 {
+			amount = credit
+			direction = DirectionIncome
+		}
+		balance := bankParseSignedAmount(bankCell(headers, row, colBalance))
+		summary := bankCell(headers, row, colSummary)
+		memo := bankCell(headers, row, colMemo)
+		counterpart := bankCell(headers, row, colCounterpart)
+		counterAccount := bankCell(headers, row, colCounterAccount)
+		seq := bankCell(headers, row, colSeq)
+		subSeq := bankCell(headers, row, colSubSeq)
+
+		desc := summary
+		if memo != "" && memo != summary {
+			desc = summary + "(" + memo + ")"
+		}
+		dateKey := t.Format("20060102150405")
+		extra := strings.TrimSpace(seq + "-" + subSeq)
+		out = append(out, ParsedRow{
+			TxDate:      *t,
+			TxDatetime:  t,
+			Source:      SourceCDRCB,
+			RawCategory: summary,
+			Counterpart: counterpart,
+			Description: desc,
+			Amount:      amount,
+			Direction:   direction,
+			Note:        counterAccount,
+			TradeNo:     bankDedupKey(dateKey, amount, balance, extra, counterpart, summary),
 			IsEffective: true,
 		})
 	}

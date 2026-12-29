@@ -24,11 +24,11 @@ import {
 } from './api'
 import {todayPickerValue, toDatePickerValue} from './format'
 
-export const SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '工商银行', '建设银行', '贵州农商', '手动'] as const
-export const IMPORT_SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '工商银行', '建设银行', '贵州农商'] as const
+export const SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '工商银行', '建设银行', '贵州农商', '招商银行', '成都农商银行', '手动'] as const
+export const IMPORT_SOURCE_OPTIONS = ['微信', '支付宝', '京东', 'QQ钱包', '工商银行', '建设银行', '贵州农商', '招商银行', '成都农商银行'] as const
 
 /** 银行流水来源（用于导入弹窗判断是否显示必选账户下拉） */
-export const BANK_SOURCES = ['工商银行', '建设银行', '贵州农商'] as const
+export const BANK_SOURCES = ['工商银行', '建设银行', '贵州农商', '招商银行', '成都农商银行'] as const
 
 export const EFFECTIVE_OPTIONS: {label: string; value: 'true' | 'false'}[] = [
     {label: '仅生效', value: 'true'},

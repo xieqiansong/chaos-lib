@@ -145,6 +145,12 @@ func detectSource(content []byte, filename, fallback string) string {
 	if strings.Contains(name, "贵州农商") || strings.Contains(name, "联合银行") || strings.Contains(name, "rcu") {
 		return SourceRCU
 	}
+	if strings.Contains(name, "招商银行") || strings.Contains(name, "cmb") {
+		return SourceCMB
+	}
+	if strings.Contains(name, "成都农村商业银行") || strings.Contains(name, "成都农商") || strings.Contains(name, "cdrcb") {
+		return SourceCDRCB
+	}
 
 	head := content
 	if len(head) > 8192 {
@@ -422,6 +428,9 @@ func importParsePaymentMethod(pm string) *importPaymentMethodInfo {
 	}
 	if pm == "余额宝" {
 		return &importPaymentMethodInfo{Bank: "支付宝", Type: AccountTypeDebit, Last4: "", Name: "余额宝"}
+	}
+	if pm == "朝朝宝" || pm == "招商银行朝朝宝" {
+		return &importPaymentMethodInfo{Bank: "招商银行", Type: AccountTypeDebit, Last4: "", Name: "朝朝宝"}
 	}
 	if strings.Contains(pm, "花呗") {
 		return &importPaymentMethodInfo{Bank: "支付宝", Type: AccountTypeCredit, Last4: "", Name: "支付宝花呗"}

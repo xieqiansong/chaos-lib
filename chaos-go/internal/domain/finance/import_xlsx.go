@@ -89,6 +89,10 @@ func parseBankXLSXGrid(source string, grid [][]string) ([]ParsedRow, error) {
 		need = []string{"交易日期", "交易金额", "摘要"}
 	case SourceRCU:
 		need = []string{"交易日期", "收支类型", "交易金额"}
+	case SourceCMB:
+		need = []string{"记账日期", "交易金额", "交易摘要"}
+	case SourceCDRCB:
+		need = []string{"交易日期", "借方金额", "贷方金额", "摘要"}
 	}
 	if len(need) == 0 {
 		return nil, errors.New("无法识别银行流水格式")

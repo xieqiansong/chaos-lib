@@ -34,7 +34,7 @@ func importBillsAction(c *web.Context) {
 		source = SourceWechat
 	}
 	if !importValidSource(source) {
-		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商")
+		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商 / 招商银行 / 成都农商银行")
 		return
 	}
 	// 银行流水必选绑定账户（表单字段 accountId）
@@ -84,7 +84,7 @@ func importBillAction(c *web.Context) {
 		source = SourceWechat
 	}
 	if !importValidSource(source) {
-		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商")
+		renv.Error(c, http.StatusBadRequest, "source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商 / 招商银行 / 成都农商银行")
 		return
 	}
 	// 银行流水必选绑定账户（表单字段 accountId）

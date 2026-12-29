@@ -64,18 +64,20 @@ const (
 	SourceICBC   = "工商银行"
 	SourceCCB    = "建设银行"
 	SourceRCU    = "贵州农商"
+	SourceCMB    = "招商银行"
+	SourceCDRCB  = "成都农商银行"
 	SourceManual = "手动"
 )
 
 // SourceIsBank 判断来源是否为银行流水（区别于钱包类）。
 func SourceIsBank(s string) bool {
-	return s == SourceICBC || s == SourceCCB || s == SourceRCU
+	return s == SourceICBC || s == SourceCCB || s == SourceRCU || s == SourceCMB || s == SourceCDRCB
 }
 
 // 余额观察点来源
 const (
-    ObserveSourceManual = "manual" // 核对页手动录入
-    ObserveSourceImport = "import" // 预留：导入工具生成
+	ObserveSourceManual = "manual" // 核对页手动录入
+	ObserveSourceImport = "import" // 预留：导入工具生成
 )
 
 // Account 账户。Kind=real 为手动真实账户（余额观察点挂这里）；Kind=imported 为导入自动识别的原账号，
@@ -86,7 +88,7 @@ type Account struct {
 	Bank        string  `json:"Bank" gorm:"size:100"`
 	Kind        string  `json:"Kind" gorm:"size:20;not null;default:'real';index"`
 	Source      string  `json:"Source" gorm:"size:20;index"` // 仅 imported：识别来源平台（微信/支付宝/...）
-	ParentID    *int    `json:"ParentID" gorm:"index"`        // imported 挂载到的 real 账户 ID
+	ParentID    *int    `json:"ParentID" gorm:"index"`       // imported 挂载到的 real 账户 ID
 	Type        string  `json:"Type" gorm:"size:20;not null;index"`
 	Last4       string  `json:"Last4" gorm:"size:4"`
 	Balance     float64 `json:"Balance"`

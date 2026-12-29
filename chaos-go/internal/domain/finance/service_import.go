@@ -57,10 +57,15 @@ func importNewBadRequest(msg string) error { return &importBadRequestError{msg: 
 
 func importValidSource(s string) bool {
 	switch s {
-	case SourceWechat, SourceAlipay, SourceJD, SourceQQ, SourceICBC, SourceCCB, SourceRCU:
+	case SourceWechat, SourceAlipay, SourceJD, SourceQQ, SourceICBC, SourceCCB, SourceRCU, SourceCMB, SourceCDRCB:
 		return true
 	}
 	return false
+}
+
+// importIsChaobaoSummary 判断招行交易摘要是否为朝朝宝转入/转出（与储蓄卡互转）。
+func importIsChaobaoSummary(summary string) bool {
+	return strings.Contains(summary, "朝朝宝") && (strings.Contains(summary, "转入") || strings.Contains(summary, "转出"))
 }
 
 // importBankAccountID 银行流水必选绑定的账户 ID（由前端在导入弹窗下拉选择）。
@@ -80,7 +85,7 @@ func importOne(ctx context.Context, content []byte, filename, source string) (Im
 		return ImportResult{}, importNewBadRequest("文件为空")
 	}
 	if !importValidSource(source) {
-		return ImportResult{}, importNewBadRequest("source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商")
+		return ImportResult{}, importNewBadRequest("source 必须是 微信 / 支付宝 / 京东 / QQ钱包 / 工商银行 / 建设银行 / 贵州农商 / 招商银行 / 成都农商银行")
 	}
 	detected := detectSource(content, filename, source)
 
@@ -225,17 +230,32 @@ func importParsedRows(ctx context.Context, rows []ParsedRow) (ImportResult, erro
 			if SourceIsBank(row.Source) {
 				// 银行流水：账户由用户在导入弹窗必选绑定，不做 PaymentMethod 推断；
 				// 银行流水全部记为 expense/income，不做中性划转处理。
-				accountID = importBankAccountID
-				cats := run.incomeCats
-				if row.Amount < 0 {
-					cats = run.expenseCats
-				}
-				catID = importMatchCategory(row.RawCategory, cats)
-				if catID == nil {
-					catID = importMatchByName(row.Counterpart, cats)
-				}
-				if catID == nil {
-					catID = importMatchByName(row.Description, cats)
+				// 例外：招行朝朝宝（类似余额宝）与储蓄卡互转，拆成两腿内部划转。
+				if row.Source == SourceCMB && direction == DirectionNeutral && importIsChaobaoSummary(row.RawCategory) {
+					cbID, err := run.importEnsureAccount(row.Source, "朝朝宝")
+					if err != nil {
+						return err
+					}
+					if strings.Contains(row.RawCategory, "转入") {
+						accountID = importBankAccountID
+						transferToID = cbID
+					} else {
+						accountID = cbID
+						transferToID = importBankAccountID
+					}
+				} else {
+					accountID = importBankAccountID
+					cats := run.incomeCats
+					if row.Amount < 0 {
+						cats = run.expenseCats
+					}
+					catID = importMatchCategory(row.RawCategory, cats)
+					if catID == nil {
+						catID = importMatchByName(row.Counterpart, cats)
+					}
+					if catID == nil {
+						catID = importMatchByName(row.Description, cats)
+					}
 				}
 			} else if direction == DirectionNeutral {
 				var err error

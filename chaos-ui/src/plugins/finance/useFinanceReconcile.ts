@@ -7,7 +7,7 @@ import {resolveErrorMessage} from '@/api/error'
 import {showError} from '@/utils/message'
 import {createObserve, listReconcile, observeAnalysis, removeObserve, type ObserveAnalysis, type ReconcileRow} from './api'
 import type {EntityID} from '@/api/types'
-import {moneyRound, todayPickerValue} from './format'
+import {isYieldAccountName, moneyRound, todayPickerValue} from './format'
 
 export interface ReconcileSummary {
     totalDebit: number
@@ -99,7 +99,7 @@ export function useFinanceReconcile() {
             return
         }
         const balance = moneyRound(observeForm.Balance)
-        const isLqt = target.Name.includes('零钱通')
+        const isLqt = isYieldAccountName(target.Name)
         const yieldVal = isLqt && observeForm.LqtYield !== null ? moneyRound(observeForm.LqtYield) : null
         await runObserveSave(() => createObserve({
             accountId: target.ID,

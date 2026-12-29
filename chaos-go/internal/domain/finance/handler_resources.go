@@ -49,6 +49,15 @@ func registerResourceRoutes(rg *web.RouterGroup) {
 			row.LqtYield = 0
 			return nil
 		},
+		// Kind 从 imported 改成 real 时，当前账户不再是「别人的子通道」——同步清空 ParentID。
+		// 走 AfterUpdate（commit 之后）：row 已重读为最新行，Kind=real 且 ParentID 非空即触发；
+		// 幂等，不影响原本 ParentID 就是 NULL 的 real 账户。原本挂在它名下的子账户不动。
+		AfterUpdate: func(row *Account) error {
+			if row.Kind == AccountKindReal && row.ParentID != nil {
+				return resUnbindAccountRepo(context.Background(), row.ID)
+			}
+			return nil
+		},
 		Protected: []string{"Balance", "LqtYield"},
 		AfterDelete: func(row *Account) error {
 			if err := resCascadeDeleteAccountInstallments(context.Background(), row.ID); err != nil {
@@ -63,10 +72,10 @@ func registerResourceRoutes(rg *web.RouterGroup) {
 	// 余额观察点：真实余额快照，create 走自定义校验（日期解析 / 同日去重 / 事后重算缓存），
 	// list / update / delete 走通用 CRUD；update / delete 后同样重算缓存。
 	observesGroup := crud.RegisterActions[BalanceObserve](rg, "finance-observes", crud.Opts[BalanceObserve]{
-		Searchable:   []string{"note"},
-		Sortable:     []string{"id", "observed_at", "balance"},
-		DefaultOrder: "observed_at DESC, id DESC",
-		Filterable:   []string{"account_id", "source"},
+		Searchable:      []string{"note"},
+		Sortable:        []string{"id", "observed_at", "balance"},
+		DefaultOrder:    "observed_at DESC, id DESC",
+		Filterable:      []string{"account_id", "source"},
 		V1CreateHandler: observeCreateAction,
 		// BeforeUpdate 占位：避免 AfterUpdate 走“旧版兼容”路径在事务前当作校验执行
 		BeforeUpdate: func(*BalanceObserve) error { return nil },

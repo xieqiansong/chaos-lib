@@ -8,6 +8,7 @@ import {
     formatYuan,
     importSummary,
     installmentStatusLabel,
+    isYieldAccountName,
     moneyRound,
     moneyTone,
     toDatePickerValue,
@@ -21,6 +22,13 @@ describe('finance 展示格式化', () => {
         expect(amountDisplay({Amount: -8, Direction: ''})).toEqual({text: '-¥8.00', tone: 'expense'})
         expect(amountDisplay({Amount: 8, Direction: ''})).toEqual({text: '+¥8.00', tone: 'income'})
         expect(amountDisplay({Amount: 0, Direction: ''})).toEqual({text: '¥0.00', tone: 'neutral'})
+    })
+
+    it('isYieldAccountName 识别零钱通与朝朝宝等收益型账户', () => {
+        expect(isYieldAccountName('微信零钱通')).toBe(true)
+        expect(isYieldAccountName('朝朝宝')).toBe(true)
+        expect(isYieldAccountName('招商银行储蓄卡')).toBe(false)
+        expect(isYieldAccountName('')).toBe(false)
     })
 
     it('directionLabel 映射英文方向代码，未知值返回破折号', () => {

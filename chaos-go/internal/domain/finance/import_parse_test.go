@@ -162,6 +162,8 @@ func TestImportDetectSource(t *testing.T) {
 		{"支付宝交易记录明细", "bill.csv", "微信", SourceAlipay},
 		{"京东交易记录", "bill.csv", "微信", SourceJD},
 		{"未知内容", "bill.csv", "京东", SourceJD},
+		{"", "招商银行交易流水(申请时间2026年12月25日17时19分59秒).xlsx", "微信", SourceCMB},
+		{"", "成都农村商业银行(20260101-20261224).xlsx", "微信", SourceCDRCB},
 	}
 	for _, c := range cases {
 		if got := detectSource([]byte(c.content), c.filename, c.fallback); got != c.want {
@@ -545,6 +547,151 @@ func TestImportMatchCategory(t *testing.T) {
 	// 只传收入分类时，"美团" 对应的支出分类不存在 → nil
 	incomeOnly := []Category{impCat(5, "退款收入", CategoryKindIncome), impCat(6, "工资薪酬", CategoryKindIncome)}
 	eq2(importMatchByName("美团外卖", incomeOnly), 0, "分类不存在不匹配")
+}
+
+func TestImportParseCMBXLSX(t *testing.T) {
+	shared := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<si><t>记账日期</t></si>
+<si><t>货币</t></si>
+<si><t>交易金额</t></si>
+<si><t>联机余额</t></si>
+<si><t>交易摘要</t></si>
+<si><t>对手信息</t></si>
+<si><t>2026-11-06</t></si>
+<si><t>CNY</t></si>
+<si><t>10,000.00</t></si>
+<si><t>银联代付</t></si>
+<si><t>某科技有限公司 20881223532344700156</t></si>
+<si><t>-0.10</t></si>
+<si><t>快捷支付</t></si>
+<si><t>（特约）美团 817310054118205</t></si>
+<si><t>朝朝宝转入</t></si>
+<si><t>招银理财有限责任公司 755947338410699</t></si>
+<si><t>-3,000.00</t></si>
+</sst>`
+	sheet := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c></row>
+<row r="2"><c r="A2" t="s"><v>6</v></c><c r="B2" t="s"><v>7</v></c><c r="C2" t="s"><v>8</v></c><c r="D2" t="s"><v>8</v></c><c r="E2" t="s"><v>9</v></c><c r="F2" t="s"><v>10</v></c></row>
+<row r="3"><c r="A3" t="s"><v>6</v></c><c r="B3" t="s"><v>7</v></c><c r="C3" t="s"><v>11</v></c><c r="D3" t="s"><v>11</v></c><c r="E3" t="s"><v>12</v></c><c r="F3" t="s"><v>13</v></c></row>
+<row r="4"><c r="A4" t="s"><v>6</v></c><c r="B4" t="s"><v>7</v></c><c r="C4" t="s"><v>16</v></c><c r="D4" t="s"><v>11</v></c><c r="E4" t="s"><v>14</v></c><c r="F4" t="s"><v>15</v></c></row>
+</sheetData>
+</worksheet>`
+	content := impBuildZip(t, map[string]string{
+		"xl/sharedStrings.xml":     shared,
+		"xl/worksheets/sheet1.xml": sheet,
+	})
+	rows, err := parseXLSX(content, SourceCMB)
+	if err != nil {
+		t.Fatalf("parseXLSX cmb error: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("招行行数 = %d, want 3: %+v", len(rows), rows)
+	}
+	r := rows[0]
+	if r.Source != SourceCMB || r.Direction != DirectionIncome || r.Amount != 10000 ||
+		r.RawCategory != "银联代付" || r.Counterpart != "某科技有限公司" ||
+		r.Note != "20881223532344700156" || r.Description != "银联代付" || !r.IsEffective {
+		t.Errorf("招行收入行不符合预期: %+v", r)
+	}
+	if r.TxDatetime == nil || r.TxDatetime.Format("2006-01-02 15:04:05") != "2026-11-06 00:00:00" {
+		t.Errorf("招行收入行时间不正确: %v", r.TxDatetime)
+	}
+	r = rows[1]
+	if r.Direction != DirectionExpense || r.Amount != -0.1 ||
+		r.RawCategory != "快捷支付" || r.Counterpart != "（特约）美团" || r.Note != "817310054118205" {
+		t.Errorf("招行支出行不符合预期: %+v", r)
+	}
+	if rows[0].TradeNo == rows[1].TradeNo || rows[0].TradeNo == "" {
+		t.Errorf("招行去重键不正确: %q / %q", rows[0].TradeNo, rows[1].TradeNo)
+	}
+	// 朝朝宝转入 → 中性（内部划转），金额归一为正
+	r = rows[2]
+	if r.Direction != DirectionNeutral || r.Amount != 3000 || r.RawCategory != "朝朝宝转入" ||
+		r.Counterpart != "招银理财有限责任公司" || r.Note != "755947338410699" {
+		t.Errorf("招行朝朝宝转入行不符合预期: %+v", r)
+	}
+}
+
+func TestImportParseCDRCBXLSX(t *testing.T) {
+	shared := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<si><t>序号</t></si>
+<si><t>子序号</t></si>
+<si><t>交易日期</t></si>
+<si><t>摘要</t></si>
+<si><t>币种</t></si>
+<si><t>借方金额</t></si>
+<si><t>贷方金额</t></si>
+<si><t>余额</t></si>
+<si><t>附言</t></si>
+<si><t>对方账号</t></si>
+<si><t>对方户名</t></si>
+<si><t>1</t></si>
+<si><t>000156</t></si>
+<si><t>2026-12-21</t></si>
+<si><t>入息</t></si>
+<si><t>CNY</t></si>
+<si><t>0.00</t></si>
+<si><t>0.01</t></si>
+<si><t>2</t></si>
+<si><t>2026-10-23</t></si>
+<si><t>跨行转账</t></si>
+<si><t>2,097.00</t></si>
+<si><t>失业保险金</t></si>
+<si><t>22827401012000353</t></si>
+<si><t>中国农业银行代理待发社保款项-成都天府新区</t></si>
+<si><t>3</t></si>
+<si><t>2026-10-26</t></si>
+<si><t>支付宝</t></si>
+<si><t>基金申购</t></si>
+<si><t>蚂蚁（杭州）基金销售有限公司</t></si>
+</sst>`
+	sheet := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>4</v></c><c r="F1" t="s"><v>5</v></c><c r="G1" t="s"><v>6</v></c><c r="H1" t="s"><v>7</v></c><c r="I1" t="s"><v>8</v></c><c r="J1" t="s"><v>9</v></c><c r="K1" t="s"><v>10</v></c></row>
+<row r="2"><c r="A2" t="s"><v>11</v></c><c r="B2" t="s"><v>12</v></c><c r="C2" t="s"><v>13</v></c><c r="D2" t="s"><v>14</v></c><c r="E2" t="s"><v>15</v></c><c r="F2" t="s"><v>16</v></c><c r="G2" t="s"><v>17</v></c><c r="H2" t="s"><v>17</v></c></row>
+<row r="3"><c r="A3" t="s"><v>18</v></c><c r="B3" t="s"><v>12</v></c><c r="C3" t="s"><v>19</v></c><c r="D3" t="s"><v>20</v></c><c r="E3" t="s"><v>15</v></c><c r="F3" t="s"><v>16</v></c><c r="G3" t="s"><v>21</v></c><c r="H3" t="s"><v>21</v></c><c r="I3" t="s"><v>22</v></c><c r="J3" t="s"><v>23</v></c><c r="K3" t="s"><v>24</v></c></row>
+<row r="4"><c r="A4" t="s"><v>25</v></c><c r="B4" t="s"><v>12</v></c><c r="C4" t="s"><v>26</v></c><c r="D4" t="s"><v>27</v></c><c r="E4" t="s"><v>15</v></c><c r="F4" t="s"><v>21</v></c><c r="G4" t="s"><v>16</v></c><c r="H4" t="s"><v>16</v></c><c r="I4" t="s"><v>28</v></c><c r="J4" t="s"><v>23</v></c><c r="K4" t="s"><v>29</v></c></row>
+</sheetData>
+</worksheet>`
+	content := impBuildZip(t, map[string]string{
+		"xl/sharedStrings.xml":     shared,
+		"xl/worksheets/sheet1.xml": sheet,
+	})
+	rows, err := parseXLSX(content, SourceCDRCB)
+	if err != nil {
+		t.Fatalf("parseXLSX cdrcb error: %v", err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("成都农商行数 = %d, want 3: %+v", len(rows), rows)
+	}
+	r := rows[0]
+	if r.Source != SourceCDRCB || r.Direction != DirectionIncome || r.Amount != 0.01 ||
+		r.RawCategory != "入息" || r.Counterpart != "" || r.Note != "" || !r.IsEffective {
+		t.Errorf("成都农商收入行不符合预期: %+v", r)
+	}
+	r = rows[1]
+	if r.Direction != DirectionIncome || r.Amount != 2097 ||
+		r.RawCategory != "跨行转账" || r.Description != "跨行转账(失业保险金)" ||
+		r.Counterpart != "中国农业银行代理待发社保款项-成都天府新区" || r.Note != "22827401012000353" {
+		t.Errorf("成都农商收入行不符合预期: %+v", r)
+	}
+	if r.TxDatetime == nil || r.TxDatetime.Format("2006-01-02 15:04:05") != "2026-10-23 00:00:00" {
+		t.Errorf("成都农商时间不正确: %v", r.TxDatetime)
+	}
+	r = rows[2]
+	if r.Direction != DirectionExpense || r.Amount != -2097 ||
+		r.RawCategory != "支付宝" || r.Description != "支付宝(基金申购)" ||
+		r.Counterpart != "蚂蚁（杭州）基金销售有限公司" || r.Note != "22827401012000353" {
+		t.Errorf("成都农商支出行不符合预期: %+v", r)
+	}
+	if rows[0].TradeNo == rows[1].TradeNo || rows[0].TradeNo == "" {
+		t.Errorf("成都农商去重键不正确: %q / %q", rows[0].TradeNo, rows[1].TradeNo)
+	}
 }
 
 func TestImportExcelSerialRoundTrip(t *testing.T) {

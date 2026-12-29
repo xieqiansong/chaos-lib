@@ -687,3 +687,69 @@ func TestImportWalletAccountsFromBills(t *testing.T) {
 		t.Errorf("WALLET102 收益发放应转入余额宝, got %v", tx102.TransferToAccountID)
 	}
 }
+
+// TestImportCMBChaobaoTransfer 招行朝朝宝（类似余额宝）与储蓄卡互转记为内部划转，
+// 自动创建「朝朝宝」账户，不污染收支分类。
+func TestImportCMBChaobaoTransfer(t *testing.T) {
+	d := impTestDB(t)
+	ctx := context.Background()
+
+	card := Account{Name: "招商银行储蓄卡", Bank: "招商银行", Kind: AccountKindReal, Type: AccountTypeDebit, Last4: "1359"}
+	if err := d.Create(&card).Error; err != nil {
+		t.Fatalf("创建招行真实账户失败: %v", err)
+	}
+	prev := importBankAccountID
+	importBankAccountID = &card.ID
+	defer func() { importBankAccountID = prev }()
+
+	rows := []ParsedRow{
+		{
+			TxDate: impDay(2026, 11, 6), Source: SourceCMB, RawCategory: "朝朝宝转入",
+			Counterpart: "招银理财有限责任公司", Description: "朝朝宝转入",
+			Amount: 3000, Direction: DirectionNeutral, TradeNo: "CMB_CB_IN", IsEffective: true,
+		},
+		{
+			TxDate: impDay(2026, 11, 6), Source: SourceCMB, RawCategory: "朝朝宝转出",
+			Counterpart: "待清算电子汇差-代销理财快赎投资", Description: "朝朝宝转出",
+			Amount: 5, Direction: DirectionNeutral, TradeNo: "CMB_CB_OUT", IsEffective: true,
+		},
+	}
+	res, err := importParsedRows(ctx, rows)
+	if err != nil {
+		t.Fatalf("importParsedRows: %v", err)
+	}
+	if res.Imported != 2 {
+		t.Fatalf("导入统计不正确: %+v", res)
+	}
+
+	cb := impAccountByName(t, d, "朝朝宝")
+	if cb.Kind != AccountKindImported || cb.Bank != "招商银行" || cb.Type != AccountTypeDebit || cb.Source != SourceCMB {
+		t.Errorf("朝朝宝账户字段不正确: %+v", cb)
+	}
+
+	inTx := impTxByTradeNo(t, d, "CMB_CB_IN")
+	if inTx.Direction != DirectionNeutral || inTx.CategoryID != nil ||
+		inTx.AccountID == nil || *inTx.AccountID != card.ID ||
+		inTx.TransferToAccountID == nil || *inTx.TransferToAccountID != cb.ID {
+		t.Errorf("朝朝宝转入应记为 储蓄卡 → 朝朝宝 中性划转: %+v", inTx)
+	}
+	outTx := impTxByTradeNo(t, d, "CMB_CB_OUT")
+	if outTx.Direction != DirectionNeutral || outTx.CategoryID != nil ||
+		outTx.AccountID == nil || *outTx.AccountID != cb.ID ||
+		outTx.TransferToAccountID == nil || *outTx.TransferToAccountID != card.ID {
+		t.Errorf("朝朝宝转出应记为 朝朝宝 → 储蓄卡 中性划转: %+v", outTx)
+	}
+
+	var txs []*Transaction
+	if err := d.Find(&txs).Error; err != nil {
+		t.Fatalf("查询交易失败: %v", err)
+	}
+	cardStats := resFlowStatsForAccount(card.ID, txs, nil, nil)
+	if cardStats.TransferOut != 3000 || cardStats.TransferIn != 5 || cardStats.Net() != -2995 || cardStats.Expense != 0 || cardStats.Income != 0 {
+		t.Errorf("储蓄卡净流不正确: %+v", cardStats)
+	}
+	cbStats := resFlowStatsForAccount(cb.ID, txs, nil, nil)
+	if cbStats.TransferIn != 3000 || cbStats.TransferOut != 5 || cbStats.Net() != 2995 {
+		t.Errorf("朝朝宝净流不正确: %+v", cbStats)
+	}
+}

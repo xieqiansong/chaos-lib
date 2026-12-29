@@ -7,7 +7,7 @@ import {onMounted} from 'vue'
 import ErrorState from '@/components/ErrorState.vue'
 import CompactEmpty from '@/components/CompactEmpty.vue'
 import {useFinanceReconcile} from './useFinanceReconcile'
-import {accountTypeLabel, formatYuan, moneyTone} from './format'
+import {accountTypeLabel, formatYuan, isYieldAccountName, moneyTone} from './format'
 import type {ObservePoint, ReconcileRow} from './api'
 
 const {
@@ -36,7 +36,7 @@ onMounted(() => {
 })
 
 function isLqt(row: ReconcileRow): boolean {
-    return row.Name.includes('零钱通')
+    return isYieldAccountName(row.Name)
 }
 
 function accountSub(row: ReconcileRow): string {

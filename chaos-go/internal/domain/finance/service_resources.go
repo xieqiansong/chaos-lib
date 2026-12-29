@@ -9,7 +9,7 @@ import (
 )
 
 // resPrimaryAccounts 常用钱包账户置顶顺序（名称完全匹配）。
-var resPrimaryAccounts = []string{"微信零钱", "微信零钱通", "支付宝余额", "余额宝", "QQ钱包余额"}
+var resPrimaryAccounts = []string{"微信零钱", "微信零钱通", "支付宝余额", "余额宝", "朝朝宝", "QQ钱包余额"}
 
 var errResCategoryDuplicate = errors.New("同类型下分类名称已存在")
 
@@ -265,7 +265,7 @@ func resReconcileAccounts(ctx context.Context) ([]*ReconcileRow, error) {
 }
 
 // resYieldOf 观察点累计收益快照（未填为 0）。
-// 备注：未填收益的点按 0 参与区间计算，其收益增量会被计入对账差异——零钱通账户建议每次都照 App 填写。
+// 备注：未填收益的点按 0 参与区间计算，其收益增量会被计入对账差异——零钱通 / 朝朝宝等收益型账户建议每次都照 App 填写。
 func resYieldOf(o *BalanceObserve) float64 {
 	if o != nil && o.LqtYield != nil {
 		return *o.LqtYield
@@ -292,21 +292,21 @@ func resReconcileOne(acc *Account, all []*Transaction, observes []*BalanceObserv
 	since := resFlowStatsForAccount(acc.ID, all, afterDay, nil)
 
 	row := &ReconcileRow{
-		ID:              acc.ID,
-		Name:            acc.Name,
-		Bank:            acc.Bank,
-		Type:            acc.Type,
-		Last4:           acc.Last4,
-		ObserveCount:    len(observes),
-		HasObserve:      latest != nil,
-		SinceTxCount:    since.Count,
+		ID:               acc.ID,
+		Name:             acc.Name,
+		Bank:             acc.Bank,
+		Type:             acc.Type,
+		Last4:            acc.Last4,
+		ObserveCount:     len(observes),
+		HasObserve:       latest != nil,
+		SinceTxCount:     since.Count,
 		SinceIneffective: resCountRelatedIneffective(acc.ID, all, afterDay, nil),
-		SinceExpense:    round2(since.Expense),
-		SinceIncome:     round2(since.Income),
-		SinceTransferIn: round2(since.TransferIn),
+		SinceExpense:     round2(since.Expense),
+		SinceIncome:      round2(since.Income),
+		SinceTransferIn:  round2(since.TransferIn),
 		SinceTransferOut: round2(since.TransferOut),
-		SinceNetChange:  round2(since.Net()),
-		ComputedBalance: round2(base + since.Net()),
+		SinceNetChange:   round2(since.Net()),
+		ComputedBalance:  round2(base + since.Net()),
 	}
 	if latest != nil {
 		row.LatestObserveDate = latestDay.Format("2006-01-02")
@@ -319,7 +319,7 @@ func resReconcileOne(acc *Account, all []*Transaction, observes []*BalanceObserv
 	}
 
 	// 最近区间差异：最新观察点 vs 前一真实点；只有一个点时 vs 隐式零基线（全部历史净流）。
-	// 零钱通收益不入账单，其余额含收益：期望值需加回区间收益增量（后点收益快照 − 前点），
+	// 零钱通 / 朝朝宝收益不入账单，其余额含收益：期望值需加回区间收益增量（后点收益快照 − 前点），
 	// 否则收益会被当成正差异，掩盖真正漏账。
 	if latest != nil {
 		var prevDay *time.Time
@@ -428,7 +428,7 @@ func resObserveAnalysis(ctx context.Context, accountID int) (*ObserveAnalysis, e
 			prev := anchors[i-1]
 			stats := resFlowStatsForAccount(acc.ID, txs, &prev.day, &a.day)
 			net := round2(stats.Net())
-			// 零钱通收益不入账单：期望值加回区间收益增量，差异才只剩真正漏账
+			// 零钱通 / 朝朝宝收益不入账单：期望值加回区间收益增量，差异才只剩真正漏账
 			yieldDelta := round2(a.yield - prev.yield)
 			expected := round2(prev.balance + net + yieldDelta)
 			diff := round2(a.balance - expected)
