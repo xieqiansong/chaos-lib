@@ -28,7 +28,7 @@ const quickLinks = [
   {label: '新建任务', path: '/taskflow/tasks'},
   {label: '新建项目', path: '/projectManage'},
   {label: '新建定时任务', path: '/cronJob'},
-  {label: '新建个人物品', path: '/items'},
+  {label: '物品资产', path: '/finance/assets'},
 ]
 
 function onQuick(item: {path?: string; label: string}) {

@@ -41,15 +41,15 @@ describe('插件注册表 registry', () => {
 
     it('依赖优先于菜单顺序，同层按 MENU_PLUGIN_ORDER 排列', async () => {
         const {registerPlugin, buildPlugins} = await loadRegistry()
-        // items 在菜单序中靠后，但依赖 taskflow（菜单序最前）时仍排在 taskflow 之后
-        registerPlugin(makePlugin('items', ['taskflow']))
+        // finance 在菜单序中靠后，但依赖 taskflow（菜单序最前）时仍排在 taskflow 之后
+        registerPlugin(makePlugin('finance', ['taskflow']))
         registerPlugin(makePlugin('project'))
         registerPlugin(makePlugin('taskflow'))
         registerPlugin(makePlugin('not-in-menu'))
         expect(buildPlugins().map((p) => p.meta.id)).toEqual([
             'taskflow',
             'project',
-            'items',
+            'finance',
             'not-in-menu',
         ])
     })

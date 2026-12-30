@@ -648,6 +648,17 @@ func resDebtOuts(rows []*Debt) []*DebtOut {
 	return out
 }
 
+// resAssetQuery 物品资产列表查询条件（关键词 / 类目 / 状况 / 账户 / 是否含归档 / 排序）。
+type resAssetQuery struct {
+	Keyword         string
+	Condition       string
+	Category        string
+	AccountID       *int
+	IncludeArchived bool
+	SortBy          string // 已由 handler 校验为白名单列名
+	Desc            bool
+}
+
 func resAssetOut(a *Asset, now time.Time) *AssetOut {
 	dep := round2(a.PurchasePrice - a.CurrentValue)
 	pct := 0.0

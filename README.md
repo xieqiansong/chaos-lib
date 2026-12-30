@@ -19,6 +19,7 @@
 - **🌐 服务注册中心**：登记「统一端口 → 服务节点（跳板机视角地址）→ 内部端口」、暴露方式（本地 `-L` / SSH 服务器侧 `-R`）与暴露节点（remote 专用 `node_id`），变更经数据共享通道广播；客户端自动拉取并建立对应 SSH 转发（`-L` 由各节点建、用 `localhost:<统一端口>` 访问；`-R` 仅暴露节点在 SSH 服务器侧监听统一端口）（`svcregistry` + `svcpush` / `svcpull`）
 - **🗄️ 数据监控**：只读自省当前库内表名、行数、表/索引/合计大小、索引数，以及 PostgreSQL 下的扫描与维护统计（兼容 SQLite / PostgreSQL 双后端）
 - **🗂️ 数据字典**：企业级枚举中心，统一管理「存放位置 / 物品分类 / 购入来源」等字典类型与数据项（支持父子级），其他模块按「类型编码 + 值」引用，便于把零散字典收敛到一处
+- **💰 家庭财务**：财务看板（月度收支、下月账单、家底）、余额观察点核对、多平台账单导入与内部划转配对、账户管理（含分期）、物品资产台账（类目 / 位置字典下拉、状况、折旧与汇总）
 - **🔖 书签与历史**：浏览器扩展上报书签树与历史，首页展示书签栏、常用书签与最近历史，支持按标题 / URL 即时筛选（服务端只读，不提供增删改）
 - **🔄 格式转换**：JSON / YAML / CSV / XML / INI / CBOR（HEX）/ Java Class / Go Struct 等格式互转，支持自动转换、格式化、格式交换、文件上传与结果复制 / 下载
 - **📡 数据共享中心**：多 Provider 统一消息通道（MQTT 即时 + Supabase 持久化），支持 AES-256-GCM 加密、Per-Provider 发送节流、webhook 入站、按 topic 软删除与连接状态监控
@@ -29,7 +30,7 @@
 - **☁️ Supabase 数据通道**：基于 PostgREST 的云端读写客户端（表名白名单、凭据仅走 `apikey` 头、更新删除强制带过滤），不对外暴露 HTTP 路由，同时作为数据共享的一个 Provider
 - **🧾 运行日志**：运行日志按天轮转（`log.file_path` + `log.retention_days`）；接口访问日志落库（`api_logs`），由内置任务定期清理过期记录
 
-> 完整功能清单与模块落点（含个人物品、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1（已按代码核对）。
+> 完整功能清单与模块落点（含家庭财务、标准数据、数据缓存等）见 [`docs/MODULE_INDEX.md`](docs/MODULE_INDEX.md) §1（已按代码核对）。
 
 ## 截图展示
 
@@ -205,7 +206,7 @@ chaos-lib/
 | `/dataDict` | 数据字典 | 字典类型与数据项管理（枚举中心，支持父子级） |
 | `/polyform` | 格式转换 | JSON / YAML / CSV / XML / INI / CBOR / Java / Go 互转（polyform-tools） |
 | `/shareddata` | 数据共享 | 多 Provider 消息通道：状态 / 广播 / 接收 / 按 topic 删除 |
-| `/items` | 个人物品 | 购入 / 补货 / 消耗 / 装配 / 借还 / 维修 / 盘点 |
+| `/finance/dashboard` | 家庭财务 | 看板（月度收支、下月账单、家底）；其余视图：`/finance/transactions` 明细与导入、`/finance/reconcile` 余额核对、`/finance/accounts` 账户管理、`/finance/assets` 物品资产 |
 | `/standardData` | 标准数据 | 标准数据维护 |
 | `/dataCache` | 数据缓存 | 缓存条目（Category / Key / Value）管理与统计 |
 | `/sshConn` | SSH连接 | SSH 连接凭据管理（响应脱敏），转发规则见 `/portForward` |

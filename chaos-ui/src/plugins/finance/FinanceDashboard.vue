@@ -534,6 +534,7 @@ watch([data, theme], buildCharts, {immediate: true, deep: true})
                     <div class="block-head">
                         <span class="block-title">物品资产</span>
                         <span class="block-sub">共 {{ data?.AssetsSummary.TotalCount ?? 0 }} 件</span>
+                        <router-link to="/finance/assets" class="block-link">管理物品 →</router-link>
                     </div>
                     <div class="asset-stats" v-if="(data?.AssetsSummary.TotalCount ?? 0) > 0">
                         <div class="asset-stat">
@@ -678,6 +679,18 @@ watch([data, theme], buildCharts, {immediate: true, deep: true})
 .block-sub {
     color: var(--el-text-color-secondary);
     font-size: var(--font-sm);
+}
+
+.block-link {
+    margin-left: auto;
+    font-size: var(--font-sm);
+    color: var(--el-color-primary);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.block-link:hover {
+    text-decoration: underline;
 }
 
 .bills-card {

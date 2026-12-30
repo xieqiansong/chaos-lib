@@ -2,7 +2,9 @@ package finance
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -136,6 +138,16 @@ func registerResourceRoutes(rg *web.RouterGroup) {
 		Filterable:    []string{"archived", "condition", "category", "account_id"},
 		DefaultOrder:  "purchase_price DESC, id DESC",
 		V1ListHandler: assetListAction,
+		// 新建时补齐默认值：状况默认使用中，购入日期留空取今天，避免空时间影响持有天数计算。
+		BeforeCreate: func(row *Asset) error {
+			if strings.TrimSpace(row.Condition) == "" {
+				row.Condition = AssetConditionInUse
+			}
+			if row.PurchaseDate.IsZero() {
+				row.PurchaseDate = resDateUTC(time.Now())
+			}
+			return nil
+		},
 		ToResponse: func(rows []*Asset) any {
 			return resAssetOuts(rows, time.Now())
 		},
@@ -300,10 +312,91 @@ func resMetaArchived(meta map[string]any) bool {
 	return false
 }
 
+// resMetaAnyText 把 meta / filter 中的任意标量值转为去空白字符串。
+func resMetaAnyText(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return strings.TrimSpace(x)
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(x)
+	case bool:
+		return strconv.FormatBool(x)
+	default:
+		return strings.TrimSpace(fmt.Sprintf("%v", x))
+	}
+}
+
+// resMetaAnyIntPtr 解析正整数过滤值（数字 / 字符串均可）；非法或 <=0 返回 nil。
+func resMetaAnyIntPtr(v any) *int {
+	var n int
+	switch x := v.(type) {
+	case float64:
+		n = int(x)
+	case int:
+		n = x
+	case string:
+		parsed, err := strconv.Atoi(strings.TrimSpace(x))
+		if err != nil {
+			return nil
+		}
+		n = parsed
+	default:
+		return nil
+	}
+	if n <= 0 {
+		return nil
+	}
+	return &n
+}
+
+// resAssetSortColumn 把 DataTable 传来的排序字段（camelCase / snake_case）映射为白名单列名。
+func resAssetSortColumn(field string) string {
+	key := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(field), "_", ""))
+	switch key {
+	case "id":
+		return "id"
+	case "name":
+		return "name"
+	case "purchasedate":
+		return "purchase_date"
+	case "purchaseprice":
+		return "purchase_price"
+	case "currentvalue":
+		return "current_value"
+	case "createdat":
+		return "created_at"
+	}
+	return ""
+}
+
+// resAssetQueryFromMeta 解析物品资产列表的自定义 meta（关键词 / filter / sort）。
+// filter 走嵌套 map（MetaToQuery 会把嵌套 map 压扁成字符串，不能读 query）。
+func resAssetQueryFromMeta(meta map[string]any) resAssetQuery {
+	q := resAssetQuery{
+		Keyword:         resMetaAnyText(meta["keyword"]),
+		IncludeArchived: resMetaArchived(meta),
+	}
+	if f, ok := meta["filter"].(map[string]any); ok {
+		q.Condition = resMetaAnyText(f["condition"])
+		q.Category = resMetaAnyText(f["category"])
+		q.AccountID = resMetaAnyIntPtr(f["account_id"])
+	}
+	if col := resAssetSortColumn(resMetaAnyText(meta["sort"])); col != "" {
+		q.SortBy = col
+		order := strings.ToLower(resMetaAnyText(meta["order"]))
+		q.Desc = order == "desc" || order == "descending"
+	}
+	return q
+}
+
 func assetListAction(c *web.Context) {
 	q := pagination.Parse(c)
-	includeArchived := resMetaArchived(envelope.GetMetaMap(c))
-	rows, err := resQueryAssets(c.Request.Context(), includeArchived)
+	query := resAssetQueryFromMeta(envelope.GetMetaMap(c))
+	rows, err := resQueryAssets(c.Request.Context(), query)
 	if err != nil {
 		httpx.MapError(c, err, resErrRules)
 		return
@@ -314,7 +407,7 @@ func assetListAction(c *web.Context) {
 }
 
 func assetSummaryAction(c *web.Context) {
-	rows, err := resQueryAssets(c.Request.Context(), false)
+	rows, err := resQueryAssets(c.Request.Context(), resAssetQuery{})
 	if err != nil {
 		httpx.MapError(c, err, resErrRules)
 		return

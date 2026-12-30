@@ -1,8 +1,8 @@
 -- chaos_postgres_seed.sql
--- 由 internal/domain/items/seed.go 的 Seed() 转换而来的幂等数据播种 SQL（PostgreSQL）。
+-- 物品分类 / 存放位置 / 购入来源 三类数据字典种子（原 items 模块下线后，现由家庭财务「物品资产」页下拉复用）。
 --
 -- 对应关系：
---   seed.go 的 Seed() 在自动迁移后调用，负责把「物品分类 / 存放位置 / 购入来源」
+--   原 items 模块 Seed() 负责把「物品分类 / 存放位置 / 购入来源」
 --   三类枚举收敛进数据字典（dict_type + dict_data）。本文件复刻其「全新库播种」分支：
 --     1) 幂等确保 dict_type 存在（item_category / item_location / purchase_source）；
 --     2) 仅当某类型在 dict_data 中尚无数据时才播种默认项（对齐 Go 的 dictDataCount 判空）；
@@ -10,9 +10,7 @@
 --
 -- ⚠️ 执行顺序：必须在 chaos_postgres_update.sql 之后运行
 --    （该文件已创建 dict_type / dict_data，并已 DROP 遗留表 item_category / item_location）。
---    因此 seed.go 中「从遗留表迁移」的分支在此不再适用，仅保留「默认播种」分支。
--- ⚠️ 物品 Item 对 category_id / location_id 的旧 ID 重映射（seed.go 的 remapItemRef）
---    仅在从遗留表迁移时才有意义；遗留表已删除，全新库无旧引用，故此处省略。
+--    全新库无旧引用，旧 ID 重映射分支已不再需要，故此处省略。
 -- 全程幂等，可重复执行。
 
 -- ── 1. 确保 dict_type 存在（幂等）──────────────────────────

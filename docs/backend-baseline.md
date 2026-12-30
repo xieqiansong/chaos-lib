@@ -93,48 +93,6 @@
 | POST | `/api/v1/file-links/batchDelete` | (crud 通用) |
 | POST | `/api/v1/file-links/statusOf` | statusOfV1 |
 
-### domain/items（37）
-
-| 方法 | 路径 | Handler |
-|---|---|---|
-| POST | `/api/v1/item-records/list` | (crud 通用) |
-| POST | `/api/v1/item-records/get` | (crud 通用) |
-| POST | `/api/v1/item-records/create` | (crud 通用) |
-| POST | `/api/v1/item-records/update` | (crud 通用) |
-| POST | `/api/v1/item-records/delete` | (crud 通用) |
-| POST | `/api/v1/item-records/batchCreate` | (crud 通用) |
-| POST | `/api/v1/item-records/batchDelete` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/list` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/get` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/create` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/update` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/delete` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/batchCreate` | (crud 通用) |
-| POST | `/api/v1/item-assemblies/batchDelete` | (crud 通用) |
-| POST | `/api/v1/items/list` | (crud 通用) |
-| POST | `/api/v1/items/get` | (crud 通用) |
-| POST | `/api/v1/items/create` | (crud 通用) |
-| POST | `/api/v1/items/update` | (crud 通用) |
-| POST | `/api/v1/items/delete` | (crud 通用) |
-| POST | `/api/v1/items/batchCreate` | (crud 通用) |
-| POST | `/api/v1/items/batchDelete` | (crud 通用) |
-| POST | `/api/v1/items/purchase` | purchaseAction |
-| POST | `/api/v1/items/replenish` | replenishAction |
-| POST | `/api/v1/items/consume` | consumeAction |
-| POST | `/api/v1/items/install` | installAction |
-| POST | `/api/v1/items/remove` | removeAction |
-| POST | `/api/v1/items/lend` | lendAction |
-| POST | `/api/v1/items/return` | returnAction |
-| POST | `/api/v1/items/repair` | repairAction |
-| POST | `/api/v1/items/dispose` | disposeAction |
-| POST | `/api/v1/items/inventory` | inventoryAction |
-| POST | `/api/v1/items/lowStock` | lowStockAction |
-| POST | `/api/v1/items/warrantySoon` | warrantySoonAction |
-| POST | `/api/v1/items/categoryStats` | categoryStatsAction |
-| POST | `/api/v1/items/hostConfig` | hostConfigAction |
-| POST | `/api/v1/items/componentHistory` | componentHistoryAction |
-| POST | `/api/v1/items/replenishForecast` | replenishForecastAction |
-
 ### domain/portfwd（15）
 
 | 方法 | 路径 | Handler |
@@ -344,7 +302,6 @@
 | `internal/domain/cronjob/repository.go` | 1 |
 | `internal/domain/dict/repository.go` | 1 |
 | `internal/domain/filelink/repository.go` | 1 |
-| `internal/domain/items/repository.go` | 1 |
 | `internal/domain/project/repository.go` | 1 |
 | `internal/domain/quickedit/repository.go` | 1 |
 | `internal/domain/sdk/repository.go` | 1 |
@@ -392,7 +349,6 @@
 | `internal/domain/proxy/weather.go` | 2 |
 | `internal/domain/taskplan/handler_review.go` | 2 |
 | `internal/domain/filelink/handler.go` | 1 |
-| `internal/domain/items/handler.go` | 1 |
 | `internal/domain/portfwd/handler.go` | 1 |
 | `internal/domain/proxy/hostname.go` | 1 |
 | `internal/framework/httpx/httpx.go` | 1 |

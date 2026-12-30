@@ -657,6 +657,89 @@ func TestResAssetDerivedAndSummary(t *testing.T) {
 	}
 }
 
+func TestResAssetListFiltersAndSort(t *testing.T) {
+	_, h := resSetup(t)
+	createPath := "/api/v1/finance-assets/create"
+
+	makeAsset := func(fields map[string]any) AssetOut {
+		t.Helper()
+		resp := resCall(t, h, createPath, fields, nil)
+		resOK(t, createPath, resp)
+		return resDecode[AssetOut](t, createPath, resp)
+	}
+
+	makeAsset(map[string]any{
+		"Name": "iPhone", "Category": "电子产品", "Location": "书房", "SerialNo": "SN-IPHONE-001",
+		"PurchasePrice": 8000, "CurrentValue": 5000, "Condition": AssetConditionInUse,
+	})
+	makeAsset(map[string]any{
+		"Name": "相机", "Category": "电子产品", "Location": "客厅", "PurchasePrice": 3000,
+		"CurrentValue": 4000, "Condition": AssetConditionIdle, "AccountID": 9,
+	})
+	makeAsset(map[string]any{
+		"Name": "旧手机", "Category": "", "Location": "储物间", "Note": "备用机",
+		"PurchaseDate": "2024-06-01T00:00:00Z", "PurchasePrice": 1000, "CurrentValue": 100,
+		"Condition": AssetConditionStored,
+	})
+
+	listPath := "/api/v1/finance-assets/list"
+	listNames := func(meta map[string]any) []string {
+		t.Helper()
+		resp := resCall(t, h, listPath, map[string]any{}, meta)
+		resOK(t, listPath, resp)
+		page := resDecode[resPage[AssetOut]](t, listPath, resp)
+		names := make([]string, 0, len(page.List))
+		for _, a := range page.List {
+			names = append(names, a.Name)
+		}
+		return names
+	}
+	assertNames := func(label string, got, want []string) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s: got %v want %v", label, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s: got %v want %v", label, got, want)
+			}
+		}
+	}
+
+	// 默认：未归档 + purchase_price DESC
+	assertNames("默认排序", listNames(map[string]any{"page": 1, "pageSize": 20}),
+		[]string{"iPhone", "相机", "旧手机"})
+
+	// keyword：名称 / 序列号 / 备注均可命中
+	assertNames("keyword 序列号", listNames(map[string]any{"page": 1, "pageSize": 20, "keyword": "IPHONE-001"}),
+		[]string{"iPhone"})
+	assertNames("keyword 备注", listNames(map[string]any{"page": 1, "pageSize": 20, "keyword": "备用"}),
+		[]string{"旧手机"})
+
+	// filter：condition / category / account_id
+	assertNames("condition", listNames(map[string]any{
+		"page": 1, "pageSize": 20, "filter": map[string]any{"condition": AssetConditionIdle},
+	}), []string{"相机"})
+	assertNames("category", listNames(map[string]any{
+		"page": 1, "pageSize": 20, "filter": map[string]any{"category": "电子产品"},
+	}), []string{"iPhone", "相机"})
+	assertNames("account_id", listNames(map[string]any{
+		"page": 1, "pageSize": 20, "filter": map[string]any{"account_id": 9},
+	}), []string{"相机"})
+	// 字符串数字 also accepted
+	assertNames("account_id 字符串", listNames(map[string]any{
+		"page": 1, "pageSize": 20, "filter": map[string]any{"account_id": "9"},
+	}), []string{"相机"})
+
+	// sort：camelCase 字段 + ascending / descending
+	assertNames("按购入价升序", listNames(map[string]any{
+		"page": 1, "pageSize": 20, "sort": "PurchasePrice", "order": "ascending",
+	}), []string{"旧手机", "相机", "iPhone"})
+	assertNames("按购入价降序", listNames(map[string]any{
+		"page": 1, "pageSize": 20, "sort": "purchase_price", "order": "descending",
+	}), []string{"iPhone", "相机", "旧手机"})
+}
+
 func TestResDebtRemainingAndIncome(t *testing.T) {
 	_, h := resSetup(t)
 

@@ -204,18 +204,41 @@ func resSaveInstallmentProgress(ctx context.Context, id, paidPeriods int, status
 	}).Error
 }
 
-// resQueryAssets 查询物品资产；includeArchived=false 时仅返回未归档，按 purchase_price DESC, id DESC。
-func resQueryAssets(ctx context.Context, includeArchived bool) ([]*Asset, error) {
+// resQueryAssets 查询物品资产：按关键词 / 类目 / 状况 / 账户过滤；默认仅未归档，
+// 排序默认 purchase_price DESC, id DESC，支持白名单列排序。
+func resQueryAssets(ctx context.Context, opts resAssetQuery) ([]*Asset, error) {
 	g, err := db(ctx)
 	if err != nil {
 		return nil, err
 	}
 	q := g.Model(&Asset{})
-	if !includeArchived {
+	if !opts.IncludeArchived {
 		q = q.Where("archived = ?", false)
 	}
+	if kw := strings.TrimSpace(opts.Keyword); kw != "" {
+		like := "%" + kw + "%"
+		q = q.Where("(name LIKE ? OR category LIKE ? OR location LIKE ? OR serial_no LIKE ? OR note LIKE ?)",
+			like, like, like, like, like)
+	}
+	if opts.Condition != "" {
+		q = q.Where("condition = ?", opts.Condition)
+	}
+	if opts.Category != "" {
+		q = q.Where("category = ?", opts.Category)
+	}
+	if opts.AccountID != nil {
+		q = q.Where("account_id = ?", *opts.AccountID)
+	}
+	order := "purchase_price DESC, id DESC"
+	if opts.SortBy != "" {
+		dir := "ASC"
+		if opts.Desc {
+			dir = "DESC"
+		}
+		order = opts.SortBy + " " + dir + ", id DESC"
+	}
 	var rows []*Asset
-	if err := q.Order("purchase_price DESC, id DESC").Find(&rows).Error; err != nil {
+	if err := q.Order(order).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil

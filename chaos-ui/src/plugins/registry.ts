@@ -29,7 +29,6 @@ const MENU_PLUGIN_ORDER: string[] = [
   'standarddata',
   'dbmonitor',
   'datacache',
-  'items',
   'finance',
 ]
 // =========================================================

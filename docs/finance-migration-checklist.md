@@ -7,7 +7,8 @@
 > 后端同日重构余额核对为观察点模型（`finance_balance_observes`，废弃单值 `balance` action；推算余额随导入 / 交易变动自动重算）。
 > **看板视图已完成（2026-12-29）**——`/finance/dashboard`：月度汇总主卡（净资产 / 总资产 / 总负债 / 上月结余 / 储蓄率）+ 三图（支出分类环形饼 / 每日支出面积线 / 收入来源饼，明暗主题适配）+ 下月到期账单表（合并信用卡还款与分期）+ 家底明细（账户卡片栅格 / 分期含还一期 / 存款 / 债务 / 物品汇总与折叠明细）；后端同步定两条口径：**看板账户侧仅统计 real 真实账户**（imported 通道不进 Cards 与资产/负债合计，避免零基线小计污染），**总资产 = 借记 + 储蓄(savings) + 理财(investment) 账户余额 + 存款本金 + 预计收益**。
 > **内部划转配对 + 毛支出口径已完成（2026-12-29）**——新增 `finance_transaction_links` 表（finance_transactions 自关联）：银行流水腿 × 钱包到账腿一一配对（`finance-links`：pair / unpair / autoPair / detail / candidates），自动识别（同额 + 日期差 ≤3 天 + 摘要关键词，钱包内部互转与已拆双腿行不参与，信用卡还款不自动处理）+ 明细页详情抽屉手动标记 / 解除 / 候选选择；看板月支出改为**毛支出口径**（`SUM(-amount) WHERE direction=expense` 且排除已关联行，中性 / 收入行不再冲减），对账 / 导入去重 / 明细语义零改动；导入完成后自动跑一次全量配对（幂等，失败仅告警）。
-> 待办：其余前端视图（收入/存款/债务/物品）、§1 个人物品（items）清理、§6 历史数据迁移（线上重导，不迁移旧库）。
+> **物品资产前端 + 个人物品清理 + 数据迁移已完成（2026-12-29）**——`/finance/assets` 物品资产页（汇总卡 / 类目与状况筛选 / 归档开关 / 字典下拉增删改）；`finance-assets/list` 补齐关键词 / 类目 / 状况 / 账户过滤与白名单排序；旧 `items` 前后端已删除，`chaos-go/cmd/migrate-items` 将存量物品幂等迁入 `finance_assets`（已执行）。
+> 待办：其余前端视图（收入 / 存款 / 债务）；§6 历史数据迁移按需执行（新库无需）。
 > 待确认项见 §9，其余按 §8 顺序执行。
 
 ## 0. 落点与命名约定（默认方案）
@@ -28,22 +29,22 @@
 ## 1. 弃用「个人物品」清单
 
 ### 后端
-- [ ] 删除目录 `chaos-go/internal/domain/items/`（handler/service/repository/model/dto/plugin + 测试）
-- [ ] `chaos-go/internal/app/app.go` 移除 `_ "chaos-go/internal/domain/items"`（空白导入）
-- [ ] 核对 `chaos-go/migrations/chaos_postgres_seed.sql` 中物品相关字典种子（物品分类 / 存放位置 / 购入来源），保留字典类型本身还是清理由确认结果决定
-- [ ] 历史表 `items`、`item_records`、`item_assemblies`、`item_category`、`item_location` **不删、数据保留**（停止 AutoMigrate 后不再改动）；如需删除，另在 `chaos_postgres_update.sql` 追加 DROP 语句并确认
+- [x] 删除目录 `chaos-go/internal/domain/items/`（handler/service/repository/model/dto/plugin + 测试）
+- [x] `chaos-go/internal/app/app.go` 移除 `_ "chaos-go/internal/domain/items"`（空白导入）
+- [x] 核对 `chaos-go/migrations/chaos_postgres_seed.sql` 中物品相关字典种子（物品分类 / 存放位置 / 购入来源）：**保留**——现由财务「物品资产」页类目 / 位置下拉复用
+- [x] 历史表 `items`、`item_records`、`item_assemblies` **不删、数据保留**（`items` 数据已由 `cmd/migrate-items` 迁入 `finance_assets`；records / assemblies 留档，不再有读写入口）；`item_category` / `item_location` 旧表此前已 DROP，分类数据在 `dict_data`
 
 ### 前端
-- [ ] 删除目录 `chaos-ui/src/plugins/items/`（含 api.ts / Items.vue / useItems.ts / 测试）
-- [ ] `chaos-ui/src/plugins/registry.ts`：`MENU_PLUGIN_ORDER` 移除 `'items'`
-- [ ] `chaos-ui/src/router/index.ts`：`MENU_GROUP_BY_PATH` 移除 `'/items'`
-- [ ] `chaos-ui/src/components/AppHeader.vue`：快捷入口「新建个人物品」→ 删除或替换为财务入口
-- [ ] 全仓搜索确认无其它 `plugins/items` 引用（命令面板由 `flattenMenu` 自动生成，无需改）
+- [x] 删除目录 `chaos-ui/src/plugins/items/`（含 api.ts / Items.vue / useItems.ts / 测试）
+- [x] `chaos-ui/src/plugins/registry.ts`：`MENU_PLUGIN_ORDER` 移除 `'items'`
+- [x] `chaos-ui/src/router/index.ts`：`MENU_GROUP_BY_PATH` 移除 `'/items'`
+- [x] `chaos-ui/src/components/AppHeader.vue`：快捷入口「新建个人物品」→ 替换为「物品资产」(`/finance/assets`)
+- [x] 全仓搜索确认无其它 `plugins/items` 引用（命令面板由 `flattenMenu` 自动生成，无需改）
 
 ### 文档
-- [ ] `docs/MODULE_INDEX.md`：§1 主表删除「个人物品」行；§2 业务模块数 18→17；§3 插件目录列表移除 `items`；§5 如有引用同步；§4 交叉引用检查
-- [ ] `README.md`：功能一览/页面表中涉及个人物品的描述清理
-- [ ] `docs/backend-baseline.md`：`domain/items` 路由条目（如仍在维护，重生成或删除该节）
+- [x] `docs/MODULE_INDEX.md`：§1 主表删除「个人物品」行；§2 业务模块数调整；§3 插件目录列表移除 `items`；§4 交叉引用检查
+- [x] `README.md`：功能一览/页面表中涉及个人物品的描述清理，并补充家庭财务入口
+- [x] `docs/backend-baseline.md`：`domain/items` 路由条目清理
 
 ---
 
@@ -209,7 +210,7 @@
   - [ ] 导入：平台选择（默认兜底）+ 多文件选择 + 批量上传 FormData + 结果汇总与按文件明细
   - [ ] 收入：列表 + 添加弹窗 + 删除
   - [ ] 存款理财：列表（含持有天数、预计收益、本息）+ 增删改弹窗（固定/浮动切换当前估值）
-  - [ ] 物品：列表 + 汇总（类目/状况）+ 增删改弹窗（状况、类目下拉）
+   - [x] 物品：列表 + 汇总（类目/状况）+ 增删改弹窗（状况、类目下拉）；已落为 `/finance/assets`（`FinanceAssets.vue` + `useFinanceAssets.ts`，类目 / 位置复用 `item_category` / `item_location` 字典，含归档开关与折旧汇总）
   - [ ] 债务：列表（含剩余）+ 增删改弹窗
 - [ ] 图表按 `plugins/echarts/register.ts` 按需注册方式引入
 - [ ] 提示/确认走 `utils/message.ts`（不直接 import `ElMessage`/`ElMessageBox`）；写操作走 `useCrudAction`
@@ -221,6 +222,10 @@
 
 ## 6. 数据迁移（可选，待确认）
 
+- [x] 新增专用迁移命令 `chaos-go/cmd/migrate-items`（默认预演，加 `-apply` 幂等写入），把旧 `items` 迁入 `finance_assets`：
+  - 映射：`category/location` 取 `dict_data` 的 label（`item_category` / `item_location`）；购入价保留两位并默认作为当前估值；`status` → `Condition`（`in_use`→`in_use`，`idle/lent/repairing`→`idle`，`broken`→`scrapped`，`disposed`→`scrapped + archived`）；`serial_no` → `serial_no`；
+  - 旧模型的品牌 / 型号 / 规格 / 颜色 / 数量单位 / 购入渠道 / 保修到期 / 保质期 / 标签 / 原状态 / 备注收进 `note`（前缀 `[legacy-item:<原ID>]` 作为幂等标记）；封面图未迁移（只记录标记）；
+  - 软删旧物品不迁移；`item_records` / `item_assemblies` 不迁入（旧表留档）。
 - [ ] 如迁移 home-finance 现有 PostgreSQL 数据：写一次性脚本按表映射到 `finance_*`
   - 枚举中文 → 代码；`is_deleted = 0`；保留 `created_at`、id（注意不与目标库冲突）
   - 表顺序：categories → accounts → transactions → installments → deposits → debts → incomes → assets

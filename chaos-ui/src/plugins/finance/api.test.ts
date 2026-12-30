@@ -5,10 +5,12 @@ vi.mock('@/utils/request', () => ({action: hoisted.action, default: {post: hoist
 
 import {
     accountsApi,
+    assetsApi,
     autoPairLinks,
     createInstallment,
     createObserve,
     createTransaction,
+    getAssetSummary,
     getDashboardOverview,
     getTransactionLink,
     importBills,
@@ -250,5 +252,75 @@ describe('finance api 契约', () => {
         hoisted.action.mockResolvedValueOnce({Paired: 3})
         expect(await autoPairLinks()).toEqual({Paired: 3})
         expect(hoisted.action).toHaveBeenLastCalledWith('finance-links', 'autoPair', {})
+    })
+
+    it('assetsApi.fetch 透传关键词 / 类目 / 状况 / 排序，并默认含已归档；空响应兜底', async () => {
+        hoisted.action.mockResolvedValueOnce({list: [{ID: 1, Name: 'iPhone'}], pagination: {total: 5}})
+        const res = await assetsApi.fetch(params({
+            page: 2,
+            search: {Name: ' iPhone ', Category: '电子产品', Condition: 'in_use'},
+            sort: {field: 'PurchasePrice', order: 'descending'},
+        }))
+        expect(hoisted.action).toHaveBeenCalledWith('finance-assets', 'list', {}, {
+            page: 2,
+            pageSize: 20,
+            keyword: 'iPhone',
+            filter: {archived: true, category: '电子产品', condition: 'in_use'},
+            sort: 'PurchasePrice',
+            order: 'desc',
+        })
+        expect(res).toEqual({rows: [{ID: 1, Name: 'iPhone'}], total: 5})
+
+        hoisted.action.mockResolvedValueOnce({})
+        expect(await assetsApi.fetch(params())).toEqual({rows: [], total: 0})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-assets', 'list', {}, {
+            page: 1,
+            pageSize: 20,
+            filter: {archived: true},
+        })
+    })
+
+    it('assetsApi create / update 归一空日期与空账户，remove 与 summary 负载符合契约', async () => {
+        hoisted.action.mockResolvedValue({ID: 7})
+        const payload = {
+            Name: '笔记本',
+            Category: '电子产品',
+            PurchaseDate: '',
+            PurchasePrice: 6000,
+            UsedSince: '',
+            CurrentValue: 4500,
+            Condition: 'in_use',
+            Location: '书房',
+            AccountID: '',
+            SerialNo: '',
+            Note: '',
+            Archived: false,
+        }
+        await assetsApi.create(payload)
+        const createCall = hoisted.action.mock.calls[0]
+        expect(createCall[0]).toBe('finance-assets')
+        expect(createCall[1]).toBe('create')
+        const createData = createCall[2] as Record<string, unknown>
+        expect(createData.AccountID).toBeNull()
+        expect(createData.UsedSince).toBeNull()
+        expect(String(createData.PurchaseDate)).toMatch(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/)
+
+        await assetsApi.update(7, {Archived: true})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-assets', 'update', {id: 7, Archived: true})
+
+        await assetsApi.update(7, {AccountID: '', UsedSince: '', PurchaseDate: ''})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-assets', 'update', {
+            id: 7,
+            AccountID: null,
+            UsedSince: null,
+            PurchaseDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T00:00:00Z$/),
+        })
+
+        await assetsApi.remove(7)
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-assets', 'delete', {id: 7})
+
+        hoisted.action.mockResolvedValueOnce({TotalCount: 3, TotalPurchase: 100, TotalCurrent: 80, TotalDepreciation: 20, ByCategory: {}, ByCondition: {}})
+        expect(await getAssetSummary()).toEqual({TotalCount: 3, TotalPurchase: 100, TotalCurrent: 80, TotalDepreciation: 20, ByCategory: {}, ByCondition: {}})
+        expect(hoisted.action).toHaveBeenLastCalledWith('finance-assets', 'summary', {})
     })
 })

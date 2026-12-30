@@ -89,7 +89,6 @@ const MENU_GROUP_BY_PATH: Record<string, string> = {
   '/dataCache': '数据与资源',
   '/shareddata': '数据与资源',
   '/databaseMonitor': '数据与资源',
-  '/items': '数据与资源',
   '/bookmarkCleanup': '数据与资源',
   '/finance': '财务',
 }

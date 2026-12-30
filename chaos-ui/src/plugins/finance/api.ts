@@ -434,6 +434,137 @@ export function autoPairLinks(): Promise<LinkAutoPairResult> {
     return action<LinkAutoPairResult>('finance-links', 'autoPair', {})
 }
 
+// ── 物品资产（finance-assets）──────────────────────────
+
+export type AssetCondition = 'in_use' | 'idle' | 'stored' | 'sold' | 'scrapped' | 'lost'
+
+/** 物品资产（finance-assets/list 返回行，含后端派生的折旧 / 持有天数 / 年数） */
+export interface FinanceAsset {
+    ID: EntityID
+    Name: string
+    Category: string
+    PurchaseDate: string
+    PurchasePrice: number
+    UsedSince: string | null
+    CurrentValue: number
+    Condition: AssetCondition | string
+    Location: string
+    AccountID: number | null
+    SerialNo: string
+    Note: string
+    Archived: boolean
+    Depreciation: number
+    DepreciationPct: number
+    DaysHeld: number
+    YearsHeld: number
+    CreatedAt: string
+    UpdatedAt: string
+}
+
+/** 物品资产汇总（finance-assets/summary，仅未归档） */
+export interface AssetCategoryStat {
+    Count: number
+    Purchase: number
+    Current: number
+    Depreciation: number
+}
+
+export interface AssetConditionStat {
+    Count: number
+    Purchase: number
+    Current: number
+}
+
+export interface AssetSummary {
+    TotalCount: number
+    TotalPurchase: number
+    TotalCurrent: number
+    TotalDepreciation: number
+    ByCategory: Record<string, AssetCategoryStat>
+    ByCondition: Record<string, AssetConditionStat>
+}
+
+export interface AssetPage {
+    rows: FinanceAsset[]
+    total: number
+}
+
+/** 新增 / 编辑物品资产的提交负载 */
+export interface AssetInput {
+    Name: string
+    Category: string
+    PurchaseDate: string
+    PurchasePrice: number
+    UsedSince: string | null
+    CurrentValue: number
+    Condition: string
+    Location: string
+    AccountID: number | string | null
+    SerialNo: string
+    Note: string
+    Archived: boolean
+}
+
+function assetTodayFallback(): string {
+    const d = new Date()
+    const y = d.getFullYear()
+    const m = String(d.getMonth() + 1).padStart(2, '0')
+    const day = String(d.getDate()).padStart(2, '0')
+    return `${y}-${m}-${day}T00:00:00Z`
+}
+
+/** 新增负载归一：可选数值 id 清空时传 null；日期留空时购入日期兜底今天、开始使用清空为 null */
+function normalizeAssetCreatePayload(data: Partial<AssetInput> & Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {...data}
+    if (out.AccountID === '' || out.AccountID === undefined) out.AccountID = null
+    if (!out.PurchaseDate) out.PurchaseDate = assetTodayFallback()
+    if (out.UsedSince === '' || out.UsedSince === undefined) out.UsedSince = null
+    return out
+}
+
+/** 更新负载归一：仅处理本次显式提交的字段（开关只传 Archived 时不能顺带改写日期 / 账户） */
+function normalizeAssetUpdatePayload(data: Partial<AssetInput> & Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {...data}
+    if ('AccountID' in out && (out.AccountID === '' || out.AccountID === undefined)) out.AccountID = null
+    if ('PurchaseDate' in out && !out.PurchaseDate) out.PurchaseDate = assetTodayFallback()
+    if ('UsedSince' in out && (out.UsedSince === '' || out.UsedSince === undefined)) out.UsedSince = null
+    return out
+}
+
+/** 物品资产列表 / CRUD（DataTable 内置 CRUD 驱动）：
+ *  - 管理页始终把已归档一并取回（filter.archived=true，表格用归档开关 + 标签区分）；汇总仅统计未归档；
+ *  - 搜索：Name→meta.keyword，Category→filter.category，Condition→filter.condition；排序透传 meta.sort/order。 */
+export const assetsApi = {
+    fetch: async (params: DataTableApiParams): Promise<AssetPage> => {
+        const meta: ActionMeta = {page: params.page, pageSize: params.pageSize}
+        const keyword = String(params.search?.Name ?? '').trim()
+        if (keyword) meta.keyword = keyword
+        const filter: Record<string, unknown> = {archived: true}
+        const category = String(params.search?.Category ?? '').trim()
+        if (category) filter.category = category
+        const condition = String(params.search?.Condition ?? '').trim()
+        if (condition) filter.condition = condition
+        meta.filter = filter
+        if (params.sort?.field && params.sort.order) {
+            meta.sort = params.sort.field
+            meta.order = params.sort.order === 'descending' ? 'desc' : 'asc'
+        }
+        const res = await action<RawPage<FinanceAsset>>('finance-assets', 'list', {}, meta)
+        const rows = res?.list ?? []
+        return {rows, total: res?.pagination?.total ?? rows.length}
+    },
+    create: (data: Partial<AssetInput> & Record<string, unknown>): Promise<FinanceAsset> =>
+        action<FinanceAsset>('finance-assets', 'create', normalizeAssetCreatePayload(data)),
+    update: (id: EntityID, data: Partial<AssetInput> & Record<string, unknown>): Promise<FinanceAsset> =>
+        action<FinanceAsset>('finance-assets', 'update', {id, ...normalizeAssetUpdatePayload(data)}),
+    remove: (id: EntityID): Promise<void> => action<void>('finance-assets', 'delete', {id}),
+}
+
+/** 物品资产汇总（按类目 / 状况，仅未归档） */
+export function getAssetSummary(): Promise<AssetSummary> {
+    return action<AssetSummary>('finance-assets', 'summary', {})
+}
+
 // ── 看板（finance-dashboard/overview）─────────────────
 // 语义：以「基准月」为锚点组装——基准月的上月收支 + 当前家底 + 基准月的下月账单；
 // year/month 省略时后端默认今天所在月。账户侧仅统计 real 真实账户（imported 通道不进入）。
