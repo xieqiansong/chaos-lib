@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func SetupRouter(webFS fs.FS) http.Handler {
@@ -25,6 +26,10 @@ func SetupRouter(webFS fs.FS) http.Handler {
 
 	v1 := api.Group("/v1")
 	v1.Use(envelope.Middleware())
+
+	// /api/v1/health 不经过 AuthMiddleware，便于外部探针 / 监控无凭证探活
+	v1.GET("/health", healthHandler)
+
 	v1.Use(middleware.AuthMiddleware())
 	if mounted := routehub.MountAllV1(v1); len(mounted) > 0 {
 		slog.Info("v1 路由模块挂载完成", "modules", strings.Join(mounted, ", "))
@@ -111,4 +116,25 @@ func getContentType(filename string) string {
 	default:
 		return "application/octet-stream"
 	}
+}
+
+// healthHandler 实现 GET /api/v1/health：无凭证、轻量探活。
+// 返回进程存活状态、数据库连通性与当前时间；数据库异常时 HTTP 200 + db: "down"，
+// 避免把探活端点当作二次告警源，外部探针只看 HTTP 状态即可。
+func healthHandler(c *web.Context) {
+	status := "up"
+	dbStatus := "up"
+	if db := config.GetDB(); db == nil {
+		dbStatus = "down"
+		status = "degraded"
+	} else if sqlDB, err := db.DB(); err != nil || sqlDB.Ping() != nil {
+		dbStatus = "down"
+		status = "degraded"
+	}
+
+	c.JSON(http.StatusOK, map[string]any{
+		"status":    status,
+		"db":        dbStatus,
+		"timestamp": time.Now().Format(time.RFC3339),
+	})
 }
